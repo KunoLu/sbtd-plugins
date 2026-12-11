@@ -1,25 +1,57 @@
+.DS_Store
+node_modules
+dist/
+
+# Benchmark results (except .gitkeep)
+packages/benchmarks/results/*
+!packages/benchmarks/results/.gitkeep
+packages/benchmarks/synthetic-data/
+coverage/
+
+# Legacy paths (keep for safety)
+benchmarks/results/*
+!benchmarks/results/.gitkeep
+benchmarks/synthetic-data/
+
+target/
+*.node
+
+# Debug logs
+*.log
+ffi_otui_debug_*.log
+
+# Temporary files and archives
+opencodetmp/
+*.zip
+.turbo
+notepad.md
+ai-todolist.md
+*.tgz
+.sisyphus
+crates/tokscale-cli/tokscale-export-*.json
+self-host/tokscale-key.pem
+self-host/
+.next/
+.vercel
+.env*.local
+__pycache__/
+tokens-export-*.json
+
 # 其他临时目录和文件
 .tmp/
 .cache/
-*.log
 *.tmp
-.DS_Store
 Thumbs.db
 
 # 构建和依赖目录
 node_modules/
-dist/
 build/
-.next/
 out/
-# local npm pack artifacts
-*.tgz
 .env
 .env.local
 .env.*.local
 
 # Python 相关
-__pycache__/
 *.pyc
 .venv/
 venv/
@@ -30,7 +62,6 @@ venv/
 
 # ========================
 # AI / Agent / LLM tooling
-# ========================
 
 # ---------- Claude ----------
 .claude/projects/
@@ -53,7 +84,6 @@ venv/
 #（有意不同于上游 Trellis 默认会 stage workspace 内容，见 README）
 .trellis/*
 # `.trellis/*` 已覆盖 .trellis 下所有直接子项（含 workspace），不要再逐项重复列出
-
 !.trellis/agents/
 !.trellis/agents/**
 
@@ -62,6 +92,9 @@ venv/
 !.trellis/lessons/
 !.trellis/lessons/**
 !.trellis/workflow.md
+!.trellis/config.yaml
+!.trellis/scripts/
+!.trellis/scripts/**
 
 !.trellis/tasks/
 !.trellis/tasks/*/
@@ -78,6 +111,7 @@ venv/
 .impeccable/live/sessions/
 .impeccable/live/annotations/
 .impeccable/critique/
+.impeccable/config.local.json
 
 # ---------- GitNexus ----------
 .gitnexus/
@@ -111,19 +145,16 @@ tests/e2e/**/*.trace.zip
 
 # ---------- AI Tools ----------
 .worktrees/
-
-# Onboard backup-then-overwrite: AGENTS.md.YYYY-MM-DD-N beside the live file
-/AGENTS.md.*
-
 /docs/handoffs
-/graft
-/.graft
-/.sbtd
 
 # ---------- SBTD ----------
 # Shared task documents stay trackable; task reports stay local at every depth.
 /ai/tasks/**/reports
-
-.impeccable/config.local.json
+/.sbtd
 
 # ---------- Graft ----------
+/graft
+/.graft
+
+# Onboard backup-then-overwrite: AGENTS.md.YYYY-MM-DD-N beside the live file
+/AGENTS.md.*
