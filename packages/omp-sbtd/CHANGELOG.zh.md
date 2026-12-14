@@ -3,6 +3,61 @@
 `@kunolu/omp-sbtd` 所有重要变更的完整中文对照，最新在前。
 完整英文镜像：[CHANGELOG.md](CHANGELOG.md)。
 
+## [0.2.0-rc.4] - 2026-12-14（未发布候选）
+
+### Breaking（破坏性变更）
+
+- **OMP 19 宿主契约（`>=19.1.0 <20`）。** `@oh-my-pi/pi-coding-agent` 的
+  `peerDependencies` 从 `>=18 <19` 升至 `>=19.1.0 <20`，`devDependencies`
+  精确钉为 `19.1.0`（并在本机验证 `19.1.0` 与 `omp/19.6.1`）。OMP 18.x 与
+  17.x 不再处于支持范围。
+- **彻底清除遗留 Trellis、GitNexus 与 Graft。** 一次性移除运行时、overlays、
+  规则（`no-trellis-init-outside-onboard`、`gitnexus-requires-mcp-and-index`）、
+  复合 Onboard（`/sbtd onboard bootstrap`、`--trellis-user`、`--mcp gitnexus`）
+  以及 `catalog.json` 中的 `trellis`/`gitnexus` 能力条目。
+
+### Added（新增）
+
+- **全量同步 `KunoLu/640-skills v2.2.0`。** Canonical vendor 与 lock 升级至
+  `170dc77a44b4064defbe1d220d65bec926960d26`（`stableSet` `2026-11-11.1`），
+  退役临时 `r1-manuals` 局部樱桃摘取机制，纳入 12 个新增 `v2.2.0` Python
+  脚本与上游 `assets/external-skills/notices/*`，并重生成 overlays、
+  `THIRD_PARTY_NOTICES.md`、`SBOM.spdx.json` 与 `package.json` `files`
+  （补齐 `CHANGELOG.zh.md`）。
+- **OMP 18.19+ 全局 `AGENTS.md` 路径解析。** 新增 `resolveActiveOmpAgentDirectory`，
+  完整镜像上游 `sbtd_omp_sources.py`（`OMP_PROFILE` > `PI_PROFILE` >
+  `PI_CODING_AGENT_DIR` > `PI_CONFIG_DIR`/`.omp`；命名 profile 忽略
+  `PI_CODING_AGENT_DIR`；相对 `PI_CODING_AGENT_DIR` 按 `cwd` 词法解析）。
+- **`/sbtd doctor` 只读 `languageTooling` 摘要。** 新增严格只读的语言工具检测
+  （`python`、`rust`、`typescript`、`go`、`julia`），展示检测到的语言、内置
+  LSP 的 PATH 状态及固定 `~/.omp/agent/{config.yml,lsp.yml}` 就绪情况与建议，
+  绝不自动写入配置或安装 LSP 二进制。
+
+### Changed（变更）
+
+- **Python 桥接与预检（`v2.2.0`）。** 更新 `externalInstallResultSchema` 以兼容
+  `v2.2.0` 单根合并 JSON、`transaction.status = "outcome-unknown"`、
+  `transaction.retainedPaths`、`results[].phase = "prepare" | "preflight-legacy-identity" | "cleanup" | "transaction"`
+  及顶层 `languageTooling` / `graftRetirement`；更新 `dependency-preflight.ts`，
+  移除 `sbtd_graft_deployment` 并覆盖全部 `v2.2.0` 新增退役/部署/语言工具/外部通知脚本。
+- **OMP `19.1.0`–`19.6.x` 宿主事件与工具风险契约。** 更新 `omp-extension-v2.ts` 的
+  `.strict()` schema 以支持 `before_agent_start.reason`（`prompt` | `revive`）、
+  `tool_call`/`tool_result` 可选 `parentToolCallId`、`tool_approval_resolved`
+  可选 `approvalId`/`by`（由 `omp/19.6.1` 新增）以及 `credential_disabled`
+  新增可选元数据键（仍只投影 `{ type, provider }`）；在 `src/tool-risk/index.ts`
+  补充 OMP 19.x 新增内置工具（`find`、`wait`、`context_notes`、`new_context`、
+  `manage_skill`）。
+- **CI、测试框架与兼容性元数据。** 更新 `compatibility.v2.json`、
+  `omp-runtime-linux-probe.yml`、`omp-section4-publish-gate.yml`、
+  `omp-compatibility-certification.yml`（从遗留 `17.x` 锁迁移至 `19.x`，
+  `--minimum 19.1.0`）、`scripts/p0/host-event/*` 目标版本常量与 `19.x` 适配
+  （`--no-extensions --no-lsp` 与 `## Goal` handoff stub），并加固
+  `resolveDevelopmentRuntimeVersionFromLockfile` 以兼容 pnpm 11 peer 依赖后缀
+  （如 `19.1.0(yauzl@3.4.0)`）。
+
+本候选**尚未发布到 npm**；不声明已完成 Registry 发布、git tag、GitHub Release
+或受信云端 §4 门禁。
+
 ## [0.2.0-rc.3] - 2026-11-26
 
 ### Changed（变更）

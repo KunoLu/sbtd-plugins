@@ -525,4 +525,117 @@ describe("Feature: SBTD 控制引导 — Host Contract capability boundary", () 
     expect(removed).toContain("tool_approval_resolved");
     expect(removed).not.toContain("tool_result");
   });
+
+  it("Scenario: OMP 19.1.0 新增的 before_agent_start reason、tool parentToolCallId 与 credential_disabled 可选字段通过严格契约校验", () => {
+    expect(
+      runtimeSeam.validateOmpExtensionV2Event("before_agent_start", {
+        type: "before_agent_start",
+        reason: "prompt",
+        prompt: "fix bug",
+        systemPrompt: [],
+      }),
+    ).toMatchObject({ type: "before_agent_start", reason: "prompt" });
+    expect(
+      runtimeSeam.validateOmpExtensionV2Event("before_agent_start", {
+        type: "before_agent_start",
+        reason: "revive",
+        prompt: "",
+        systemPrompt: [],
+      }),
+    ).toMatchObject({ type: "before_agent_start", reason: "revive" });
+    expect(() =>
+      runtimeSeam.validateOmpExtensionV2Event("before_agent_start", {
+        type: "before_agent_start",
+        reason: "unknown",
+        prompt: "",
+        systemPrompt: [],
+      }),
+    ).toThrow();
+
+    expect(
+      runtimeSeam.validateOmpExtensionV2Event("tool_call", {
+        type: "tool_call",
+        toolCallId: "call-child",
+        parentToolCallId: "call-eval",
+        toolName: "read",
+        input: { path: "README.md" },
+      }),
+    ).toMatchObject({ parentToolCallId: "call-eval" });
+    expect(
+      runtimeSeam.validateOmpExtensionV2Event("tool_result", {
+        type: "tool_result",
+        toolCallId: "call-child",
+        parentToolCallId: "call-eval",
+        toolName: "read",
+        input: { path: "README.md" },
+        content: [],
+        isError: false,
+        details: undefined,
+      }),
+    ).toMatchObject({ parentToolCallId: "call-eval" });
+
+    // credential_disabled projects only type/provider even when 19.1.0 metadata keys are present.
+    expect(
+      runtimeSeam.validateOmpExtensionV2Event("credential_disabled", {
+        type: "credential_disabled",
+        provider: "anthropic",
+        disabledCause: "invalid_grant",
+        credentialId: 42,
+        email: "user@example.invalid",
+        accountId: "acct_123",
+        orgId: "org_123",
+        orgName: "Example Org",
+      }),
+    ).toEqual({ type: "credential_disabled", provider: "anthropic" });
+
+    // OMP 19.6.1 adds optional approvalId and by fields to tool_approval_resolved.
+    expect(
+      runtimeSeam.validateOmpExtensionV2Event("tool_approval_resolved", {
+        type: "tool_approval_resolved",
+        sessionId: "sess-1",
+        toolCallId: "call-1",
+        toolName: "bash",
+        approved: true,
+      }),
+    ).toMatchObject({ approved: true });
+    expect(
+      runtimeSeam.validateOmpExtensionV2Event("tool_approval_resolved", {
+        type: "tool_approval_resolved",
+        sessionId: "sess-1",
+        approvalId: "appr-uuid-1",
+        toolCallId: "call-2",
+        toolName: "bash",
+        approved: false,
+        reason: "denied by user",
+        by: "local",
+      }),
+    ).toMatchObject({
+      approvalId: "appr-uuid-1",
+      approved: false,
+      by: "local",
+    });
+    expect(() =>
+      runtimeSeam.validateOmpExtensionV2Event("tool_approval_resolved", {
+        type: "tool_approval_resolved",
+        sessionId: "sess-1",
+        approvalId: "",
+        toolCallId: "call-2",
+        toolName: "bash",
+        approved: true,
+        by: "local",
+      }),
+    ).toThrow();
+    expect(() =>
+      runtimeSeam.validateOmpExtensionV2Event("tool_approval_resolved", {
+        type: "tool_approval_resolved",
+        sessionId: "sess-1",
+        approvalId: "appr-uuid-1",
+        toolCallId: "call-2",
+        toolName: "bash",
+        approved: true,
+        by: "local",
+        extraField: true,
+      }),
+    ).toThrow();
+  });
 });

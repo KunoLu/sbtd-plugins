@@ -2632,7 +2632,7 @@ export default function extension(
           state.environmentObservation.mode,
         );
         const inferred =
-          effective === "active"
+          effective === "active" && event.reason !== "revive"
             ? classifyTaskPrompt(
                 event.prompt,
                 await observeObjectiveTaskEvidence(pi, ctx.cwd),

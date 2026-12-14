@@ -107,7 +107,7 @@ export default function smoke(pi) {
       }
       const result = {
         status: "passed",
-        hostVersion: "18.11.1",
+        hostVersion: "19.1.0",
         model: null,
         commands: hostCommands.filter((name) => name === "sbtd"),
         tools,

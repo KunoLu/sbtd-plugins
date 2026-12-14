@@ -9,17 +9,19 @@
 //   Rule: Host Contract 决定 /sbtd 注册的完整性与降级边界
 //   Rule: 宿主事件不被伪造解释且跨边界不复用
 //
-// The event schemas mirror the pinned @oh-my-pi/pi-coding-agent 18.11.1 public
+// The event schemas mirror the pinned @oh-my-pi/pi-coding-agent 19.1.0 public
 // event types (extensibility/shared-events.ts, extensibility/extensions/
-// types.ts), including required session_branch reason (branch/fork/btw) and
+// types.ts), including before_agent_start reason (prompt/revive), optional
+// parentToolCallId on tool_call/tool_result, optional credential metadata keys
+// on credential_disabled, required session_branch reason (branch/fork/btw) and
 // session_switch reason (new/resume/fork). Handoff compacts the same session;
 // it is not a switch reason. Every schema is `.strict()` with a required `type` literal
 // matching the event name: an unknown event name, a missing/wrong
 // discriminator, a missing required field, or an unknown key is malformed and
 // never reaches a handler. Fields that are optional in the OMP public types
 // stay optional; no extra required fields are invented. Zod is the runtime
-// source of truth per .trellis/spec/backend/type-safety.md; reason codes are
-// stable and carry no profile, token, transcript, or payload content.
+// source of truth; reason codes are stable and carry no profile, token,
+// transcript, or payload content.
 import type {
   BeforeAgentStartEvent,
   CredentialDisabledEvent,
@@ -225,6 +227,7 @@ const ompExtensionV2EventSchemas: Readonly<
   before_agent_start: z
     .object({
       type: z.literal("before_agent_start"),
+      reason: z.enum(["prompt", "revive"]).optional(),
       prompt: z.string(),
       images: z.array(z.unknown()).optional(),
       systemPrompt: z.array(z.string()),
@@ -262,6 +265,7 @@ const ompExtensionV2EventSchemas: Readonly<
     .object({
       type: z.literal("tool_call"),
       toolCallId: z.string(),
+      parentToolCallId: z.string().optional(),
       toolName: z.string(),
       input: z.record(z.string(), z.unknown()),
     })
@@ -270,16 +274,19 @@ const ompExtensionV2EventSchemas: Readonly<
     .object({
       type: z.literal("tool_approval_resolved"),
       sessionId: z.string(),
+      approvalId: z.string().min(1).optional(),
       toolCallId: z.string(),
       toolName: z.string(),
       approved: z.boolean(),
       reason: z.string().optional(),
+      by: z.string().min(1).optional(),
     })
     .strict(),
   tool_result: z
     .object({
       type: z.literal("tool_result"),
       toolCallId: z.string(),
+      parentToolCallId: z.string().optional(),
       toolName: z.string(),
       input: z.record(z.string(), z.unknown()),
       content: z.array(z.unknown()),
@@ -320,7 +327,7 @@ const ompExtensionV2EventSchemas: Readonly<
 };
 
 /**
- * Keys the pinned 18.11.1 Host types declare as required but whose schema type
+ * Keys the pinned 19.1.0 Host types declare as required but whose schema type
  * is `z.unknown()` — which accepts `undefined`, so the schema alone cannot
  * require the key's *presence* (tool_result.details may hold `undefined`,
  * but the key itself must exist on the payload). `validateOmpExtensionV2Event`
@@ -375,7 +382,16 @@ function projectCredentialDisabled(payload: unknown): {
         "credential_disabled",
         "invalid-event-payload:invalid_type",
       );
-    const allowed = new Set(["type", "provider", "disabledCause"]);
+    const allowed = new Set([
+      "type",
+      "provider",
+      "disabledCause",
+      "credentialId",
+      "email",
+      "accountId",
+      "orgId",
+      "orgName",
+    ]);
     for (const key of Reflect.ownKeys(payload)) {
       if (typeof key !== "string" || !allowed.has(key))
         throw new OmpExtensionV2EventRejection(

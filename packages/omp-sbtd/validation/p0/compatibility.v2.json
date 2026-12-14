@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "pluginPackage": "@kunolu/omp-sbtd",
-  "peerRange": ">=18 <19",
-  "developmentRuntimeVersion": "18.11.1",
+  "peerRange": ">=19.1.0 <20",
+  "developmentRuntimeVersion": "19.1.0",
   "contractProfile": "omp-extension-v2",
   "requiredEvidenceProfiles": [
     "omp-runtime-capabilities-v1",

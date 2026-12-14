@@ -899,7 +899,8 @@ export async function runCommandSurfaceCell(
         "rpc-ui",
         "--cwd",
         projectDir,
-        "--no-tools",
+        "--no-extensions",
+        "--no-lsp",
         "--no-skills",
         "--no-rules",
         "--no-pty",
@@ -1033,7 +1034,7 @@ if (isMain) {
     pluginTarball,
     runDir,
     runId,
-    targetOmpVersion: process.env.COMMAND_SURFACE_TARGET_VERSION ?? "18.11.1",
+    targetOmpVersion: process.env.COMMAND_SURFACE_TARGET_VERSION ?? "19.1.0",
     ...(process.env.INSTALLER_LOCK_FILE === undefined
       ? {}
       : { installerLockFile: process.env.INSTALLER_LOCK_FILE }),

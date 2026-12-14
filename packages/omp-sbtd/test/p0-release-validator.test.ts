@@ -1136,9 +1136,9 @@ describe("Feature: P0 发布一致性与证据", () => {
     const raw = JSON.parse(
       await readFile(join(validationRoot, "compatibility.v2.json"), "utf8"),
     );
-    const policy = validateCompatibilityManifest(raw, "18.11.1");
-    expect(policy.peerRange).toBe(">=18 <19");
-    expect(policy.developmentRuntimeVersion).toBe("18.11.1");
+    const policy = validateCompatibilityManifest(raw, "19.1.0");
+    expect(policy.peerRange).toBe(">=19.1.0 <20");
+    expect(policy.developmentRuntimeVersion).toBe("19.1.0");
     expect(policy.commands).toEqual([
       "help",
       "status",
@@ -1149,7 +1149,7 @@ describe("Feature: P0 发布一致性与证据", () => {
       resolveDevelopmentRuntimeVersionFromLockfile(
         await readFile(join(workspaceRoot, "pnpm-lock.yaml"), "utf8"),
       ),
-    ).toBe("18.11.1");
+    ).toBe("19.1.0");
   });
 
   it("Scenario: peer range 与精确 dev pin 分离 — 兼容性策略拒绝重复、遗漏或重排的只读命令", async () => {
@@ -1162,7 +1162,7 @@ describe("Feature: P0 发布一致性与证据", () => {
       ["status", "help", "report", "onboard plan"],
     ]) {
       expect(() =>
-        validateCompatibilityManifest({ ...raw, commands }, "18.11.1"),
+        validateCompatibilityManifest({ ...raw, commands }, "19.1.0"),
       ).toThrow(/required read-only commands/u);
     }
   });
@@ -1997,6 +1997,39 @@ describe("Feature: P0 发布一致性与证据 — Policy v2 contract", () => {
     ).toBe("17.3.5");
   });
 
+  it("Scenario: peer range 与精确 dev pin 分离 — pnpm peer-dependency 后缀解析", () => {
+    expect(
+      resolveDevelopmentRuntimeVersionFromLockfile(
+        lockfileWithOmpPin("19.1.0", "19.1.0(yauzl@3.4.0)"),
+      ),
+    ).toBe("19.1.0");
+    expect(
+      resolveDevelopmentRuntimeVersionFromLockfile(
+        lockfileWithOmpPin("'19.1.0'", "'19.1.0(yauzl@3.4.0)'"),
+      ),
+    ).toBe("19.1.0");
+    expect(
+      resolveDevelopmentRuntimeVersionFromLockfile(
+        lockfileWithOmpPin(
+          "19.1.0",
+          "19.1.0(@scope/pkg@1.0.0(inner@2.0.0))(yauzl@3.4.0)",
+        ),
+      ),
+    ).toBe("19.1.0");
+    for (const bad of [
+      "19.1.0(unclosed",
+      "19.1.0()",
+      "19.1.0(yauzl@3.4.0)trailing",
+      "19.1.0(yauzl@3.4.0) (extra@1.0.0)",
+    ]) {
+      expect(() =>
+        resolveDevelopmentRuntimeVersionFromLockfile(
+          lockfileWithOmpPin("19.1.0", bad),
+        ),
+      ).toThrow();
+    }
+  });
+
   it("Scenario: peer range 与精确 dev pin 分离 — characterization: range specifier fail closed", () => {
     try {
       resolveDevelopmentRuntimeVersionFromLockfile(
@@ -2041,7 +2074,7 @@ describe("Feature: P0 发布一致性与证据 — Policy v2 contract", () => {
       expect(error).toMatchObject({
         code: "DEVELOPMENT_RUNTIME_MISMATCH",
         details: {
-          policyDevelopmentRuntimeVersion: "18.11.1",
+          policyDevelopmentRuntimeVersion: "19.1.0",
           expectedDevelopmentRuntimeVersion: "17.3.6",
         },
       });
@@ -2066,8 +2099,8 @@ describe("Feature: P0 发布一致性与证据 — Policy v2 contract", () => {
     );
     try {
       validateCompatibilityManifest(
-        { ...raw, currentRuntimeVersion: "18.11.1" },
-        "18.11.1",
+        { ...raw, currentRuntimeVersion: "19.1.0" },
+        "19.1.0",
       );
       throw new Error("Expected a strict-schema policy to fail closed.");
     } catch (error) {
@@ -2122,12 +2155,12 @@ describe("Feature: P0 发布一致性与证据 — Policy v2 contract", () => {
         pluginPackagePath: "/tmp/kpi-char-plugin",
         pluginTarballPath: "/tmp/kpi-char-plugin.tgz",
         sandboxRoot: "/tmp/kpi-char-sandbox",
-        testedRuntimeVersion: "18.11.1",
+        testedRuntimeVersion: "19.1.0",
       }),
     ).rejects.toMatchObject({
       code: "TESTED_RUNTIME_MISMATCH",
       details: {
-        expectedTestedRuntimeVersion: "18.11.1",
+        expectedTestedRuntimeVersion: "19.1.0",
         actualTestedRuntimeVersion: "17.3.6",
       },
     });

@@ -1537,6 +1537,54 @@ export const compatibilityManifestSchema = z
   .strict();
 export type CompatibilityManifest = z.infer<typeof compatibilityManifestSchema>;
 
+function stripMatchingYamlQuotes(raw: string): string {
+  const trimmed = raw.trim();
+  if (
+    trimmed.length >= 2 &&
+    ((trimmed.startsWith("'") && trimmed.endsWith("'")) ||
+      (trimmed.startsWith('"') && trimmed.endsWith('"')))
+  )
+    return trimmed.slice(1, -1);
+  return trimmed;
+}
+
+/**
+ * Strip valid pnpm peer-dependency suffix groups (for example
+ * `19.1.0(yauzl@3.4.0)` or `19.1.0(a@1.0.0(b@2.0.0))(yauzl@3.4.0)`) and return
+ * the base semver string, or `undefined` if any suffix is malformed.
+ */
+function extractLockfileBaseVersion(rawVersion: string): string | undefined {
+  const unquoted = stripMatchingYamlQuotes(rawVersion);
+  const firstParen = unquoted.indexOf("(");
+  if (firstParen === -1) return unquoted;
+  const base = unquoted.slice(0, firstParen);
+  const suffix = unquoted.slice(firstParen);
+  if (base.length === 0 || /\s/.test(suffix)) return undefined;
+  let depth = 0;
+  let groupContentLength = 0;
+  for (let index = 0; index < suffix.length; index += 1) {
+    const ch = suffix[index];
+    if (ch === "(") {
+      if (depth === 0) groupContentLength = 0;
+      else groupContentLength += 1;
+      depth += 1;
+    } else if (ch === ")") {
+      depth -= 1;
+      if (depth < 0) return undefined;
+      if (depth === 0) {
+        if (groupContentLength === 0) return undefined;
+        // Any remaining characters must immediately start another `(...)` group.
+        if (index + 1 < suffix.length && suffix[index + 1] !== "(")
+          return undefined;
+      } else groupContentLength += 1;
+    } else {
+      if (depth === 0) return undefined;
+      groupContentLength += 1;
+    }
+  }
+  return depth === 0 ? base : undefined;
+}
+
 export function resolveDevelopmentRuntimeVersionFromLockfile(
   lockfile: string,
 ): string {
@@ -1562,12 +1610,18 @@ export function resolveDevelopmentRuntimeVersionFromLockfile(
       "The Plugin importer does not pin one installed OMP Runtime version.",
       "Pin @oh-my-pi/pi-coding-agent to one exact version in the workspace lockfile.",
     );
-  const specifier = dependency[1]?.trim();
-  const version = dependency[2]?.trim();
-  const parsed = runtimeVersionSchema.safeParse(version);
+  const specifier =
+    dependency[1] === undefined
+      ? undefined
+      : stripMatchingYamlQuotes(dependency[1]);
+  const baseVersion =
+    dependency[2] === undefined
+      ? undefined
+      : extractLockfileBaseVersion(dependency[2]);
+  const parsed = runtimeVersionSchema.safeParse(baseVersion);
   if (
     specifier === undefined ||
-    version === undefined ||
+    baseVersion === undefined ||
     !parsed.success ||
     specifier !== parsed.data
   )

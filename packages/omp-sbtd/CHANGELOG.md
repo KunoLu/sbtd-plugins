@@ -5,6 +5,67 @@ follows Keep a Changelog; versions are release candidates until promotion.
 
 Full Chinese mirror: [CHANGELOG.zh.md](CHANGELOG.zh.md).
 
+## [0.2.0-rc.4] - 2026-12-14 (Unreleased Candidate)
+
+### Breaking
+
+- **OMP 19 host contract (`>=19.1.0 <20`).** Upgraded `peerDependencies` for
+  `@oh-my-pi/pi-coding-agent` from `>=18 <19` to `>=19.1.0 <20` and pinned
+  `devDependencies` to `19.1.0` (verified locally against pinned `19.1.0` and
+  local `omp/19.6.1`). OMP 18.x and 17.x are out of range.
+- **Complete removal of legacy Trellis, GitNexus, and Graft.** Removed all
+  Trellis/GitNexus/Graft runtime code, overlays, rules
+  (`no-trellis-init-outside-onboard`, `gitnexus-requires-mcp-and-index`),
+  composite onboard CLI auto-install/MCP/bootstrap paths
+  (`/sbtd onboard bootstrap`, `--trellis-user`, `--mcp gitnexus`), and
+  `trellis`/`gitnexus` catalog capabilities.
+
+### Added
+
+- **Full upstream sync to `KunoLu/640-skills v2.2.0`.** Upgraded canonical
+  vendor & lock to `170dc77a44b4064defbe1d220d65bec926960d26` (`stableSet`
+  `2026-11-11.1`), retired temporary `r1-manuals` partial cherry-picking,
+  added the 12 new `v2.2.0` Python scripts and official
+  `assets/external-skills/notices/*`, and updated overlays, `THIRD_PARTY_NOTICES.md`,
+  `SBOM.spdx.json`, and `package.json` `files` (including `CHANGELOG.zh.md`).
+- **OMP 18.19+ global `AGENTS.md` path resolution.** Added
+  `resolveActiveOmpAgentDirectory` mirroring upstream `sbtd_omp_sources.py`
+  (`OMP_PROFILE` > `PI_PROFILE` > `PI_CODING_AGENT_DIR` > `PI_CONFIG_DIR`/`.omp`;
+  named profiles ignore `PI_CODING_AGENT_DIR`; relative `PI_CODING_AGENT_DIR`
+  resolves lexically against `cwd`).
+- **Read-only `/sbtd doctor` `languageTooling` summary.** Added a strictly
+  read-only language tooling inspection (`python`, `rust`, `typescript`, `go`,
+  `julia`) reporting detected languages, PATH availability for built-in LSPs,
+  and fixed `~/.omp/agent/{config.yml,lsp.yml}` readiness without ever writing
+  host config or installing binaries.
+
+### Changed
+
+- **Python bridge & preflight (`v2.2.0`).** Updated `externalInstallResultSchema`
+  to support `v2.2.0` single-root merged JSON, `transaction.status = "outcome-unknown"`,
+  `transaction.retainedPaths`, `results[].phase = "prepare" | "preflight-legacy-identity" | "cleanup" | "transaction"`,
+  and optional top-level `languageTooling` / `graftRetirement`. Updated
+  `dependency-preflight.ts` to remove `sbtd_graft_deployment` and cover all
+  new `v2.2.0` retirement/deployment/language-tooling/external-notice scripts.
+- **OMP `19.1.0`–`19.6.x` event & tool-risk contract.** Updated `omp-extension-v2.ts`
+  `.strict()` schemas for `before_agent_start.reason` (`prompt` | `revive`),
+  optional `parentToolCallId` on `tool_call` / `tool_result`, optional
+  `approvalId` / `by` on `tool_approval_resolved` (emitted by `omp/19.6.1`),
+  and optional `19.1.0` metadata keys on `credential_disabled` (still projecting
+  only `{ type, provider }`), and registered new OMP 19.x built-in tools
+  (`find`, `wait`, `context_notes`, `new_context`, `manage_skill`) in
+  `src/tool-risk/index.ts`.
+- **CI, harness & compatibility metadata.** Updated `compatibility.v2.json`,
+  `omp-runtime-linux-probe.yml`, `omp-section4-publish-gate.yml`,
+  `omp-compatibility-certification.yml` (migrated from legacy `17.x` to `19.x`,
+  `--minimum 19.1.0`), `scripts/p0/host-event/*` target version constants and
+  `19.x` harness flags (`--no-extensions --no-lsp`, `## Goal` handoff stub),
+  and hardened `resolveDevelopmentRuntimeVersionFromLockfile` to parse pnpm 11
+  peer-dependency version suffixes (for example `19.1.0(yauzl@3.4.0)`).
+
+This candidate is **not published to npm**; no Registry upload, git tag,
+GitHub Release, or trusted cloud §4 gate run is claimed.
+
 ## [0.2.0-rc.3] - 2026-11-26
 
 ### Changed

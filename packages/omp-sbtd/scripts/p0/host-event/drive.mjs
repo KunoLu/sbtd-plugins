@@ -138,6 +138,18 @@ const planCompletion = (body) => {
       args: JSON.stringify({ value: "plain" }),
       id: `call_spike_${completionCount}`,
     };
+  if (
+    messages.some((m) => {
+      const content =
+        typeof m?.content === "string"
+          ? m.content
+          : Array.isArray(m?.content)
+            ? m.content.map((c) => c?.text ?? "").join("\n")
+            : "";
+      return /\b## Goal\b|handoff/i.test(content);
+    })
+  )
+    return { text: "## Goal\nSPIKE_HANDOFF_OK\n" };
   return { text: "SPIKE_OK" };
 };
 
@@ -335,7 +347,8 @@ const child = spawn(
     "rpc-ui",
     "--cwd",
     PROJECT_DIR,
-    "--no-tools",
+    "--no-extensions",
+    "--no-lsp",
     "--no-skills",
     "--no-rules",
     "--no-pty",
