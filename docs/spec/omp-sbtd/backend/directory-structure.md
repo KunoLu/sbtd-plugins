@@ -18,7 +18,7 @@ packages/omp-sbtd/
 │   ├── commands/index.ts       # declarative /sbtd command spec table + parser/completion/help
 │   ├── workflow/index.ts       # task facts schema + deterministic classifier (Route)
 │   ├── gates/index.ts          # book gate state machine (5 gates, pure transforms)
-│   ├── rules/index.ts          # 11-rule typed registry + evaluator
+│   ├── rules/index.ts          # 9-rule typed registry + evaluator (Trellis/GitNexus removed in v2.2.0)
 │   ├── tool-risk/index.ts      # tool capability registry, shell analysis, approval book
 │   ├── environment/index.ts    # evaluateEnvironment/evaluateProfileEnvironment
 │   ├── environment/accepted-skip.ts   # AcceptedSkip records
@@ -62,10 +62,11 @@ Package surface notes:
 - **No `exports` map.** Host discovery is via `"omp": { "extensions": ["./dist/extension.js"] }`
   (and an identical `"pi"` block). One entry point only — do not add secondary entry points.
 - Runtime dependencies: **only `zod: 4.1.12`**. peerDependencies declare the host range
-  `@oh-my-pi/pi-coding-agent >=18 <19`; devDependencies pin the host exactly at `18.11.1`.
+  `@oh-my-pi/pi-coding-agent >=19.1.0 <20`; devDependencies pin the host exactly at `19.1.0`.
   That split (range for consumers, exact pin for development) is intentional.
 - Publish surface is the `files` whitelist: `dist`, `kit`, `plugin.json`, `skills`, two explicit
-  `gitignore.template` paths, legal/docs files, `validation/p0/compatibility.v2.json`.
+  `gitignore.template` paths, legal/docs files (including `CHANGELOG.zh.md`),
+  `validation/p0/compatibility.v2.json`.
 
 ## Registries as Data
 
@@ -76,7 +77,7 @@ through `extension.ts`.
 | Registry | Location | Evaluator(s) |
 |---|---|---|
 | `definitions` (5 book gates) | `src/gates/index.ts` | `createBookGatePlan`, `startBookGate`, `recordBookGateReview`, … |
-| `ruleRegistry` (11 rules) | `src/rules/index.ts` | `evaluateRuleRegistry`, `setRuleEnabled` |
+| `ruleRegistry` (9 rules) | `src/rules/index.ts` | `evaluateRuleRegistry`, `setRuleEnabled` |
 | `sbtdCommandSpecs` | `src/commands/index.ts` | `parseSbtdCommand`, `completeSbtdCommand`, `suggestSbtdCommand`, `renderSbtdHelp` |
 | `builtinToolCapabilities` | `src/tool-risk/index.ts` | tool capability lookup + shell analysis |
 | `ompExtensionV2Inventory` | `src/runtime/omp-extension-v2.ts` | `probeOmpExtensionV2Capabilities`, `validateOmpExtensionV2Event` |

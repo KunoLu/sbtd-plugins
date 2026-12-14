@@ -96,11 +96,10 @@ require the same test discipline as `src/`.
 `dist/extension.js` against a hand-rolled host and snapshots a tmp HOME. Use it after touching the
 registration seam or command dispatch.
 
-`node scripts/p0/host-event/row-c-install-smoke.mjs <packed.tgz>` is the D11
-install/discovery gate. Build and `pnpm pack` first. It uses only the worktree's
-18.11.1 `.bin/omp`, verifies `--version`, installs the tarball via
-`omp plugin install @kunolu/omp-sbtd@file:<absolute-tarball>`, and starts the host
-with isolated HOME/XDG/agent directories and no credentials. Discovery must come
+`node scripts/p0/host-event/row-c-install-smoke.mjs <packed.tgz>` is the install/discovery
+gate. Build and `pnpm pack` first. It uses only the worktree's `19.1.0` `.bin/omp`, verifies
+`--version`, installs the tarball via `omp plugin install @kunolu/omp-sbtd@file:<absolute-tarball>`,
+and starts the host with isolated HOME/XDG/agent directories and no credentials. Discovery must come
 from the installed package's own `omp.extensions`: no wrapper or `--extension`.
 Native debugger inspection checks loader errors, the installed instance's `sbtd`
 command, `sbtd_workflow` tool and 14 hooks. Real PTY input exercises `/tools`,
@@ -108,7 +107,7 @@ command, `sbtd_workflow` tool and 14 hooks. Real PTY input exercises `/tools`,
 AGENTS targets are approved. Raw results remain in the printed scratch directory.
 The older `row-c-smoke.mjs` wrapper is supplementary, not this gate.
 
-18.11.1 event regressions cover `session_branch` reasons `branch|fork|btw`
+Host event regressions (`19.1.0` and `19.6.1`) cover `session_branch` reasons `branch|fork|btw`
 and `session_switch` reasons `new|resume|fork`, including rejection of missing/
 unknown branch reasons and obsolete switch `handoff`. The `omp-extension-v2`
 inventory requires `session_compact` independently of `session.compacting`:
@@ -122,7 +121,7 @@ after successful RPC yields hard `HANDOFF_EVENT_UNOBSERVABLE`.
 The driver performs one handoff between observer-owned baseline/completion
 commands. Both snapshot all compaction entry identity digests through the
 Host session manager and synchronously append to the observer's sequence.
-The completion follows the awaited handoff emit in pinned 18.11.1 and an idle
+The completion follows the awaited handoff emit in pinned `19.1.0` and an idle
 barrier. Validation requires exactly one new entry and only observations of
 that entry inside the window, including observations before RPC response.
 Competing entries/events fail; duplicates do not add coverage. No wall clock
@@ -137,18 +136,17 @@ competing compaction from the entry snapshots.
 `HANDOFF_NOT_ATTEMPTED`; these remain diagnostics, not handoff acceptance.
 The live cell stays env-gated in default tests; the frozen-tarball CI job and
 the same locally invoked cell supply actual host-event delivery evidence,
-using the isolated lockfile-pinned 18.11.1 CLI, not the global OMP.
+using the isolated lockfile-pinned `19.1.0` CLI (and local `omp/19.6.1` smoke checks
+are reported separately from CI certification).
 Historical v1 certification evidence remains immutable and is not v2 proof.
 
 Route tests exercise real `ai/tasks/**/task.md` and `.sbtd/tasks/**/task.md`
-frontmatter. `in-progress`/`checking` feed the existing `trellis-managed-task`
-compatibility route; index, archive, reports, inactive/malformed records and
-linked containers are not active-task evidence. The dependency-free reader accepts
-only flat scalar frontmatter; ambiguous or unsupported YAML (including nested
-values, aliases and block scalars) is not positive evidence. `yaml` remains
-build-time-only. This observation is not canonical task validation, selection or
-recovery. Legacy `.trellis` observations remain read-only. D8 tests run real
-isolated Python virtualenv probes using bash's
+frontmatter. `in-progress`/`checking` feed the SBTD managed-task route; index, archive,
+reports, inactive/malformed records and linked containers are not active-task evidence.
+The dependency-free reader accepts only flat scalar frontmatter; ambiguous or unsupported
+YAML (including nested values, aliases and block scalars) is not positive evidence. `yaml`
+remains build-time-only. This observation is not canonical task validation, selection or
+recovery. D8 tests run real isolated Python virtualenv probes using bash's
 absolute, project-relative or tilde cwd (including repeated slash and backslash
 forms); they do not install dependencies. Missing whitespace after a frontmatter
 key colon is rejected rather than interpreted as an active status.

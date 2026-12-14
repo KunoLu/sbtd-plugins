@@ -1062,3 +1062,700 @@ export const reviewedR1ReleaseProfile = {
     "third-party/sbtd-workflow-onboard/NOTICE": "Apache-2.0",
   },
 } as const;
+
+// Active reviewed 640-skills v2.2.0 (170dc77a44b4064defbe1d220d65bec926960d26)
+// release profile, decoupled from the frozen historical R1 audit profile above.
+export const reviewedV220ReleaseProfile = {
+  rootSha256:
+    "a6f062fe7e0604fea75caea3ad9edfaa331b494b8bf26c086a244f86e69c6aaf",
+  rawLedgerSha256:
+    "60ed091e07f87935b7c3511a40ff8ef6e850b820411c0154f252cf80d3b4a2df",
+  semanticLedgerSha256:
+    "8a90e2dfade17126455c66b5db71f7ddc9ee277ec1e2e5d2294b8fa434c2606e",
+  noticeSha256:
+    "149a47a04200b541fd8ecf770f9da367af65f788fe5f7f46633a03ab7b24a312",
+  canonical: {
+    sourceId: "sbtd-workflow-kit-upstream",
+    canonicalSourceUri: "https://github.com/KunoLu/640-skills",
+    resolvedRevision: "170dc77a44b4064defbe1d220d65bec926960d26",
+    sourceTreeSha256:
+      "22b578ab39e0e72b07460e86c70f2ce948e573ee61f0621f8b58fd9d1016b932",
+    transformVersion: "p0-v4",
+    manifestSha256:
+      "d548db94a9140f9e45cf8c52d89cc34ca0d2aa8d9dd48ddcb313ba647158b962",
+    generatedSha256:
+      "767848e0c55050f9c5b41b88a58a76bbed6a0507189b86897e73a3f7bcf304f8",
+  },
+  projection: {
+    policyVersion: 1,
+    policySha256:
+      "7cba714bca6f479c535095c279b79447d0f5cbb9f5a4eb62a7e931b0a39211de",
+    decisionsSha256:
+      "8ea7d0124035676e4bda6d08c378b0ff7625f9d429cbeda21104cfe42785d018",
+    counts: {
+      included: 271,
+      omitted: 94,
+      replaced: 9,
+    },
+  },
+  overlays: {
+    "AGENTS.global.md":
+      "8a1b912a43151d5e1402ecd74d6e0aafe9ef784bcc9b337c69e3f9d3cbcc9ffb",
+    "AGENTS.project-root.md":
+      "5b8f96ecc8d19e86d990145a8d282fb44e03e3dbb8d0d5367ec5c3d9296bd2c3",
+    "onboard/runtime/catalog.json":
+      "8e62282091c82f136924559e93c7396eee28bbfbb6d89c5dc9065f91f2a36c95",
+    "onboard/runtime/catalog.schema.json":
+      "f787490acf0209c8d09d260a0dd2c9ed3d20842d956ccab1a3095e0599c5489a",
+    "onboard/runtime/templates/project/gitignore.template":
+      "d4647600f25f6db1b0970b321bcd9f466d078f300aae08adbdb0ffdc6f90a803",
+    "onboard/runtime/templates/skills/gherkin-bdd/SKILL.md":
+      "9d60e2972f88627d8a0fa4fec9ed77d1c746d9115863bb43776dd5e7a35b5fde",
+    "onboard/runtime/templates/skills/seo-geo/references/schema-templates.md":
+      "25a876cbce2ab441e5f66eeac7b3d745fc6730c94287220bf6659ea0f8b1bbb4",
+    "onboard/runtime/templates/skills/web-ui-autotest-generator/README.md":
+      "58fc8fffbef881b0769b8fe2e9dbe5dc3919951b320e7459fd6278b38b3cbb8b",
+    "onboard/runtime/templates/skills/web-ui-autotest-generator/README.zh-CN.md":
+      "7f5e1aff2090739fdd358787e2ec68ddb5240d2f330a859fb62ee65f9d2cea7b",
+  },
+  ledger: {
+    schemaVersion: 1,
+    stableSet: "2026-11-11.1",
+    promotedAt: "2026-11-12",
+    repositories: {
+      "mattpocock-skills": {
+        url: "https://github.com/mattpocock/skills.git",
+        revision: "4ae2317ddb22b046e26455e4f9c9b3aaaf62212d",
+        license: "MIT",
+        licenseFiles: [
+          {
+            source: "LICENSE",
+            stablePath: "licenses/mattpocock-skills-LICENSE",
+          },
+        ],
+      },
+      "ui-ux-pro-max-skill": {
+        url: "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill.git",
+        revision: "6ae86f61f520d6ca229d2f40e070410638c908c5",
+        license: "MIT",
+        licenseFiles: [
+          {
+            source: "LICENSE",
+            stablePath: "licenses/ui-ux-pro-max-skill-LICENSE",
+          },
+        ],
+      },
+      ponytail: {
+        url: "https://github.com/DietrichGebert/ponytail.git",
+        revision: "96608e078b2d5ea607c5c3b8b5a54d1c1fba6846",
+        license: "MIT",
+        licenseFiles: [
+          {
+            source: "LICENSE",
+            stablePath: "licenses/ponytail-LICENSE",
+          },
+        ],
+      },
+    },
+    skills: {
+      "diagnosing-bugs": {
+        repository: "mattpocock-skills",
+        sourceSubpath: "skills/engineering/diagnosing-bugs",
+        stablePath: "skills/diagnosing-bugs",
+        treeSha256:
+          "d4e28933e6a142aebfb6923e97a38988dde07e43fc32c679398f1af4ca0fc3c7",
+      },
+      tdd: {
+        repository: "mattpocock-skills",
+        sourceSubpath: "skills/engineering/tdd",
+        stablePath: "skills/tdd",
+        treeSha256:
+          "bb489703746482dfa35d42352e71c582a600cc1d263bd912c8cd3f3bbaf95358",
+      },
+      "grill-me": {
+        repository: "mattpocock-skills",
+        sourceSubpath: "skills/productivity/grill-me",
+        stablePath: "skills/grill-me",
+        treeSha256:
+          "1d7b1f48eb68647a94058d75d80902c351adb013a93bdb98c1218fffb2896bc3",
+      },
+      "grill-with-docs": {
+        repository: "mattpocock-skills",
+        sourceSubpath: "skills/engineering/grill-with-docs",
+        stablePath: "skills/grill-with-docs",
+        treeSha256:
+          "04ba6a6139df57e6a011eb79311212fa5f3dc47ec6177845d1defea19c68bb60",
+      },
+      grilling: {
+        repository: "mattpocock-skills",
+        sourceSubpath: "skills/productivity/grilling",
+        stablePath: "skills/grilling",
+        treeSha256:
+          "3a7559839f45dfa4491f045d56647148c2b90f0e5ce0b5355301ef0e6d1bc428",
+      },
+      "domain-modeling": {
+        repository: "mattpocock-skills",
+        sourceSubpath: "skills/engineering/domain-modeling",
+        stablePath: "skills/domain-modeling",
+        treeSha256:
+          "c0bd13ce078a3c8eb5507fc9067165dad89b10f11b33b26e29a5c62f9c840bd2",
+      },
+      "codebase-design": {
+        repository: "mattpocock-skills",
+        sourceSubpath: "skills/engineering/codebase-design",
+        stablePath: "skills/codebase-design",
+        treeSha256:
+          "5c0afe7f4a973e359b43b3b0fe56ec5bc64d7e09e3b709f9c539324c66a51760",
+      },
+      handoff: {
+        repository: "mattpocock-skills",
+        sourceSubpath: "skills/productivity/handoff",
+        stablePath: "skills/handoff",
+        treeSha256:
+          "e944968db81fc9b7c7baa3757431e7d54289bf5661150a962591e23916f5c60d",
+      },
+      "writing-for-agents": {
+        repository: "mattpocock-skills",
+        sourceSubpath: "skills/productivity/writing-for-agents",
+        stablePath: "skills/writing-for-agents",
+        treeSha256:
+          "4ea87a30fea2e91ac4a24fb3f0aa2a2ba3bc5273634fb573cfdb254781f34713",
+      },
+      "to-spec": {
+        repository: "mattpocock-skills",
+        sourceSubpath: "skills/engineering/to-spec",
+        stablePath: "skills/to-spec",
+        treeSha256:
+          "b913e4b0bdffff43ea38fc6874d238663039eb8ab73755fc300a541df877d1a9",
+      },
+      "to-tickets": {
+        repository: "mattpocock-skills",
+        sourceSubpath: "skills/engineering/to-tickets",
+        stablePath: "skills/to-tickets",
+        treeSha256:
+          "98422855972ffb35bf33ce3eee1c1255f58e81cf801d6d3fc0185bb8e0351839",
+      },
+      "ui-ux-pro-max": {
+        repository: "ui-ux-pro-max-skill",
+        sourceSubpath: ".claude/skills/ui-ux-pro-max",
+        stablePath: "skills/ui-ux-pro-max",
+        treeSha256:
+          "061d8392057f534c54cca2544e6d0274340db578d727d0f940f0f7d28555895b",
+      },
+      ponytail: {
+        repository: "ponytail",
+        sourceSubpath: "skills/ponytail",
+        stablePath: "skills/ponytail",
+        treeSha256:
+          "0bad474975ff44dbcafb3b3f078c48186722ae19d587b05bca3096ca83b8d062",
+      },
+      "ponytail-review": {
+        repository: "ponytail",
+        sourceSubpath: "skills/ponytail-review",
+        stablePath: "skills/ponytail-review",
+        treeSha256:
+          "1b908dce7bf348c77530462ad51d75d0d2761b10b4de910dc0d8743e6e8ae5c5",
+      },
+      "ponytail-audit": {
+        repository: "ponytail",
+        sourceSubpath: "skills/ponytail-audit",
+        stablePath: "skills/ponytail-audit",
+        treeSha256:
+          "a01e898a4683081ffd344fbdf012a079600ca6e55abc6ab57f4b0fff355e9cd3",
+      },
+      "ponytail-debt": {
+        repository: "ponytail",
+        sourceSubpath: "skills/ponytail-debt",
+        stablePath: "skills/ponytail-debt",
+        treeSha256:
+          "cf0269d6176c3591c5fa5d39b38e5ebfac88b8ed1a3a449cf33c190772f24ae8",
+      },
+    },
+  },
+  assetLicenses: {
+    "AGENTS.global.md": "Apache-2.0",
+    "AGENTS.project-omp.md": "Apache-2.0",
+    "AGENTS.project-root.md": "Apache-2.0",
+    "catalog.json": "Apache-2.0",
+    LICENSE: "Apache-2.0",
+    "onboard/runtime/assets/external-skills/notices/phosphor-core-LICENSE":
+      "MIT",
+    "onboard/runtime/assets/external-skills/notices/phosphor-core-NOTICE":
+      "Apache-2.0",
+    "onboard/runtime/assets/external-skills/notices/platform-design-skills-LICENSE":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/licenses/mattpocock-skills-LICENSE":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/licenses/ponytail-LICENSE":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/licenses/ui-ux-pro-max-skill-LICENSE":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/MANIFEST.json": "Apache-2.0",
+    "onboard/runtime/assets/external-skills/stable/skills/codebase-design/agents/openai.yaml":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/codebase-design/DEEPENING.md":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/codebase-design/DESIGN-IT-TWICE.md":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/codebase-design/SKILL.md":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/diagnosing-bugs/agents/openai.yaml":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/diagnosing-bugs/scripts/hitl-loop.template.sh":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/diagnosing-bugs/SKILL.md":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/domain-modeling/ADR-FORMAT.md":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/domain-modeling/agents/openai.yaml":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/domain-modeling/GLOSSARY-FORMAT.md":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/domain-modeling/SKILL.md":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/grill-me/agents/openai.yaml":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/grill-me/SKILL.md":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/grill-with-docs/agents/openai.yaml":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/grill-with-docs/SKILL.md":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/grilling/agents/openai.yaml":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/grilling/SKILL.md":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/handoff/agents/openai.yaml":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/handoff/SKILL.md":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ponytail-audit/SKILL.md":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ponytail-debt/SKILL.md":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ponytail-review/SKILL.md":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ponytail/SKILL.md":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/tdd/agents/openai.yaml":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/tdd/mocking.md":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/tdd/SKILL.md": "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/tdd/tests.md": "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/to-spec/agents/openai.yaml":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/to-spec/SKILL.md":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/to-tickets/agents/openai.yaml":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/to-tickets/SKILL.md":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/data/app-interface.csv":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/data/catalog-summary.json":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/data/charts.csv":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/data/colors.csv":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/data/data-provenance.json":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/data/google-font-licenses.json":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/data/google-fonts.csv":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/data/icons.csv":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/data/landing.csv":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/data/motion.csv":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/data/phosphor-icons-upstream.json":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/data/products.csv":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/data/react-performance.csv":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/data/stacks/angular.csv":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/data/stacks/astro.csv":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/data/stacks/avalonia.csv":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/data/stacks/flutter.csv":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/data/stacks/html-tailwind.csv":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/data/stacks/javafx.csv":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/data/stacks/jetpack-compose.csv":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/data/stacks/laravel.csv":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/data/stacks/nextjs.csv":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/data/stacks/nuxt-ui.csv":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/data/stacks/nuxtjs.csv":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/data/stacks/react-native.csv":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/data/stacks/react.csv":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/data/stacks/shadcn.csv":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/data/stacks/svelte.csv":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/data/stacks/swiftui.csv":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/data/stacks/threejs.csv":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/data/stacks/uno.csv":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/data/stacks/uwp.csv":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/data/stacks/vue.csv":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/data/stacks/winui.csv":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/data/stacks/wpf.csv":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/data/styles.csv":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/data/typography.csv":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/data/ui-reasoning.csv":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/data/ux-guidelines.csv":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/references/pro-rules.md":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/references/quick-reference.md":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/scripts/core.py":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/scripts/design_system.py":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/scripts/reasoning_contract.py":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/scripts/search.py":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/scripts/tests/fixtures/catalogs/google-api.json":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/scripts/tests/fixtures/catalogs/google-catalog.json":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/scripts/tests/fixtures/catalogs/google-existing.csv":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/scripts/tests/fixtures/catalogs/google-metadata.json":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/scripts/tests/fixtures/catalogs/google-overrides.json":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/scripts/tests/fixtures/catalogs/icons-curated.csv":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/scripts/tests/fixtures/catalogs/phosphor-core.json":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/scripts/tests/fixtures/catalogs/phosphor-package.json":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/scripts/tests/fixtures/catalogs/phosphor-react-exports.json":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/scripts/tests/fixtures/catalogs/phosphor-react-package.json":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/scripts/tests/fixtures/relevance-baseline.json":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/scripts/tests/fixtures/relevance-cases.json":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/scripts/tests/fixtures/relevance-thresholds.json":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/scripts/tests/test_catalog_refresh.py":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/scripts/tests/test_catalog_summary_line_endings.py":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/scripts/tests/test_core_data_quality.py":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/scripts/tests/test_core.py":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/scripts/tests/test_data_contracts.py":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/scripts/tests/test_design_system_mode.py":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/scripts/tests/test_design_system_stack.py":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/scripts/tests/test_ime_composition.py":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/scripts/tests/test_native_desktop_stack_freshness.py":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/scripts/tests/test_relevance_evaluator.py":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/scripts/tests/test_rtl_support.py":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/scripts/tests/test_skill_script_paths.py":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/scripts/tests/test_style_taxonomy.py":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/scripts/tests/test_text_layout_resilience.py":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/scripts/tests/test_web_stack_freshness.py":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/scripts/validate_data.py":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/SKILL.md":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/writing-for-agents/agents/openai.yaml":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/writing-for-agents/SKILL-MECHANICS.md":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/skills/writing-for-agents/SKILL.md":
+      "MIT",
+    "onboard/runtime/assets/external-skills/stable/THIRD_PARTY_NOTICES.md":
+      "Apache-2.0",
+    "onboard/runtime/assets/migration-legacy-ownership.json": "Apache-2.0",
+    "onboard/runtime/assets/migration-local-ignore.txt": "Apache-2.0",
+    "onboard/runtime/assets/migration-paused-agents.txt": "Apache-2.0",
+    "onboard/runtime/assets/routing-approval.pub": "Apache-2.0",
+    "onboard/runtime/assets/runtime-lineage.json": "Apache-2.0",
+    "onboard/runtime/assets/runtime-lineage.pub": "Apache-2.0",
+    "onboard/runtime/catalog.json": "Apache-2.0",
+    "onboard/runtime/catalog.schema.json": "Apache-2.0",
+    "onboard/runtime/examples/catalog.minimal.json": "Apache-2.0",
+    "onboard/runtime/LICENSE": "Apache-2.0",
+    "onboard/runtime/NOTICE": "Apache-2.0",
+    "onboard/runtime/onboard-contracts.schema.json": "Apache-2.0",
+    "onboard/runtime/requirements.txt": "Apache-2.0",
+    "onboard/runtime/scripts/onboard_arguments.py": "Apache-2.0",
+    "onboard/runtime/scripts/onboard_contracts.py": "Apache-2.0",
+    "onboard/runtime/scripts/onboard.py": "Apache-2.0",
+    "onboard/runtime/scripts/sbtd_backup_retention.py": "Apache-2.0",
+    "onboard/runtime/scripts/sbtd_cleanup_legacy.py": "Apache-2.0",
+    "onboard/runtime/scripts/sbtd_cleanup_targets.py": "Apache-2.0",
+    "onboard/runtime/scripts/sbtd_cleanup_upgrade.py": "Apache-2.0",
+    "onboard/runtime/scripts/sbtd_deployment_smoke.py": "Apache-2.0",
+    "onboard/runtime/scripts/sbtd_deployment.py": "Apache-2.0",
+    "onboard/runtime/scripts/sbtd_external_notices.py": "Apache-2.0",
+    "onboard/runtime/scripts/sbtd_handoff.py": "Apache-2.0",
+    "onboard/runtime/scripts/sbtd_identity.py": "Apache-2.0",
+    "onboard/runtime/scripts/sbtd_installer_omp.py": "Apache-2.0",
+    "onboard/runtime/scripts/sbtd_language_tooling.py": "Apache-2.0",
+    "onboard/runtime/scripts/sbtd_launcher_retirement.py": "Apache-2.0",
+    "onboard/runtime/scripts/sbtd_migration_files.py": "Apache-2.0",
+    "onboard/runtime/scripts/sbtd_migration_legacy.py": "Apache-2.0",
+    "onboard/runtime/scripts/sbtd_migration_plan.py": "Apache-2.0",
+    "onboard/runtime/scripts/sbtd_migration_verify.py": "Apache-2.0",
+    "onboard/runtime/scripts/sbtd_migration.py": "Apache-2.0",
+    "onboard/runtime/scripts/sbtd_omp_sources.py": "Apache-2.0",
+    "onboard/runtime/scripts/sbtd_onboard_retirement.py": "Apache-2.0",
+    "onboard/runtime/scripts/sbtd_probe_links.py": "Apache-2.0",
+    "onboard/runtime/scripts/sbtd_project.py": "Apache-2.0",
+    "onboard/runtime/scripts/sbtd_reconciliation.py": "Apache-2.0",
+    "onboard/runtime/scripts/sbtd_recovery.py": "Apache-2.0",
+    "onboard/runtime/scripts/sbtd_retirement_paths.py": "Apache-2.0",
+    "onboard/runtime/scripts/sbtd_retirement_permissions.py": "Apache-2.0",
+    "onboard/runtime/scripts/sbtd_retirement.py": "Apache-2.0",
+    "onboard/runtime/scripts/sbtd_task_document.py": "Apache-2.0",
+    "onboard/runtime/scripts/sbtd_task_routing.py": "Apache-2.0",
+    "onboard/runtime/scripts/sbtd_task_state.py": "Apache-2.0",
+    "onboard/runtime/scripts/sbtd_task_sync.py": "Apache-2.0",
+    "onboard/runtime/scripts/sbtd_trellis_uninstall.py": "Apache-2.0",
+    "onboard/runtime/scripts/sbtd_upgrade_cli.py": "Apache-2.0",
+    "onboard/runtime/scripts/sbtd_upgrade_hosts.py": "Apache-2.0",
+    "onboard/runtime/scripts/sbtd_upgrade_inventory.py": "Apache-2.0",
+    "onboard/runtime/scripts/sbtd_upgrade_paths.py": "Apache-2.0",
+    "onboard/runtime/scripts/sbtd_upgrade.py": "Apache-2.0",
+    "onboard/runtime/scripts/sbtd_windows_cleanup_tree.py": "Apache-2.0",
+    "onboard/runtime/templates/project/gitignore.template": "Apache-2.0",
+    "onboard/runtime/templates/skills/book-ddd-distilled-modeling/LICENSE":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/book-ddd-distilled-modeling/NOTICE":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/book-ddd-distilled-modeling/SKILL.md":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/book-ddia-data-design/LICENSE":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/book-ddia-data-design/NOTICE":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/book-ddia-data-design/SKILL.md":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/book-legacy-change-safety/LICENSE":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/book-legacy-change-safety/NOTICE":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/book-legacy-change-safety/SKILL.md":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/book-refactoring-pass/LICENSE":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/book-refactoring-pass/NOTICE":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/book-refactoring-pass/SKILL.md":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/book-release-readiness/LICENSE":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/book-release-readiness/NOTICE":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/book-release-readiness/SKILL.md":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/gherkin-bdd/LICENSE": "Apache-2.0",
+    "onboard/runtime/templates/skills/gherkin-bdd/NOTICE": "Apache-2.0",
+    "onboard/runtime/templates/skills/gherkin-bdd/SKILL.md": "Apache-2.0",
+    "onboard/runtime/templates/skills/knowledge-base-integration/LICENSE":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/knowledge-base-integration/NOTICE":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/knowledge-base-integration/references/artifact-manifest.schema.json":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/knowledge-base-integration/references/deployment-manifest.example.yaml":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/knowledge-base-integration/references/deployment-manifest.schema.json":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/knowledge-base-integration/references/evidence-decision.schema.json":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/knowledge-base-integration/references/metrics.schema.json":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/knowledge-base-integration/references/product.example.yaml":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/knowledge-base-integration/references/product.schema.json":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/knowledge-base-integration/references/revision-set.schema.json":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/knowledge-base-integration/references/runner-job.schema.json":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/knowledge-base-integration/references/runner-result.schema.json":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/knowledge-base-integration/references/runtime-contract.md":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/knowledge-base-integration/references/workspace.local.example.yaml":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/knowledge-base-integration/references/workspace.schema.json":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/knowledge-base-integration/requirements.txt":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/knowledge-base-integration/scripts/knowledge_base_p1.py":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/knowledge-base-integration/SKILL.md":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/lessons-record/LICENSE": "Apache-2.0",
+    "onboard/runtime/templates/skills/lessons-record/NOTICE": "Apache-2.0",
+    "onboard/runtime/templates/skills/lessons-record/references/identity-migration.md":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/lessons-record/SKILL.md": "Apache-2.0",
+    "onboard/runtime/templates/skills/maestro-mobile-e2e/LICENSE": "Apache-2.0",
+    "onboard/runtime/templates/skills/maestro-mobile-e2e/NOTICE": "Apache-2.0",
+    "onboard/runtime/templates/skills/maestro-mobile-e2e/references/ios-real-device-setup.md":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/maestro-mobile-e2e/references/lessons-index.md":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/maestro-mobile-e2e/SKILL.md":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/project-validation/LICENSE": "Apache-2.0",
+    "onboard/runtime/templates/skills/project-validation/NOTICE": "Apache-2.0",
+    "onboard/runtime/templates/skills/project-validation/references/run-summary.zh-CN.md.template":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/project-validation/references/validation-evidence-contract.md":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/project-validation/references/validation-evidence.schema.json":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/project-validation/references/validation-evidence.v2.schema.json":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/project-validation/requirements.txt":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/project-validation/scripts/validate_validation_evidence.py":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/project-validation/SKILL.md":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/sbtd-task/LICENSE": "Apache-2.0",
+    "onboard/runtime/templates/skills/sbtd-task/NOTICE": "Apache-2.0",
+    "onboard/runtime/templates/skills/sbtd-task/references/handoff.md":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/sbtd-task/references/methods.md":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/sbtd-task/references/presentation.md":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/sbtd-task/references/state.md":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/sbtd-task/references/strict.md":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/sbtd-task/references/task-data.schema.json":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/sbtd-task/references/tooling.md":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/sbtd-task/SKILL.md": "Apache-2.0",
+    "onboard/runtime/templates/skills/seo-geo/LICENSE": "Apache-2.0",
+    "onboard/runtime/templates/skills/seo-geo/NOTICE": "Apache-2.0",
+    "onboard/runtime/templates/skills/seo-geo/references/geo-research.md":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/seo-geo/references/google-docs-summary.md":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/seo-geo/references/platform-algorithms.md":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/seo-geo/references/schema-templates.md":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/seo-geo/references/seo-checklist.md":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/seo-geo/references/tools-and-apis.md":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/seo-geo/scripts/autocomplete_ideas.py":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/seo-geo/scripts/backlinks.py":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/seo-geo/scripts/competitor_gap.py":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/seo-geo/scripts/credential.py":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/seo-geo/scripts/dataforseo_api.py":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/seo-geo/scripts/domain_overview.py":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/seo-geo/scripts/keyword_research.py":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/seo-geo/scripts/related_keywords.py":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/seo-geo/scripts/seo_audit.py":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/seo-geo/scripts/serp_analysis.py":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/seo-geo/SKILL.md": "Apache-2.0",
+    "onboard/runtime/templates/skills/web-ui-autotest-generator/agents/openai.yaml":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/web-ui-autotest-generator/assets/templates/auth-fixture.ts.template":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/web-ui-autotest-generator/assets/templates/github-actions-e2e.yml.template":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/web-ui-autotest-generator/assets/templates/package-scripts.json.template":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/web-ui-autotest-generator/assets/templates/page-object.ts.template":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/web-ui-autotest-generator/assets/templates/page-spec.ts.template":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/web-ui-autotest-generator/assets/templates/playwright.config.ts.template":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/web-ui-autotest-generator/assets/templates/summary.zh-CN.md.template":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/web-ui-autotest-generator/gitignore.template":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/web-ui-autotest-generator/LICENSE":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/web-ui-autotest-generator/NOTICE":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/web-ui-autotest-generator/README.md":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/web-ui-autotest-generator/README.zh-CN.md":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/web-ui-autotest-generator/references/coverage-rubric.md":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/web-ui-autotest-generator/references/output-contract.md":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/web-ui-autotest-generator/scripts/analyze_failures.py":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/web-ui-autotest-generator/scripts/audit_selectors.py":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/web-ui-autotest-generator/scripts/check_coverage.py":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/web-ui-autotest-generator/scripts/generate_manifest.py":
+      "Apache-2.0",
+    "onboard/runtime/templates/skills/web-ui-autotest-generator/SKILL.md":
+      "Apache-2.0",
+    "onboard/runtime/upgrade.schema.json": "Apache-2.0",
+    "THIRD_PARTY_NOTICES.md": "Apache-2.0",
+    "third-party/sbtd-workflow-onboard/LICENSE": "Apache-2.0",
+    "third-party/sbtd-workflow-onboard/NOTICE": "Apache-2.0",
+  },
+} as const;

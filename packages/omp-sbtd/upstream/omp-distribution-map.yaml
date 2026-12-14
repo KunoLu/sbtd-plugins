@@ -87,7 +87,7 @@ decisions:
   - path: onboard/runtime/assets/external-skills/stable/skills/domain-modeling/ADR-FORMAT.md
     owner: third-party
     policy: include
-  - path: onboard/runtime/assets/external-skills/stable/skills/domain-modeling/CONTEXT-FORMAT.md
+  - path: onboard/runtime/assets/external-skills/stable/skills/domain-modeling/GLOSSARY-FORMAT.md
     owner: third-party
     policy: include
   - path: onboard/runtime/assets/external-skills/stable/skills/domain-modeling/SKILL.md
@@ -938,9 +938,6 @@ decisions:
   - path: onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/scripts/tests/test_web_stack_freshness.py
     owner: third-party
     policy: include
-  - path: onboard/runtime/scripts/graft_runtime.py
-    owner: kpi
-    policy: include
   - path: onboard/runtime/scripts/onboard_arguments.py
     owner: kpi
     policy: include
@@ -959,19 +956,28 @@ decisions:
   - path: onboard/runtime/scripts/sbtd_cleanup_upgrade.py
     owner: kpi
     policy: include
-  - path: onboard/runtime/scripts/sbtd_codex_wiring.py
+  - path: onboard/runtime/scripts/sbtd_deployment.py
     owner: kpi
     policy: include
-  - path: onboard/runtime/scripts/sbtd_graft_deployment.py
+  - path: onboard/runtime/scripts/sbtd_deployment_smoke.py
     owner: kpi
     policy: include
-  - path: onboard/runtime/scripts/sbtd_graft_entry.py
+  - path: onboard/runtime/scripts/sbtd_external_notices.py
     owner: kpi
     policy: include
   - path: onboard/runtime/scripts/sbtd_handoff.py
     owner: kpi
     policy: include
   - path: onboard/runtime/scripts/sbtd_identity.py
+    owner: kpi
+    policy: include
+  - path: onboard/runtime/scripts/sbtd_installer_omp.py
+    owner: kpi
+    policy: include
+  - path: onboard/runtime/scripts/sbtd_language_tooling.py
+    owner: kpi
+    policy: include
+  - path: onboard/runtime/scripts/sbtd_launcher_retirement.py
     owner: kpi
     policy: include
   - path: onboard/runtime/scripts/sbtd_migration.py
@@ -992,7 +998,7 @@ decisions:
   - path: onboard/runtime/scripts/sbtd_omp_sources.py
     owner: kpi
     policy: include
-  - path: onboard/runtime/scripts/sbtd_omp_wiring.py
+  - path: onboard/runtime/scripts/sbtd_onboard_retirement.py
     owner: kpi
     policy: include
   - path: onboard/runtime/scripts/sbtd_probe_links.py
@@ -1007,6 +1013,15 @@ decisions:
   - path: onboard/runtime/scripts/sbtd_recovery.py
     owner: kpi
     policy: include
+  - path: onboard/runtime/scripts/sbtd_retirement.py
+    owner: kpi
+    policy: include
+  - path: onboard/runtime/scripts/sbtd_retirement_paths.py
+    owner: kpi
+    policy: include
+  - path: onboard/runtime/scripts/sbtd_retirement_permissions.py
+    owner: kpi
+    policy: include
   - path: onboard/runtime/scripts/sbtd_task_document.py
     owner: kpi
     policy: include
@@ -1014,6 +1029,9 @@ decisions:
     owner: kpi
     policy: include
   - path: onboard/runtime/scripts/sbtd_task_state.py
+    owner: kpi
+    policy: include
+  - path: onboard/runtime/scripts/sbtd_task_sync.py
     owner: kpi
     policy: include
   - path: onboard/runtime/scripts/sbtd_trellis_uninstall.py
@@ -1034,6 +1052,9 @@ decisions:
   - path: onboard/runtime/scripts/sbtd_upgrade_paths.py
     owner: kpi
     policy: include
+  - path: onboard/runtime/scripts/sbtd_windows_cleanup_tree.py
+    owner: kpi
+    policy: include
   - path: onboard/runtime/requirements.txt
     owner: kpi
     policy: include
@@ -1043,14 +1064,14 @@ decisions:
   - path: onboard/runtime/upgrade.schema.json
     owner: kpi
     policy: include
-  - path: onboard/runtime/assets/graft-build-policy.json
-    owner: kpi
+  - path: onboard/runtime/assets/external-skills/notices/phosphor-core-LICENSE
+    owner: third-party
     policy: include
-  - path: onboard/runtime/assets/graft-hook-entry.mjs
-    owner: kpi
+  - path: onboard/runtime/assets/external-skills/notices/phosphor-core-NOTICE
+    owner: third-party
     policy: include
-  - path: onboard/runtime/assets/graft-instructions.txt
-    owner: kpi
+  - path: onboard/runtime/assets/external-skills/notices/platform-design-skills-LICENSE
+    owner: third-party
     policy: include
   - path: onboard/runtime/assets/migration-legacy-ownership.json
     owner: kpi
@@ -1087,9 +1108,7 @@ decisions:
     policy: include
   - path: onboard/runtime/templates/skills/sbtd-task/references/presentation.md
     owner: kpi
-    policy: replace-with-overlay
-    overlay: onboard/runtime/templates/skills/sbtd-task/references/presentation.md
-    reason: "KPi-owned Apache-2.0 presentation overlay from https://github.com/KunoLu/640-skills@3c835303c23d59d3157ca84121a92f1bd87d4997/sbtd-workflow-onboard/templates/skills/sbtd-task/references/presentation.md; blob=b4e12e1775c98915b816a69a082557d466166245; sha256=3a9be511b307210f9ed3a4d5f793a9ed07854652871e05deac07bdab745cf7f5; canonical whole-tree pin unchanged"
+    policy: include
   - path: onboard/runtime/templates/skills/sbtd-task/references/state.md
     owner: kpi
     policy: include
@@ -1157,3 +1176,61 @@ decisions:
   - path: onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/scripts/tests/test_skill_script_paths.py
     owner: third-party
     policy: include
+  - path: onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/scripts/tests/test_ime_composition.py
+    owner: third-party
+    policy: include
+  - path: onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/scripts/tests/test_rtl_support.py
+    owner: third-party
+    policy: include
+  - path: onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/component-review.md
+    owner: third-party
+    policy: omit
+    reason: Stable Skill tree is not retained in the OMP distribution
+  - path: onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/generate.md
+    owner: third-party
+    policy: omit
+    reason: Stable Skill tree is not retained in the OMP distribution
+  - path: onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/mode-operate.md
+    owner: third-party
+    policy: omit
+    reason: Stable Skill tree is not retained in the OMP distribution
+  - path: onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/mode-persuade.md
+    owner: third-party
+    policy: omit
+    reason: Stable Skill tree is not retained in the OMP distribution
+  - path: onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/mode-read.md
+    owner: third-party
+    policy: omit
+    reason: Stable Skill tree is not retained in the OMP distribution
+  - path: onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/region-map.md
+    owner: third-party
+    policy: omit
+    reason: Stable Skill tree is not retained in the OMP distribution
+  - path: onboard/runtime/assets/external-skills/stable/skills/impeccable/scripts/engine-checksums.txt
+    owner: third-party
+    policy: omit
+    reason: Stable Skill tree is not retained in the OMP distribution
+  - path: onboard/runtime/assets/external-skills/stable/skills/shadcn/assets/showcase/color-pair.tsx
+    owner: third-party
+    policy: omit
+    reason: Stable Skill tree is not retained in the OMP distribution
+  - path: onboard/runtime/assets/external-skills/stable/skills/shadcn/assets/showcase/preview-states.css
+    owner: third-party
+    policy: omit
+    reason: Stable Skill tree is not retained in the OMP distribution
+  - path: onboard/runtime/assets/external-skills/stable/skills/shadcn/assets/showcase/state-matrix.tsx
+    owner: third-party
+    policy: omit
+    reason: Stable Skill tree is not retained in the OMP distribution
+  - path: onboard/runtime/assets/external-skills/stable/skills/shadcn/design-system-page.md
+    owner: third-party
+    policy: omit
+    reason: Stable Skill tree is not retained in the OMP distribution
+  - path: onboard/runtime/assets/external-skills/stable/skills/shadcn/design-system.md
+    owner: third-party
+    policy: omit
+    reason: Stable Skill tree is not retained in the OMP distribution
+  - path: onboard/runtime/assets/external-skills/stable/skills/shadcn/scripts/showcase-coverage.mjs
+    owner: third-party
+    policy: omit
+    reason: Stable Skill tree is not retained in the OMP distribution

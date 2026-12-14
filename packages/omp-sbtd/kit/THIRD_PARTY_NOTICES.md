@@ -2,36 +2,30 @@
 
 ## SBTD Workflow Onboard
 
-- Source: https://github.com/KunoLu/640-skills@1d82494d74f6df9bca7dccef2da409f87091883e
+- Source: https://github.com/KunoLu/640-skills@170dc77a44b4064defbe1d220d65bec926960d26
 - License: Apache-2.0
 - Retained license: onboard/runtime/LICENSE
 - Retained notice: onboard/runtime/NOTICE
 
-## Stable External Skills (stable set 2026-09-14.6)
+## Stable External Skills (stable set 2026-11-11.1)
 
 ### mattpocock-skills
 
-- Source: https://github.com/mattpocock/skills.git@3cca18b368ae95cdbdebbff572ccafa662551015
+- Source: https://github.com/mattpocock/skills.git@4ae2317ddb22b046e26455e4f9c9b3aaaf62212d
 - License: MIT
 - Retained license: onboard/runtime/assets/external-skills/stable/licenses/mattpocock-skills-LICENSE
 
 ### ui-ux-pro-max-skill
 
-- Source: https://github.com/nextlevelbuilder/ui-ux-pro-max-skill.git@7f69fed6a2717900085f1bc3b263721f8ba025e2
+- Source: https://github.com/nextlevelbuilder/ui-ux-pro-max-skill.git@6ae86f61f520d6ca229d2f40e070410638c908c5
 - License: MIT
 - Retained license: onboard/runtime/assets/external-skills/stable/licenses/ui-ux-pro-max-skill-LICENSE
 
 ### ponytail
 
-- Source: https://github.com/DietrichGebert/ponytail.git@356918eba965ee1eac64bd3a7f0dd02108350de5
+- Source: https://github.com/DietrichGebert/ponytail.git@96608e078b2d5ea607c5c3b8b5a54d1c1fba6846
 - License: MIT
 - Retained license: onboard/runtime/assets/external-skills/stable/licenses/ponytail-LICENSE
-
-### mattpocock-skills-r1-manuals
-
-- Source: https://github.com/mattpocock/skills.git@4ae2317ddb22b046e26455e4f9c9b3aaaf62212d
-- License: MIT
-- Retained license: onboard/runtime/assets/external-skills/stable/licenses/mattpocock-skills-LICENSE
 
 ## Retained metadata attribution
 
@@ -39,8 +33,13 @@
 
 - Applies to npm package member (relative to package root): kit/onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/data/phosphor-icons-upstream.json
 - Scope: 1512 metadata records; no SVG assets.
-- Source archive: https://registry.npmjs.org/@phosphor-icons/core/-/core-2.1.1.tgz
-- Source archive SHA256: 313332be6190b724da24107addd781799b48bf76b13963f24501112ffe1baadd
+- Retained notice: onboard/runtime/assets/external-skills/notices/phosphor-core-NOTICE
+- Retained license: onboard/runtime/assets/external-skills/notices/phosphor-core-LICENSE
+
+The metadata in data/phosphor-icons-upstream.json is derived from
+@phosphor-icons/core (https://github.com/phosphor-icons/core).
+Copyright (c) 2023 Phosphor Icons. See phosphor-core-LICENSE.
+This notice applies to that metadata, not to the entire Skill.
 
 MIT License
 

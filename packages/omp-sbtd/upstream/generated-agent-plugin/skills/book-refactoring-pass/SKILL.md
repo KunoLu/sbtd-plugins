@@ -10,9 +10,9 @@ allowed-tools: read grep glob bash
 metadata:
   sbtd.category: refactoring
   sbtd.portable: "true"
-  sbtd.source-revision: 1d82494d74f6df9bca7dccef2da409f87091883e
-compatibility: Requires project tests; Trellis artifacts and GitNexus are
-  optional context sources.
+  sbtd.source-revision: 170dc77a44b4064defbe1d220d65bec926960d26
+compatibility: Requires project tests; source inspection, LSP, contracts, and
+  optional ast-grep or rg provide structural evidence.
 ---
 
 # Book Refactoring Pass

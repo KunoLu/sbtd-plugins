@@ -654,6 +654,7 @@
 - 根因：将本次操作创建的临时目录的逻辑拼写直接传入 nofollow 原语，没有区分系统临时别名与用户提交的源／目标路径。
 - 修复：仅在 `mkdtemp` 成功后立即解析本次拥有的临时根，再向下创建和访问夹具。用户提供的 Skills 根、源、目标继续逐级拒绝 symlink／junction，不用 resolve 绕过所有权检查。
 - 预防：回归同时覆盖“自有临时父目录通过系统别名访问仍可探测”和“用户提供的链接／越界 sibling 仍拒绝”。真实宿主探测与脚本化协议测试分别报告；不得通过放宽所有路径链接守卫来修正夹具。
+- 2026-11-24：固定 `TMPDIR` 到项目隔离目录会掩盖 macOS 系统临时根的 `/var` 别名。保留隔离 HOME，同时用 `getconf DARWIN_USER_TEMP_DIR` 返回的路径运行同一个安装事务测试；再单独传入链接目标，证明拒绝发生在创建暂存／移动原件之前。检查原生 CI 的实际用例清单，不以整个作业绿色代替该用例执行。
 
 ## LESSON-20261004-kuno-review-red-is-not-a-contract-defect: Review Red Is Not A Contract Defect
 
@@ -739,6 +740,41 @@
 - 根因：一个父测试方法的三个 zsh 配置子场景分别调用 skip；`unittest` 保存三个跳过事件，逐例记录却只有一个父例状态。父例数与跳过事件数不是同一口径。
 - 修正：只更正派生摘要，原生报告不改；使用 runner 的 `skipped` 和完整 `skip_details`，同时保留父例状态。优化对照逐项比较父例身份／状态与跳过子场景身份／理由，不仅比较一个总数。
 - 预防：先确认 runner 对父例、subTest、跳过和失败的记录粒度；不能从 `testsRun` 或父例状态推导原生事件总数。摘要纠正不得改写原件或被表述为补跑通过。
+
+## LESSON-20261123-kuno-ci-python-runner-pair: Pin Runner Images With Fixed Python Builds
+
+- 日期：2026-11-23
+- 标签：ci, github-actions, python, runner, version-pin
+- 适用场景：CI 固定 Python 补丁版本，同时使用可漂移的 runner 标签。
+- 严重级别：high
+- 来源：PR #223 的真实 Set up Python 失败日志，以及官方 actions/python-versions 制品清单。
+- 问题：ubuntu-latest 转向 Ubuntu 26.04 后，固定 Python 3.12.10 没有对应 x64 制品，测试未启动；后续报告缺失是连带失败。
+- 根因：Python 精确版本与操作系统制品平台没有共同固定；工具缓存也不保证长期保留旧补丁版本。
+- 修正：选择官方清单支持的 ubuntu-24.04，覆盖执行测试和仅聚合报告的全部 Linux 作业；不为绿色状态漂移 Python pin、跳过测试或忽略报告缺失。
+- 预防：环境准备失败先读原生 runner image、架构与安装步骤日志，再核对官方 manifest 的 version/platform/platform_version/arch。本地静态匹配不能替代新完整 SHA 的真实 hosted CI。
+
+## LESSON-20261123-kuno-host-version-consumer-chain: Verify Host Versions Through Real Consumers
+
+- 日期：2026-11-23
+- 标签：host-adapter, version, contracts, evidence, replay
+- 适用场景：将宿主 CLI 版本输出写入事件，再与固定版本契约判断能力。
+- 严重级别：high
+- 来源：PR #223 独立复核 F1／E1 与本轮消费链回归。
+- 问题：golden 直接填裸版本而真实 CLI 带程序标识；工具调用与入库成功，却在下游精确匹配时变成 unsupported。只有本地摘要也不足以让独审核对该链。
+- 根因：单独验证生产者、适配器和 pin，未让真实格式输入经过存储／重放后到达能力消费者。
+- 修正：在所属适配入口规范化一次，保留未知／旧版／预发布拒绝；回归贯穿 CLI、真实存储、重放及能力判断，并验证已有 raw-version 观察不被隐式改写。
+- 预防：通过证据同时提供可核验的脱敏原生片段、进程退出码、导入／重放回执、哈希和具体实现版本；明确片段投影与原件的区别。报告存在、字段看似正确、parser_version 相同或 CI 通过，均不能替代实际消费链和独审可访问证据。
+- 2026-11-24：宿主 RPC 与适配器读取的文件是不同接口。先在有写者证明的私有域完成调用，退出并复核租约后用原件实际导入、重复导入和重放。附件要能独立复算脱敏投影的字节摘要与消费结果；缺失的审批或中断字段明确记为不可观测，不能从 RPC 帧补造。成功退出的租约查询也可能明确回答 `unknown`。
+
+## LESSON-20261123-kuno-license-install-unit: Verify Notices in the Installed Unit
+
+- 日期：2026-11-23
+- 标签：license, packaging, upgrade, rollback
+- 场景：整包包含共享许可证，但安装器单独复制技能子目录。
+- 来源：rc.2 任务 2 在隔离目录实际安装时，数据存在，对应的仓库外层许可没有随技能交付。
+- 修正：保持来源锁描述上游原件，在安装暂存区加入适用声明；升级判断、写入和恢复分别核验完整安装单元。
+- 预防：从安装目的地读取文件，分别验证重装、保留冲突、失败回退和恢复。许可提交用于复核文字，不冒称是衍生文档的起始 revision。
+- 2026-11-24：以安装完成态为起点的清理集成测试，要让真实安装器生成独立技能目录，而非直接复制稳定镜像。后者缺少安装器组装的通知，导致计划先因漂移阻断，测试根本到不了清理回执。不要用放宽生产漂移门来修夹具。
 
 <!-- lessons:kuno:end -->
 

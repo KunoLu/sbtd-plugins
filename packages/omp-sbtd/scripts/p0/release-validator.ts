@@ -17,13 +17,19 @@ import {
   isStrictPosixRelativePath,
   verifyEmbeddedKitManifest,
 } from "../../src/kit/manifest.ts";
-import { reviewedR1ReleaseProfile } from "./reviewed-r1-release-profile.ts";
+import {
+  reviewedR1ReleaseProfile,
+  reviewedV220ReleaseProfile,
+} from "./reviewed-r1-release-profile.ts";
 import {
   hasForbiddenLocalPath,
   hasSensitiveFieldName,
   hasSensitiveText,
 } from "./sanitization.ts";
-import { getStagedOldLegalProfile } from "./staged-old-legal-profile.ts";
+import {
+  getStagedOldLegalProfile,
+  getStagedV220LegalProfile,
+} from "./staged-old-legal-profile.ts";
 
 const HASH_PATTERN = /^[a-f0-9]{64}$/;
 const RUN_ID_PATTERN = /^[a-z0-9][a-z0-9-]{2,127}$/;
@@ -5480,11 +5486,97 @@ async function reviewedR1KitLicenses(
   return result;
 }
 
+async function reviewedV220KitLicenses(
+  pluginRoot: string,
+  manifest: EmbeddedKitManifestV2,
+  files: P0FileSystem,
+): Promise<ReadonlyMap<string, "Apache-2.0" | "MIT">> {
+  const profile = reviewedV220ReleaseProfile;
+  if (
+    manifest.assets.LICENSE !== releaseApacheLicenseSha256 ||
+    manifest.assets["onboard/runtime/LICENSE"] !== releaseApacheLicenseSha256 ||
+    manifest.assets["onboard/runtime/NOTICE"] !== profile.noticeSha256 ||
+    (await digestFile(join(pluginRoot, "LICENSE"), files)) !==
+      releaseApacheLicenseSha256
+  )
+    rejectReleaseLicense(
+      "The first-party Apache source or retained license/notice is not the reviewed identity.",
+    );
+  const { generatedSha256, ...projectionContract } = manifest.projection;
+  if (
+    stableJson(manifest.canonical) !== stableJson(profile.canonical) ||
+    stableJson(projectionContract) !== stableJson(profile.projection)
+  )
+    rejectReleaseLicense(
+      "The v2.2.0 canonical source or projection contract is not the exact reviewed identity.",
+    );
+
+  const ledgerPath = `${releaseStableRoot}/MANIFEST.json`;
+  let ledgerBytes: Uint8Array;
+  let rawLedger: unknown;
+  try {
+    ledgerBytes = await readReleaseKitFile(
+      join(pluginRoot, "kit"),
+      ledgerPath,
+      files,
+    );
+    rawLedger = JSON.parse(Buffer.from(ledgerBytes).toString("utf8"));
+  } catch {
+    rejectReleaseLicense("The retained source license ledger is unavailable.");
+  }
+  const semanticLedger = stableJson(rawLedger);
+  if (
+    digest(semanticLedger) !== profile.semanticLedgerSha256 ||
+    semanticLedger !== stableJson(profile.ledger)
+  )
+    rejectReleaseLicense(
+      "The complete retained source ledger is not the reviewed v2.2.0 identity.",
+    );
+
+  if (
+    stableJson(manifest.overlayDigests) !== stableJson(profile.overlays) ||
+    Object.entries(profile.overlays).some(
+      ([path, sha256]) => manifest.assets[path] !== sha256,
+    )
+  )
+    rejectReleaseLicense(
+      "The v2.2.0 overlay set is not the exact reviewed first-party identity.",
+    );
+  if (
+    digest(ledgerBytes) !== profile.rawLedgerSha256 ||
+    manifest.retainedProvenance.manifestSha256 !== profile.rawLedgerSha256 ||
+    manifest.assets[ledgerPath] !== profile.rawLedgerSha256 ||
+    generatedSha256 !== profile.rootSha256
+  )
+    rejectReleaseLicense(
+      "The complete asset/overlay identity is not paired with its reviewed ledger/profile.",
+    );
+
+  const result = new Map<string, "Apache-2.0" | "MIT">(
+    Object.entries(profile.assetLicenses),
+  );
+  if (
+    Object.keys(manifest.assets).length !== result.size ||
+    Object.keys(manifest.assets).some((path) => !result.has(path))
+  )
+    rejectReleaseLicense(
+      "The v2.2.0 asset set has no exact reviewed source-to-license mapping.",
+    );
+  return result;
+}
+
 async function releaseKitLicenses(
   pluginRoot: string,
   manifest: EmbeddedKitManifestV2,
   files: P0FileSystem,
 ): Promise<ReadonlyMap<string, "Apache-2.0" | "MIT">> {
+  if (
+    manifest.canonical.canonicalSourceUri ===
+      reviewedV220ReleaseProfile.canonical.canonicalSourceUri &&
+    manifest.canonical.resolvedRevision ===
+      reviewedV220ReleaseProfile.canonical.resolvedRevision
+  )
+    return reviewedV220KitLicenses(pluginRoot, manifest, files);
   if (
     manifest.canonical.canonicalSourceUri !==
       "https://github.com/KunoLu/640-skills" ||
@@ -5791,9 +5883,18 @@ async function stagedKitLicenses(
     return result;
   }
 
-  // Stage admits only this closed old legal profile, not new release roots.
+  // Stage admits only a closed reviewed legal profile, not arbitrary release roots.
   // MH has verified candidate bytes; inventory re-reads them before any write.
-  const profile = getStagedOldLegalProfile();
+  const v220Profile = getStagedV220LegalProfile();
+  const profile =
+    manifest.projection.counts.included ===
+      v220Profile.projection.counts.included &&
+    manifest.projection.counts.omitted ===
+      v220Profile.projection.counts.omitted &&
+    manifest.projection.counts.replaced ===
+      v220Profile.projection.counts.replaced
+      ? v220Profile
+      : getStagedOldLegalProfile();
   if (
     manifest.canonical.sourceId !== profile.canonical.sourceId ||
     manifest.canonical.canonicalSourceUri !==
@@ -5965,7 +6066,12 @@ async function inventoryDeclaredPackageContent(
   files: P0FileSystem,
   releaseRoot: PluginReleaseRoot,
   manifest: EmbeddedKitManifestV2,
+  plugin: z.infer<typeof packageMetadataSchema>,
 ): Promise<readonly SbomFile[]> {
+  const includeZhChangelog =
+    plugin.files?.includes("CHANGELOG.zh.md") === true ||
+    manifest.canonical.resolvedRevision ===
+      reviewedV220ReleaseProfile.canonical.resolvedRevision;
   const declaredPaths = [
     "dist",
     "kit",
@@ -5976,6 +6082,7 @@ async function inventoryDeclaredPackageContent(
     "README.zh.md",
     "SECURITY.md",
     "CHANGELOG.md",
+    ...(includeZhChangelog ? ["CHANGELOG.zh.md"] : []),
     "THIRD_PARTY_NOTICES.md",
     "validation/p0/compatibility.v2.json",
   ];
@@ -6062,6 +6169,7 @@ export async function writePluginSpdxSbom(
     files,
     input.releaseRoot ?? "source-package",
     kitManifest,
+    metadata.plugin,
   );
   const sourceTreeSha256 = pluginSbomSourceDigest(
     metadata.plugin,
@@ -6862,6 +6970,7 @@ export async function verifyPluginReleaseArtifacts(
     files,
     "source-package",
     kitManifest,
+    metadata.plugin,
   );
   const sourceTreeSha256 = pluginSbomSourceDigest(
     metadata.plugin,

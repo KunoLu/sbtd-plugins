@@ -2,20 +2,20 @@
 
 本图只覆盖官方 `skills` CLI 的 bootstrap。它**不会**执行 `scripts/onboard.py`，也不会安装 Trellis、GitNexus、其余 bundled / external Skills、写入 AGENTS 或初始化项目。
 
-推荐命令：
+正式版示例（Codex）：
 
 ```bash
 npx --yes skills@latest add \
-  KunoLu/640-skills@sbtd-workflow-onboard \
+  'KunoLu/640-skills#v2.2.0@sbtd-workflow-onboard' \
   --global \
-  --agent <唯一 Agent id> \
+  --agent codex \
   --yes \
   --copy
 ```
 
-本仓库文档示例常用 `--agent codex`。固定版本时把 Git tag 放在仓库 shorthand 与 `@skill` 之间，例如 `KunoLu/640-skills#v1.0.0@sbtd-workflow-onboard`。私有仓库用本机已认证的 `git+ssh://` source。
+命令固定到 v2.2.0 正式版，而不是默认分支。不要覆盖仍被既有 Graft 注册引用的 Skill，应先从独立副本按[退役说明](../../README.zh.md#graft-retirement)核对。不要用 v1 包执行 v2 初始化提示词。私有仓库用本机已认证的 `git+ssh://` source。
 
-实际安装路径**不能预先写死**。本仓库 README 把 `$HOME/.agents/skills/sbtd-workflow-onboard` 标为示例，并要求用 `npx skills list --global --agent <id>` 与 Skill 检测结果确认。Onboard 之后解析全局 Skills 根的顺序见下表。
+实际安装路径**不能预先写死**。用 `npx skills list --global --agent <id>` 和宿主发现结果确认真实路径，再调用已安装的 Skill。
 
 ```mermaid
 flowchart TD

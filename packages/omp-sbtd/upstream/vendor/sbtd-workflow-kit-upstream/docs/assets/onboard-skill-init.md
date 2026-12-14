@@ -6,7 +6,7 @@
 
 Required Question 4「要不要安装项目 `AGENTS.md`」必须单独确认。「逐项目汇总 AGENTS」只是汇报，不是同意写入。
 
-初始 Agent version 查询可只读提前；所有安装、MCP 和可选项目写入均须等完整项目前置检查通过，Python 写入前再复验。
+初始 Agent version 查询可只读提前。安装器和直接使用 Skill 都须先完成 `check-projects`，再用相同范围预览 `plan --action init`。退役范围或目录交叠检查阻断时，不修复 CLI 或 npm，不写 MCP 或安装可选工具。预览不是退役授权。
 
 ```mermaid
 flowchart TD
@@ -23,27 +23,21 @@ flowchart TD
   wantProjAgents --> earlyCheck[完整只读 check-projects, 尊重 AGENTS 选择]
   earlyCheck --> earlySafe{所有所选项目允许安装?}
   earlySafe -->|否| earlyBlock[报告逐项目冲突, 不执行任何安装或配置写入]
-  earlySafe -->|是| cliGate
+  earlySafe -->|是| earlyPlan["展示所选平台和项目的只读计划：plan --action init"]
+  earlyPlan --> retirementGate{退役范围与安装目标均可安全处理？}
+  retirementGate -->|否| earlyBlock
+  retirementGate -->|是| preflight[检查 MCP 写入范围、本地工具与 Skills]
+  preflight --> cliGate
   cliGate["check-agent-cli --platform 唯一平台"] --> cliOk{该平台 version 命令通过?}
   cliOk -->|是| skipCli[already-installed: 不重装]
   cliOk -->|否| npmForCli{npm 可用?}
   npmForCli -->|否| ensureNpm[ensure-npm 后再装 Agent CLI]
   npmForCli -->|是| installCli[按平台安装官方全局包并复验]
-  skipCli --> preflight
+  skipCli --> plan
   ensureNpm --> installCli
-  installCli --> preflight[check: 本地工具与 Skills]
-  preflight --> graftProbe[install-graft --json 只读探测]
-  graftProbe -->|already-installed| plan
-  graftProbe -->|blocked / 其他失败| skipGraft[说明原因, 保留配置, 继续不依赖 Graft 的步骤]
-  graftProbe -->|needs-confirmation| graftConsent{展示安装或仅 telemetry 计划后明确同意?}
-  graftConsent -->|否| skipGraft
-  skipGraft --> plan
-  graftConsent -->|是| installGraft[Python install-graft --yes]
-  installGraft --> graftReady{包/native/telemetry 验证通过?}
-  graftReady -->|否| blockTools[报告实际失败阶段, 不循环安装]
-  graftReady -->|是| plan[输出 plan --json 后需用户确认]
+  installCli --> plan["按最终选项再次展示 init 计划，等待确认"]
   plan --> confirm{确认执行 init --yes?}
-  confirm -->|否| abort[不写文件]
+  confirm -->|否| abort[不执行后续 init 写入]
   confirm -->|是| stateCheck[Python 检查所有所选项目状态及安装目标]
   stateCheck --> stateOk{状态及目标允许写入?}
   stateOk -->|否| stateBlock[逐项目报告原因与下一步, Python 零安装写入]
@@ -86,15 +80,15 @@ flowchart TD
 |---|---|---|
 | 唯一平台 Agent CLI | 校验失败才安装官方全局包 | version 通过则 `already-installed`，不升级 |
 | npm / node | 仅缺失的已选 Agent 或明确接受的工具安装需要时处理 | 可用本地工具不因缺 npm 被重装 |
-| Graft CLI | 展示固定包/native/telemetry计划，确认后调用Python安装 | 只读验证；不自动升级或接线 |
+| 历史宿主条目 | 不安装、不退役 | 只读报告不是删除同意；确认序列见 README 的退役说明 |
 | rtk / caveman / Java / Maestro | 询问后才装 | 已验证则跳过 |
 | 19 个 required external Skills | 安装缺失或身份无效项；官方 Ponytail plugin 启用时阻断 | 已合法则跳过 |
 | 14 个 bundled Skills | 复制到解析后的全局 Skills 根 | 合法壳跳过；缺失或身份无效才复制 |
-| 全局 `AGENTS.md` | 复制到 `$CODEX_HOME/AGENTS.md` 或 `~/.codex/AGENTS.md`；若 `~/.omp` 已存在，另备份后覆盖 `~/.omp/agent/AGENTS.md`（Windows 为 `%USERPROFILE%\.omp\agent\AGENTS.md`） | **备份后覆盖**；`~/.omp` 不存在则跳过且不创建 |
+| 全局 `AGENTS.md` | 复制到 `$CODEX_HOME/AGENTS.md` 或 `~/.codex/AGENTS.md`；omp 侧 `PI_CODING_AGENT_DIR` 非空时写 `<变量目录>/AGENTS.md`（相对值——含开头的 `~`——按进程当前目录解析，`~/x` 会在当前目录建名为 `~` 的目录；目录缺失时创建）；命名 profile（`OMP_PROFILE` 优先于 `PI_PROFILE`）生效时写 `profiles/<名>/agent/AGENTS.md` 并忽略该变量；否则回退 `~/.omp/agent/AGENTS.md` 且仅当 `~/.omp` 已存在才写（`PI_CONFIG_DIR` 指定替换 `.omp` 的 home 下子目录名，绝对值也拼到 home 下；Windows 为 `%USERPROFILE%\.omp\agent\AGENTS.md`） | **备份后覆盖**；未设变量且无命名 profile、`~/.omp` 不存在则跳过且不创建 |
 | 项目 `AGENTS.md` | 仅当 Q4 同意时复制 | 同意写入则备份后覆盖 |
 | 项目 `.gitignore` | 追加模板缺行 | 行齐全则 skip |
 | task / developer / spec / lessons / bootstrap | 不预建；无状态正常 | 只读检查选中状态，保留数据；旧 `.trellis` 请求显式迁移 |
 | MCP | 交互配置；提示词没提则不要静默写 | 已有配置不自动改 |
 | Playwright / React Bits | 仅项目适用时询问 | 仍是条件项，不是全量重装 |
 
-`onboard.py init` 不代替 Agent/Graft 安装授权。Graft 使用独立 `install-graft`；受管 Codex/OMP 接线在完整计划和确认后维护每个有效配置域的一条通用 MCP，项目初始化只维护本地图与围栏，不追加全局连接。project-only不进行全局安装。已有旧工具配置保留，不借本项清理；合法 Skill 壳被 init 跳过不代表内容已升级，版本对齐另走[upgrade](../../sbtd-workflow-onboard/REFERENCE.md#upgrade-alignment)。
+`onboard.py init` 不安装也不退役受管宿主条目。project-only 不进行全局安装。已有旧工具配置保留，不借本项清理；合法 Skill 壳被 init 跳过不代表内容已升级，版本对齐另走[upgrade](../../sbtd-workflow-onboard/REFERENCE.md#upgrade-alignment)。

@@ -12,9 +12,9 @@ allowed-tools: read grep glob bash
 metadata:
   sbtd.category: data
   sbtd.portable: "true"
-  sbtd.source-revision: 1d82494d74f6df9bca7dccef2da409f87091883e
+  sbtd.source-revision: 170dc77a44b4064defbe1d220d65bec926960d26
 compatibility: Requires project architecture and data-flow evidence; migration
-  tools, Trellis, GitNexus, and tests are optional.
+  tools and tests are optional.
 ---
 
 # Book DDIA Data Design

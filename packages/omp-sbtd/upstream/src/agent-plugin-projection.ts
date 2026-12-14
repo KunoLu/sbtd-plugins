@@ -130,42 +130,33 @@ const CANDIDATES = [
     category: "workflow",
     allowedTools: "read grep glob bash",
     compatibility:
-      "Requires Trellis lesson assets or a repository-documented non-Trellis lessons layout.",
-    runtimeDependencies: ["Trellis or repository lessons layout"],
+      "Requires a repository lessons layout (docs/spec/lessons.md and docs/lessons/) and developer identity (.sbtd/developer).",
+    runtimeDependencies: ["repository lessons layout", "developer identity"],
   },
   {
     name: "book-refactoring-pass",
     category: "refactoring",
     allowedTools: "read grep glob bash",
     compatibility:
-      "Requires project tests; Trellis artifacts and GitNexus are optional context sources.",
-    runtimeDependencies: [
-      "project tests",
-      "optional Trellis",
-      "optional GitNexus",
-    ],
+      "Requires project tests; source inspection, LSP, contracts, and optional ast-grep or rg provide structural evidence.",
+    runtimeDependencies: ["project tests"],
   },
   {
     name: "book-legacy-change-safety",
     category: "safety",
     allowedTools: "read grep glob bash",
     compatibility:
-      "Requires project characterization or safety-net tooling; Trellis and GitNexus are optional.",
-    runtimeDependencies: [
-      "project safety-net tooling",
-      "optional Trellis",
-      "optional GitNexus",
-    ],
+      "Requires project characterization or safety-net tooling; source inspection, LSP, and contracts provide structural evidence.",
+    runtimeDependencies: ["project safety-net tooling"],
   },
   {
     name: "book-ddd-distilled-modeling",
     category: "domain",
     allowedTools: "read grep glob bash",
     compatibility:
-      "Requires project evidence; Trellis task artifacts and clarification workflows are optional.",
+      "Requires project evidence; task artifacts and clarification workflows are optional.",
     runtimeDependencies: [
       "project evidence",
-      "optional Trellis",
       "optional clarification workflow",
     ],
   },
@@ -174,12 +165,10 @@ const CANDIDATES = [
     category: "data",
     allowedTools: "read grep glob bash",
     compatibility:
-      "Requires project architecture and data-flow evidence; migration tools, Trellis, GitNexus, and tests are optional.",
+      "Requires project architecture and data-flow evidence; migration tools and tests are optional.",
     runtimeDependencies: [
       "project architecture and data evidence",
       "optional migration tooling",
-      "optional Trellis",
-      "optional GitNexus",
     ],
   },
   {
@@ -187,12 +176,11 @@ const CANDIDATES = [
     category: "release",
     allowedTools: "read grep glob bash",
     compatibility:
-      "Requires project validation and release evidence; browser, mobile, Trellis, and operational tools are optional.",
+      "Requires project validation and release evidence; browser, mobile, and operational tools are optional.",
     runtimeDependencies: [
       "project validation",
       "release evidence",
       "optional browser or mobile tooling",
-      "optional Trellis",
     ],
   },
   {

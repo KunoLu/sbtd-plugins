@@ -188,6 +188,10 @@ describe("Feature: P0 发布一致性与证据 - 编译产物卫生", () => {
       cp(join(pluginRoot, "SECURITY.md"), join(copyPlugin, "SECURITY.md")),
       cp(join(pluginRoot, "CHANGELOG.md"), join(copyPlugin, "CHANGELOG.md")),
       cp(
+        join(pluginRoot, "CHANGELOG.zh.md"),
+        join(copyPlugin, "CHANGELOG.zh.md"),
+      ),
+      cp(
         join(pluginRoot, "THIRD_PARTY_NOTICES.md"),
         join(copyPlugin, "THIRD_PARTY_NOTICES.md"),
       ),
@@ -296,6 +300,10 @@ describe("Feature: P0 发布一致性与证据 - 编译产物卫生", () => {
       cp(join(pluginRoot, "LICENSE"), join(stagePlugin, "LICENSE")),
       cp(join(pluginRoot, "SECURITY.md"), join(stagePlugin, "SECURITY.md")),
       cp(join(pluginRoot, "CHANGELOG.md"), join(stagePlugin, "CHANGELOG.md")),
+      cp(
+        join(pluginRoot, "CHANGELOG.zh.md"),
+        join(stagePlugin, "CHANGELOG.zh.md"),
+      ),
       cp(
         join(pluginRoot, "THIRD_PARTY_NOTICES.md"),
         join(stagePlugin, "THIRD_PARTY_NOTICES.md"),

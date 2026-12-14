@@ -5,6 +5,9 @@
 /graft
 /.graft
 __pycache__/
+/.pytest_cache/
+/.ruff_cache/
+node_modules/
 AGENTS.md
 .chrome-devtools-mcp/
 .playwright-mcp/

@@ -98,8 +98,18 @@ twice and compares manifest bytes):
 ## The `codex` Token Gate
 
 Every path and payload emitted into the OMP projection is scanned case-insensitively for the token
-`codex` (latin1 byte scan so binaries cannot smuggle ASCII, `upstream/src/omp-projection.ts`). The single
-exemption is the canonical `onboard/runtime/scripts/onboard.py`, and only when its bytes exactly
-match the digest the canonical manifest declares for that path. Violations throw
-`PROJECTION_FORBIDDEN_TOKEN` with **paths only, never payload content**. Check this before adding
-any file or text that reaches `generated-omp/`.
+`codex` (latin1 byte scan so binaries cannot smuggle ASCII, `upstream/src/omp-projection.ts`). The
+D14 exemption covers the canonical onboard runtime package path set (`onboard/runtime/scripts/*.py`,
+`onboard/runtime/assets/*`, `onboard/runtime/onboard-contracts.schema.json`, and
+`onboard/runtime/upgrade.schema.json`), and only when retained bytes exactly match the digest the
+canonical manifest declares for that path. Violations throw `PROJECTION_FORBIDDEN_TOKEN` with
+**paths only, never payload content**. Check this before adding any file or text that reaches
+`generated-omp/`.
+
+## Upstream Baseline and Notices (`v2.2.0`)
+
+- Pinned directly to `KunoLu/640-skills v2.2.0` (`170dc77a44b4064defbe1d220d65bec926960d26`,
+  `stableSet: 2026-11-11.1`) without temporary `omp-source-selections` cherry-picks.
+- Phosphor icon metadata attribution in `THIRD_PARTY_NOTICES.md` is derived directly from upstream
+  `onboard/runtime/assets/external-skills/notices/phosphor-core-{NOTICE,LICENSE}` rather than
+  hardcoded license constants.

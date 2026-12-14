@@ -45,8 +45,13 @@ the inputs in `packages/omp-sbtd/upstream/` and rebuild instead.
 - `src/version.ts` `getPluginVersion()` reads `../package.json` via `new URL(...,
   import.meta.url)` — one relative path serves both `src/` (dev/tests) and `dist/` (packed)
   layouts. It falls back to `"unknown"` and never throws. Preserve both properties when editing.
-- Peer range vs dev pin split is intentional: peer `>=18 <19` (OMP 17.x unsupported),
-  devDependency + lockfile exactly `18.11.1`; only that host version is smoke-tested.
+- Peer range vs dev pin split is intentional: peer `>=19.1.0 <20` (OMP 18.x unsupported),
+  devDependency + lockfile exactly `19.1.0`; smoke-tested on pinned `19.1.0` and verified against
+  local `omp/19.6.1`.
+- Release legal profiles decouple historical frozen fixtures (`reviewedR1ReleaseProfile`,
+  `getStagedOldLegalProfile`) from the active `640-skills v2.2.0` (`170dc77a...`) reviewed release
+  profile (`reviewedV220ReleaseProfile`, `getStagedV220LegalProfile`).
+- `CHANGELOG.zh.md` is included in `package.json` `files` and inventoried in `SBOM.spdx.json`.
 
 ## published / installable / certified Are Distinct
 

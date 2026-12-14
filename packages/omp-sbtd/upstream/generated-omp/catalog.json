@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "kitRevision": "1d82494d74f6df9bca7dccef2da409f87091883e",
+  "kitRevision": "170dc77a44b4064defbe1d220d65bec926960d26",
   "profiles": [
     {
       "id": "omp-p0-standard-v1",
@@ -13,8 +13,6 @@
         "core-gate-skills"
       ],
       "optional": [
-        "trellis",
-        "gitnexus",
         "bdd-tdd",
         "ui",
         "web-mobile-e2e",

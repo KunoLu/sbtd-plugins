@@ -6,7 +6,326 @@
 
 中英文变更日志逐版本、逐条目保持一致，仅语言不同；版本号、日期、链接、提交SHA和代码标识保持一致。未发布内容在两份文件中同步维护，历史事实不因翻译改写。
 
-## v2.0.2（未发布）
+
+## v2.2.0（未发布）
+
+### 变更
+
+- 将 [v2.2.0-rc.3](https://github.com/KunoLu/640-skills/releases/tag/v2.2.0-rc.3) 晋升为正式版，安装指南改用 `v2.2.0`。相对 rc.3 仅更新发布文档；安装器、运行时及运行时契约标识均不变。
+- **从 v2.1.0 升级：**工作流不再分发 Graft 启动器，也不再配置 Graft MCP 服务和 hooks。保留仍被注册引用的安装，替换前先[预览退役](README.zh.md#graft-retirement)。源码发布不会迁移既有宿主。下方 rc.1 至 rc.3 各节记录完整累计变化。
+
+## v2.2.0-rc.3（2026-12-10）
+
+本预发布版涵盖所交付工作流的 Graft 退役。[PR #234](https://github.com/KunoLu/640-skills/pull/234) 合入 `12500b0e096d451491fc4dfd1037aace8b288a48`，该提交的 [main CI](https://github.com/KunoLu/640-skills/actions/runs/48532489809) 共 15 项作业全部通过。此前的[宿主基线](ai/tasks/v2.2.0-rc.3-host-baseline/task.md)不等于提供 Antigravity CLI 适配器，也不证明现有宿主已升级。
+rc.3 发布时未标记为 Latest；当时的最新正式版仍是 [v2.1.0](https://github.com/KunoLu/640-skills/releases/tag/v2.1.0)。该发布未执行安装、同步、迁移、注册退役或备份处置。
+
+### 变更
+
+- 普通 `init` 修复无效 Skill 时保留选定宿主注册依赖的脚本。POSIX 条件链结束后无条件执行 `unset NODE_OPTIONS`，不再阻断无关目录替换。
+- 显式升级探针缺少宿主协议和加载证据时不能报告对齐。Codex 使用所选账户和注册声明的 HOME；即使目录名像 profile，OMP 也采用已核实的 agent 目录覆盖。
+- Windows 清理准备失败会标明保留对象，不把半成品当作备份。部署 smoke 分开报告临时目录清理失败和 `check-projects` 启动失败。
+- reset 和宿主探针区分 npm/npx 选项、子命令及其数据参数；核对脚本 shell 与解释器入口，不再用错误目录解析 workspace 或 Bun 的相对入口。
+- npm 子入口或显式 `--node-options` 预加载无法确定或依赖普通 Skill 时，reset 保留该 Skill。带包名的本地来源相对于 npm 启动目录解析，远程压缩包无需本地 cwd。宿主探针按完整 scoped 包名匹配，版本范围含空格时也如此。
+- 直接 Node 注册和 npm 生命周期脚本在预览与发布时同样保护普通 Skill。reset 检查显式声明的 `NODE_OPTIONS` 而不披露其内容，并区分隐式本地目录包与 GitHub 简写。
+- 退役检查保护 Node 裸模块预加载、环境文件启动、导出的 `NODE_OPTIONS`、npm 安装生命周期和无法展开的 OMP 执行路径。宿主探针对参数及环境声明中的相对执行路径按实际提供方的工作目录进行核验。
+- `macos-bash-installer` CI 检查改为核验两个加权原生测试分片，不再要求整个套件在单个 40 分钟窗口内完成。两个分片都须通过，且须不重不漏地覆盖原范围。
+- 恢复区分目标发布与保留对象处置：处置失败不能在重试后变成恢复成功。升级核验也区分文件或 Skill 内容匹配与处置完成；即使字节相同，无法确定归属的写入仍阻断恢复。
+- 安装器预检涵盖所选路径间接调用的写入组件。PowerShell 直调可转发工作流参数，前置检查阻断时不再继续可选安装。
+- Windows CI 使用临时普通用户验证受权限限制的调和流程。原用例必须同时证明目录不可列举、按已知路径仍能发布证据；管理员身份运行或跳过用例均不能放行。
+- macOS CI 要求实际执行 Claude 路径大小写别名与原生目录 ACL 回归用例。跳过的子测试不再覆盖已记录的失败，也不能作为必跑原生用例通过。
+- 有界身份检查现在直接从已固定的元数据核实链接工作树的注册关系，不再让 Git 重新发现现场仓库。布局不受支持或配置无法核实时，既不继承身份，也不创建本地身份；普通 Git 查询不变。
+- 版本检查自动化不再监控 Graft。删除 `ENTRYPOINT.md` 监控表和版本汇总中的 Graft 行、已发布 pin 同步例外，以及 Graft 专属的范围与影响检查。`update` 不再有跳过 Graft 的分支，自动化也不再查询 `nanonets/graft` 或 `@nanonets/graft`。本条不改变已发布工作流中固定的 Graft 运行时。
+- **不兼容变更：**移除 Graft 安装器、启动器、MCP 接线和 hooks。既有 Codex／OMP 配置仍可能引用已移除的启动器。项目 `graft/` 和 `.graft` 继续忽略；不自动删除项目数据、遥测文件或全局 npm 包。
+- 用 `graftRetirement` 检查选定配置域。优先在明确确认的 reset 或 upgrade 计划中退役已证明归属的条目。若 Onboard 已被替换，使用 `cleanup-legacy` 重新生成计划。归属不明且指向缺失或即将被替换的启动器时，阻断 reset 和 upgrade。全局变更可能影响其他项目。仅凭私有备份与匹配回执恢复，见[退役与回退](sbtd-workflow-onboard/REFERENCE.md#codex-and-omp-wiring-and-deployment)。
+- 移除共享启动器须分别提供各已知依赖域的退役证据。一个宿主的回执不能替代另一配置域的确认。
+- Windows 退役保留字节和原生访问权限。加密、命名数据流、扩展属性或不支持的权限描述符导致无法完整恢复时，在备份或替换前停止。私有备份不继承目标权限。若 rc.2 原件保存在项目内，保管人可将私有副本显式绑定到回执记录的原路径与校验和。
+- 安装器在改动文件前拒绝不具备退役规划能力的旧安装源。普通 `init` 修复无效 Skill 时，若会移除选定注册仍需的可执行依赖，则保留目录。已识别但原先就缺失的主启动器本身不阻断修复，也不授予退役权。仅凭现场字节相同，不得删除文件，也不能认定已中断的写入成功。
+- 根安装器在安装、清理、迁移、升级或恢复写入前拒绝混装或过时的写入组件。检查涵盖 OMP 使用的权限模块，以及迁移中保管原件、写入 smoke 报告的组件。仅有兼容入口不够，历史只读检查仍可使用。
+- Bash 和 PowerShell 的 OMP 安装流程使用隔离的 Python UTF-8 模式执行 MCP 写入，支持 Python 3.10。配置落盘后，重定向输出可正常报告非 ASCII 的服务器名和路径。
+- 回退作用于所选回执中全部符合条件的恢复项，包含混合清理中的非 Graft 变更。回退成功后原确认失效，再次退役须重新计划并确认。仅含宿主的升级范围可核验所选宿主状态，不宣称执行了写入。
+- 退役注册前须确定启动器状态。回退会复核每个启动器原先存在或缺失的状态，不会启用后来占据空路径的程序。兼容的 rc.2 清理重试可完成原已批准的工作，但不因此获得回退权限。
+- Windows 混合执行旧资产清理与退役时，若无法完整回退两类操作，将在任何写入前停止。目标文件身份改变会使退役确认失效，即使替换后的字节和权限相同。
+- 组合 reset 的确认绑定已展示的外部 Skill 动作和写入前内容。可选配置变更与外部迁移在写入前核对已知的依赖和目标冲突。
+- OMP reset 撤回已有外部 Skill 或 Caveman Skill 后，重新核对启动配置；没有后继的旧名称也须复查。若新出现的 dotenv 文件使选定范围无法确认，受影响的事务停止并尝试恢复原件。
+- 外部 Skill 安装若在首次撤回或发布目标前失败，回执报告 `aborted-before-commit`，不再误报回滚。若遗留私有文件，回执列出其路径。
+- 基于已签名历史的 OMP 后续批次可通过 `--followup-retirement-plan` 和 `--followup-retirement-receipt` 绑定另行确认的注册退役。两项凭据只证明这次状态转换，不授权后续写入。
+- 当原清单要求保留的 Onboard 包已被一次原生升级替换时，历史清理可显式绑定该升级。第 2 版回执如实记录这次转换，不声称包内容未变；须另行预览并确认。其他保留资产及第 1 版回执仍按原契约校验。
+- 第 2 版恢复绑定清理前刚测得的权限及对应的本次原件。较早迁移备份即使内容相同，也不能证明当时的权限。
+- Linux 的第 2 版目录清理保留原目录，不发确认 ID：当前备份不能证明保全了不可见的文件系统元数据。第 1 版不变。
+- Linux 独立退役拒绝修改带扩展 POSIX 访问 ACL 的注册文件，避免丢失指定用户或组的授权。macOS 原生 CI 时限调整为 40 分钟，必跑范围包含原生 ACL 检查。
+- 仍包含退役操作的迁移计划须重新生成。历史 `verify` 要求签名将精确前驱绑定到当前执行后继，否则返回 `version-conflict`。按资源报告字节或可信权限漂移，不重跑 smoke，也不授权写入。仅凭字节相同不能证明权限未变。
+- 迁移验证产物已验证时，摘要仍可保守报告 `not-verified`。任何项目摘要为 `not-verified` 时，总体验证结果不能报告 `verified`。
+- 新部署和现态调和执行本地只读 `check-projects` 并复核封存的写入目标。迁移等待单独清理时，此检查只认可原 manifest 和成功 apply 回执绑定到选定项目的 `.trellis` 原件。它不证明业务 API、宿主或模型验收通过。
+- 恢复不再仅因现态调和发现匹配字节就删除或覆盖文件。无独立写入证明则保留该文件，不影响其他已证明的写入。
+- Windows 退役预览除核对原访问权限能否恢复外，还须证明暂存内容直到发布时都保持私密，否则不签发确认。
+- 在 macOS 上，独立退役先核对原生 ACL，再信任凭证或复制原件。旧升级的失败记录不能仅凭内容匹配，就授权回退后来替换的对象。
+- 即使启动器缺失，OMP reset 也要检查选定会话。独立退役时，仅含空白的 agent 目录覆盖值按未设置处理。
+- Windows 退役在首次写入前保护每个私有备份和日志文件。升级恢复不把字节匹配或重试标签当作发布证明。目录恢复在发布前重新核对前驱；Caveman 回退时，若保留原件的内容已变，则保留现场。
+- 安装器先检查退役范围，再修复 CLI。为已签名迁移的后续批次清理时，须在执行前核对候选；嵌在普通 MCP 清理候选内的退役不能提供所需的独立退役回执。
+- Linux CI 增加 Python 3.10 下的 Bash 安装器预检。Windows 私密性检查覆盖第 2 版转换日志、绑定 Git 临时索引和两种 smoke 报告。
+- 在 Windows 上，部署 smoke 在启动 `check-projects` 前创建并核验自己的私有临时 HOME，不再依赖该目录从证据 vault 继承合适的 DACL。
+- 在 Windows 上，新部署的包目录为当前用户设置受保护、可继承的权限。后续部署可核验这些包，无需改动既有安装的权限。
+- Windows 转换日志更新时保留并发写入。部分部署可为成功项目发布回执，不因无关失败项目的批准文件变化而阻断。第 2 版清理回执不得包含已确认转换范围之外的资源。
+- OMP 初始化自身创建父目录时，仍保留已确认的首次规则镜像。探测选定的自定义 OMP 配置域不再依赖无关的默认目录。
+- 退役不会漏掉 NTFS 上仅大小写不同的目标。无法确定 OMP 项目配置或启动器命令时，不据此授权修改注册或撤回启动器。macOS 升级退役先核验备份私密性，再复制注册内容。
+- 部分部署回执核对成功项目及其依赖的 OMP 输入。调和在最终扫描后复核前驱回执。只读升级核验无法验证某项退役备份时，仍继续核验独立资源。
+- 仅项目迁移在不需要保护时拒绝写入 `.gitignore`。部分部署回执不再依赖仅失败项目使用的免写入模板。升级探针被拒时仍返回独立磁盘结果；无关默认 OMP 目录不可读时，不再阻断有效的显式配置域。
+- 在 macOS 上，绑定的 Git 检查在复制元数据前核验临时目录和已打开目标文件的原生 ACL。在 Windows 上，v2 厂商清理不再把 `.trellis` 内容复制到未证明私密的第二棵目录树；v1 行为不变。
+- 在 macOS 上，历史核验先检查原生 ACL，再向选中 checkout 之外的临时区写入保留的 ignore 规则。旧版厂商清理在复制原件内容前核验备份目录和已打开的文件，不沿用早先对 vault 的检查结果。
+- macOS 清理在备份扫描后复核现场厂商文件。第 2 版清理在复制非厂商原件前证明私密性；恢复在重放访问权限及发布前复核暂存区。handoff 重放 ignore 规则前也须检查临时区私密性。
+- OMP 安装拒绝未绑定的 MCP 重定向。无法在所选会话中解析相对可执行文件或脚本时，不撤回启动器。直接绑定的 smoke 命令先拒绝范围外项目，不读取其可选元数据。
+- Linux 升级退役在最终移除或替换现场注册前，重新核对已绑定的原件备份。
+- Windows 的 handoff 核验可在私有临时目录中重放嵌套 ignore 规则，不改动工作树或 split index。无法证明临时目录归属或权限时仍拒绝继续。
+- OMP MCP 菜单要求兼容的写入器，拒绝身份未绑定的新父目录。即使没有退役回执，reset 也保护显式选择的观测域。handoff 按目标工作树的忽略规则验证，不依赖用户级 Git 排除项。
+- OMP 菜单保留渲染期间对既有 `mcp.json` 的原地编辑；根安装器拒绝使用不复核内容的旧写入包。
+- 修复内置 Skill 时，若暂存期间有嵌套文件发生变化，安装器会在移动原目录前停止。reset 仍在检查完整原包之后核对所选注册。
+- 若内置 Skill 在撤回时仍有用户编辑，发布前失败会把原目录连同这些编辑归还到空出的安装名；新占用者不会被覆盖。
+- 普通 reset 暂时移开 Skill 链接后，会在发布前再次核对所选注册。若新注册依赖原链接，reset 会恢复链接，但不会覆盖新占用者，也不会改动链接指向的目录。
+- 普通 reset 替换内置 Skill 目录时，也会在发布前复查所选注册。新增依赖会保留原目录，不相关注册不会阻止发布。
+- Caveman 家族替换会持有所选退役锁直至发布或回退完成。reset 在替换成员或移除没有后继的成员前复查注册依赖。
+- reset 在发布必需外部 Skill、处置已撤回的别名前复查所选注册。拒绝时保留既有回退行为与保管路径报告。
+- Windows 后续批次核验包保管证据时，与调和发布使用同一份观察者记录；切换核验程序版本不再改变保管目录缺失时的判定。备份必须属于回执指定的部署批次和资源，历史回执也不例外。
+- 后续部署可复查位于另一 Windows 盘符的已记录 OMP agent 目录。名为 `profiles/default` 或 `profiles/Work` 的目录不会被误认为 OMP 命名 profile。
+- OMP 首装支持符号链接形式的 Codex 规则文件，以及已批准 Skills 祖先目录的大小写或 Unicode 别名。别名必须指向同一目录；目录被替换仍会阻断安装。
+- Codex 退役检查使用所选账户的主目录解析 shell 注册和项目 hook。升级不能用调用方的主目录为另一账户的自定义配置提供证明。
+- 普通部署中所有项目都失败时，失败回执仍记录已观测的写入及其备份引用。保留记录不要求失败项目通过 smoke 检查；manifest 或 apply 输入发生变化时，仍拒绝发布回执。
+- PowerShell 工作流转发在调用 Onboard 前拒绝显式传入的安装器专属参数，包括 `-DryRun`；`cleanup-legacy` 仍支持指定 Skills 目录。
+- 退役与宿主探测不再放行无法静态核实的 JavaScript 内联执行；判定注册无关前也会检查预加载和加载器路径。
+- 退役和宿主探测检查 `npm exec` 的包与脚本操作数，即使全局 npm 选项出现在子命令之前。
+- reset 预览现在会在撤回前报告普通 Skill 目录内的程序、脚本与加载器依赖，与发布时采用同一规则。普通数据参数不会阻止替换。
+- 升级中断后，如待确认的 Skill 或 AGENTS 写入缺少发布凭证，错误会说明需要保全的现场和证据。重试与恢复仍不会仅凭内容相同认领写入。
+- 若已记录新的恢复尝试，旧恢复意图不再授权写回缺失目标；真正的旧检查点仍可按原规则续作。
+- 在 Git 工作树中保存私有交接前，操作者 Git 和绑定的原生 Git 都须确认目录已被忽略且未被跟踪。仅一方确认不能授权写入。
+- Git 路径仅大小写相同时，不再据此认定 Windows 上的可执行文件相同。文件身份不同或无法证明时，两种大小写模式都必须保护交接文件。
+- 厂商清理在启动卸载前复核现场和授权。macOS 独立清理和后续恢复在复制原件前证明目标私密；Windows OMP 探测同样在写入 Skill 内容前验证目标。
+- 退役、checkpoint 替换和后续部署在最终变更时若不能验证必需的备份、权限记录或持久意图，会保全可恢复的原件。
+- Windows 部署创建备份子目录时显式设置私有权限，不依赖权限继承。已有目录必须通过归属和访问检查，部署不会修改其权限。
+- 会写文件的升级命令要求兼容的写入引擎。首次 OMP 安装必须沿用已批准的目录。所选观测域中的注册可以阻止 `init` 修复或 `reset` 覆盖文件，但不授予退役权限。
+- handoff 保护须考虑继承的 Git 大小写设置。Windows 厂商清理在扫描现场后复核保留资产的授权。Linux 独立清理在启动厂商卸载程序前复核保留注册、私有备份和现场目标。
+- 包替换和直接 v2 目录清理保全完整撤回原件，不把首次删除文件前的一次备份检查当作后续保全依据。保留目录及私有证据以供调和；定位记录不授予恢复或删除权限。
+- Windows 直接清理在移动后核查失败时，尝试将同一原树放回，不覆盖已占用的名称。无法安全放回时，报告保留原树的位置。
+- Windows 整树恢复在暂存树最终扫描后仍固定已核验的规范备份和权限附证，直至无覆盖发布完成。
+- 受保护的包替换在发布前置检查和暂存准备结束后，再核对独立备份、撤回原树和定位记录；通过后才发布替代包并记录见证。
+- Windows 受保护的包替换会保存私有成员证明，用于后续验收。相同的包摘要或只记录根目录身份的旧定位记录，不能替代撤回时的成员身份和原生变更时间。
+- Windows 包替换为新备份副本中的目录和文件显式设置私有权限。已有副本未通过访问检查时，不改权限，也不直接复用。
+
+## v2.2.0-rc.2（2026-11-25）
+
+### 变更
+
+- 术语以项目指定的术语表为准，默认使用项目根目录的 `GLOSSARY.md`。应用从旧 `CONTEXT.md` 提取的术语前，须展示精确差异并取得明确批准。不得自动迁移或覆盖旧文件。
+- 普通 `init` 和默认 `check`/`plan` 不再为 Codex／OMP 创建、更新或移除全局 Graft MCP 定义，与 runtime 是否已验证可用无关。显式项目根仍维护项目本地围栏／图；图存在不证明宿主已接线。`reset`、`init-projects`、migration-context `init` 及显式 `--graft-hooks` / `--graft-retire-legacy` 保持既有契约和校验。普通路径不改动既有全局 Graft MCP/hook 配置，也不宣称完成整机退役。
+- 将宿主验收固定为 `codex@0.171.0` + `omp@19.1.0`，要求两个宿主均通过，不再采用历史单宿主兜底。两者于 2026-11-23 完成 Air 隔离工具调用、入库与重复导入基础冒烟；旧云端记录保留于 `smoke_history`。仅版本匹配、旧报告和 parser fixture 均不是通过证据。本基线不证明完整审批／MCP／失败／中断矩阵或发布就绪，不升级既有安装，也不改变原 Astra 会话。
+- 补充旧项目移除 Graft 的不兼容影响、移除前的归属核验及不覆盖后续编辑的接线恢复步骤。不自动更改宿主配置。
+
+### 修复
+
+- 两个根安装器现按所选动作生成确认前计划。`plan --action reset` 显示 reset 计划写入的全局 Graft MCP 目标；普通 `plan` 仍预览 init，不授权写入。
+- 即使跳过 Graft 接线，安装 JSON 仍保留实际文件操作结果。两端根安装器在可选安装前检查所选来源是否支持按动作预览，预检不再隐式从调用者工作目录导入模块。
+- 将四个 Linux 验证作业固定到提供 Python `3.12.10` 制品的 `ubuntu-24.04`，避免 `ubuntu-latest` 转向 Ubuntu 26.04 后的环境准备失败；Python／Node 版本、action SHA、原生平台覆盖、测试分片及报告失败门禁均保持不变。
+- 在 Codex 导入边界规范化官方 `codex-cli` 版本标识，让存储事件、回执与能力 pin 使用同一版本表示；新增 CLI→入库／重放→能力判断回归，保留旧版／未知版／预发布版拒绝，并在重导入冲突时保全既有 raw-version 观察，不静默迁移。
+- 随包交付 Phosphor 元数据及 Impeccable 平台参考文档原作的 MIT 全文。独立安装外部技能和显式升级均随技能交付适用的许可证和通知；来源 pin 与回退边界不变。
+- 组装通知时保留只读来源模式；显式上游安装在替换受影响的两个技能前，按已审基线校验适用文件和仓库归属声明。
+- 恢复已存在的只读技能目录时，先校验私有备份，再受保护地换入原件，不先删除正式目录。换入失败时保全原安装，或报告需处理的保全路径。
+- 目录换入不覆盖意外占位，恢复重试核对退役路径及目录权限。撤销本批首次安装的只读目录时不放宽正式目标权限；安装器清理失败会报告遗留的暂存目录或备份目录。
+- 来源工作目录清理失败时保留外部技能安装的实际结果；恢复预检返回私有 vault 中保全对象证据的内容摘要引用，不暴露对象路径，也不再因跨进程而丢失引用。
+- 安装器自建来源工作目录中的只读内容可清理时，不再误报安装失败；确实无法清理时仍保留遗留路径及实际事务结果。
+- Linux 可发布和替换只读外部技能目录，不向正式安装添加写权限。迁移运行模块不完整时重新返回结构化 `blocked` 回执，而非启动异常堆栈。
+- 清理私有暂存与已核验退役技能目录中的只读子目录。直接调用暂存和提交接口时，在改动目标前拒绝含链接的路径；CLI 路径解析不变。macOS 原生 CI 增加外部安装器回归覆盖。
+- OMP 无法判断目标会话租约或返回不完整的租约信息时，导入器在打开事件库前拒绝读取。
+- OMP 会话含匹配的明确拒绝决议时，将用户拒绝与普通工具失败分开记录，不改写已有事件。
+
+
+## v2.2.0-rc.1（2026-11-13）
+
+预发布版 [v2.2.0-rc.1](https://github.com/KunoLu/640-skills/releases/tag/v2.2.0-rc.1) 已发布（未标记为 Latest，v2.1.0 仍为最新正式版）。annotated tag（tag 对象 `a918087fab900d32286874f713bb825408d74f45`）指向 `7f21401ae6c56acd5846ae6ae922111aba3af932`；该精确提交的[三平台 main CI](https://github.com/KunoLu/640-skills/actions/runs/43444776201)只跑一次，按作业名 13 个 job 全部成功，于 2026-11-13T22:54:30+08:00 跑完。
+
+### 变更
+
+- 将宿主验收门禁从 `codex@0.167.1` + `omp@18.18.8` 换为 `codex@0.167.1` + `omp@18.19.0`（codex 针不变）；omp 18.19.0 于 2026-11-12 通过真实冒烟（来源：云主机实测）。omp 18.18.8 冒烟记录移入 `smoke_history`，与既有 omp 18.11.1、codex 0.163.0 记录并列保留；ADR 0001 §8 决策与已发布变更日志条目不改写，旧版本标为 unsupported；固定一对版本、parser fixture 不算证据、至少一个宿主通过的兜底完成门规则不变。
+- 受管 Graft pin 从 `@nanonets/graft@0.28.0` 晋升到 `@nanonets/graft@0.29.0`；Graft 仍标记为已弃用但继续支持。tarball URL 与 registry 核对的 integrity（`sha512-dYZA/fAI6f2uCt4OZiyAtDZ2itvD4cP1SkMwLwIa51LdEcHyPmeGwH/pbWE4qS2BfG/TqEbT6piHc+kcai/i4g==`，已对 npm registry 实测复核 0.29.0）随版本同步，`onboard_contracts.py` 的 `GRAFT_BUILD_POLICY_SHA256` 摘要随 `graft-build-policy.json` 资产变化更新。0.28.0 构建的代码图与 wiring stamp 会被拒绝：受管启动器要求 stamp 版本与 pin 完全一致，且 0.29.0 的 extract-cache 与 fingerprint sidecar 以自身包版本为键。本次升级后，须对每个已接线项目重跑受管项目设置（`init`/`init-projects`）重建图，再使用 MCP 或 hook。Codex hook 桥接合同不变——真实 0.29.0 包仍提供 `dist/claude/hooks.js` 并导出 `main(event)`，四个受管事件（`session-start`、`prompt`、`post-edit`、`stop`）均在。
+- 受管 Graft 启动器对 MCP、hook、analyze 子进程新增 `TRAIL_CLOUD=0`、`GRAFT_NO_BROWSER=1`、`GRAFT_NO_RENAME_NOTICE=1`；既有 `DO_NOT_TRACK=1`/`DNT=1` 遥测关闭保持不变，不改动 Codex 全局配置。其中 `GRAFT_NO_RENAME_NOTICE=1` 经伪终端开/关对照真跑验证到会关掉被 pin 包的每日改名提示与每周升级建议；`TRAIL_CLOUD=0` 与 `GRAFT_NO_BROWSER=1` 在真跑中未能触发对应提示，开关有没有用没验证到——启动器的 analyze 只走只读命令，不经过登录和浏览器那条路。
+- 修正 REFERENCE 中「根安装器转发 `--graft-hooks`」的说法：`install.sh` 在 `init`/`reset` 主流程对未识别参数直接报错，`install.ps1` 的 param 块无此参数；两个安装器仅在透传工作流模式（`migration`、`recovery`、`cleanup-legacy`、`upgrade`）转发剩余参数，其中只有 `migration` 注册该开关。迁移计划之外的用法，改为直接向已安装的 `onboard.py` 传 `--graft-hooks`。
+- 新增 omp 语言工具检测与引导：`check`/`check-projects` 按标记文件与源码扩展名检测每个所选项目的语言（Python、Rust、TypeScript、Go、Julia；`scripts/sbtd_language_tooling.py` 的检测表可扩展）并给出命中证据，`check` 以 `languageTooling` 报告 omp 语言服务器与 `astGrep` 可用性。`init`/`init-projects` 只有在单独的 `--language-tooling` 同意下才写入展示的配置项（`~/.omp/agent/config.yml` 的 `astGrep.enabled`，以及为 omp 无内置服务器的语言如 Julia 在 `~/.omp/agent/lsp.yml` 追加自定义条目）；不带该开关则报告 `needs-confirmation` 与逐项跳过影响，不写任何内容。语言服务器二进制不由本流程代装，引导文案列出安装命令，并写明 omp 按启动目录解析项目根、pyright 需 `.git` rootMarker 两个注意事项。
+- 用 16 个真实会话文件（2751 行，2026-11-13 核对）验证 omp 18.19.0 会话格式：所有跳过行都属于已知且有意跳过的类型（title、model_change、thinking_level_change、custom、custom_message、user 消息），928 对 toolCall/toolResult 全部正常映射、无解析失败，适配器解析逻辑不变。`omp_adapter.py` 模块 docstring、`docs/host-adapters.md` 与 `spec/r1.2b-host-adapter-scenarios.md` 补记 18.19.0 形状与逐类型跳过原因，`tests/test_omp_adapter.py` 新增脱敏最小 18.19.0 夹具与 6 项回归测试。
+- omp 全局 `AGENTS.md` 目标改为遵守 `PI_CODING_AGENT_DIR`，语义与 omp 18.19.0 解析 agent 目录一致（已对真实宿主复核）：变量非空时，`check` 报告、`init`/`reset` 写入、迁移 `omp-global` 路由与 graft 部署计划统一使用 `<变量目录>/AGENTS.md`——相对值按进程当前目录解析，开头的 `~` 不展开，与宿主的 `path.resolve` 一致，`~/x` 指向（写入时会创建）当前目录下名为 `~` 的目录——目录缺失时创建。命名 profile（`OMP_PROFILE` 优先于 `PI_PROFILE`）生效时目标为 `profiles/<名>/agent/AGENTS.md` 并忽略该变量；仅变量未设或为空字符串时回退 `~/.omp/agent/AGENTS.md`（纯空白值对宿主是真实目录名），保持「默认根缺失则跳过且不创建」的既有规则。`PI_CONFIG_DIR` 指定替换 `.omp` 的 home 下子目录名；宿主按 `path.join(home, 值)` 拼接，绝对值也拼到 home 下，`..` 段可越出 home——解析器两者都跟随。解析集中在新函数 `active_omp_agent_dir`（`sbtd_omp_sources.py`），与 `active_omp_paths` 共用 config 根与 profile 规则；所有读写位置（`onboard.py` 的 check 报告与操作计划、`sbtd_migration_plan.py` 的路由审批与目标组装、`sbtd_graft_deployment.py` 的模板目标与 shared-root 判断）都走它。MCP 侧解析保留既有展开 `~` 的行为，`sbtd_language_tooling.py` 的 `config.yml`/`lsp.yml` 路径仍写死默认根，两处差异作为观察记入任务文件。
+
+
+## v2.1.0（2026-11-12）
+
+正式版 [v2.1.0](https://github.com/KunoLu/640-skills/releases/tag/v2.1.0) 已发布，并标记为 Latest。annotated tag（tag 对象 `7390b47ba44b1d8cb138e6b82769aeb9f3a0ac2d`）指向 `3c835303c23d59d3157ca84121a92f1bd87d4997`；该精确提交的[三平台 main CI](https://github.com/KunoLu/640-skills/actions/runs/43178920438)只跑一次，按作业名 13 个 job 全部成功，于 2026-11-12T16:10:33+08:00 跑完。
+
+### 变更
+
+- 在 rc.5 基础上把发布身份对齐 v2.1.0 正式版：README 横幅与安装 tag、契约发布标记（`sbtd-runtime/contracts/openapi.yaml` 的 `info.x-sbtd-release` 与四个导出 operation 的 `x-sbtd-release`，以及 `sbtd-runtime/contracts/capability-matrix.json`、`sbtd-runtime/contracts/metrics-catalog.json`、`sbtd-runtime/contracts/panel-manifest.json` 的 `release`）、OpenAPI info 摘要与 `sbtd-runtime/contracts/data-dictionary.md` 标题均改为 `v2.1.0`。字段和状态码不变；`manifest_version` 仍为 `1.1.0`，`info.version` 仍为 `1.0.0`。相关测试钉同步：collection refresh 断言改为该字段不存在，面板清单内容哈希钉更新。
+
+### 已知上游问题
+
+- 上游 `impeccable` skill（pin 在 `c1e0e5492fbb`）有 4 个已知问题，已作为 [pbakaus/impeccable#1408](https://github.com/pbakaus/impeccable/issues/1408) 报告上游。保持上游副本原样，不重打本地补丁：
+  1. `scripts/live-browser.js:8025,10617,11208` 仍提示用户运行 `live-poll.mjs`；期望方向：改为指向 `impeccable live-poll`，与编译引擎 CLI 一致。
+  2. `scripts/live-browser.js:106,119,125,157,215,1731` 的注释仍指向已删除的 vocabulary/ui-surfaces/live-server/live-accept/insert-ui 模块；期望方向：更新为维护 compiled engine 的描述，而非已删除的源码。
+  3. `scripts/live-browser.js:6465` 的 `resetSvelteComponentSession` 不带 id 调用 `clearHandled()`，无 id 路径会移除整个 handled key；期望方向：只清理当前会话的 handled 记录，保留其他会话历史。
+  4. `scripts/impeccable.cmd:128,155,163,194` 把 `IMPECCABLE_DOWNLOAD_BASE` 直接展开进传给 curl 的 URL，缺少原先 delayed-expansion 的 URL 字符校验；期望方向：在使用该覆盖前校验可接受的 URL 字符。下载产物仍经校验和验证；未声称存在利用或校验和绕过。
+  上述位置来自对 pin 副本的既有静态源码审查记录，不是新的 Windows 或完整浏览器复现。我们 v1.0.15 的本地修复曾覆盖相同方向；rc.3 #197 将整份 skill 换成上游副本后去掉了这些补丁。独立评审评估这 4 项均为低风险、不阻塞。
+
+### 候选边界与已知限制
+
+- graft 仍为可选，pin 保持 `0.28.0`；本发布不改 graft 版本、pin 或安装器。
+- 以下为 rc.2/rc.3 延续项，不是 rc.5 或本发布新欠：R2.2 保持 `in-progress`、`completed_at: null`；macOS／Windows 原生性能、Mac JPEG／PDF 字节数、百万事件／1 万任务／10 万步骤及百万 CSV、完整四格式容量／平台资源上限／最大长图 CSV 规模、R2.2 收尾仍未验证；浅色主题导出仍无 CI 覆盖。rc.3–rc.5 未改变的 rc.2 实现限制同样延续：审计分页前全量 replay／排序、CSV 完整缓冲、证据仅到 11,500 事件而非百万级验收、Windows ACL 缺本机验证、`query.executed` 不持久化、查询桶限制 (1)–(5)；完整清单见 rc.2 **候选边界与已知限制**小节。
+
+
+## v2.1.0-rc.5（2026-11-12）
+
+预发布版 [v2.1.0-rc.5](https://github.com/KunoLu/640-skills/releases/tag/v2.1.0-rc.5) 已发布（未标记为 Latest，v2.0.2 仍为最新正式版）。annotated tag（tag 对象 `328b875a8af6eee2cf03c250b4ac17208e6f6531`）指向 `c4227666e2127eca70af591f2e83ad35d7d8bcb6`；该精确提交的[三平台 main CI](https://github.com/KunoLu/640-skills/actions/runs/43073411484)只跑一次，按作业名 13 个 job 全部成功，于 2026-11-12T02:12:14+08:00 跑完。
+
+### 新增
+
+- ADR 0001 追加 §9，OpenAPI 新增契约先行的 `POST /api/v1/session/re-pair-ticket`：过期后恢复窗口 ≤60 秒（不含恰好 +60 秒端点），绑定原配对会话；一个过期凭证只换一次票，票有效期 ≤30 秒且单次使用。主要错误响应为 `401 unauthorized`、`403 forbidden`、`429 RE_PAIR_RATE_LIMITED`。契约先行，后续已由 #212 实现并接入 serve。
+
+- 实现 Dashboard 已认证请求 401 后自动重新配对：每条人工配对链只签发、交换一张进程内恢复票，同标签页合流，原快照／导出操作有限重放，失败后提示人工配对步骤。全部 pair／取票响应均发送 `Cache-Control: no-store`，包括中间件拒绝；补充边界、并发、导出和响应头回归测试。OpenAPI 仅将取票 operation 的实现标记和 pair 的 no-store 状态说明改为已实现，接口、字段和状态码不变。
+
+### 变更
+
+- ADR 0003 追加 §6：确定完整快照内存上限 8 份、LRU 逐出且磁盘文件不删、启动只建轻量索引、缓存未命中按原安全检查重载；24h 过期、分页、404/410、pin 与 507 语义不变。本条记录文档先行（文档 PR 为 #211），后续已由 #213 实现。
+
+- 实现 ADR 0003 §6 的完整快照内存上限 8 份与 LRU 逐出：只断开内存引用，不删除磁盘文件；启动只建轻量索引，缓存未命中按原安全检查重载。24h 过期、分页、404/410、pin 与 507 语义保持不变。
+
+- 将宿主验收门禁从 `codex@0.163.0` + `omp@18.11.1` 换为 `codex@0.167.1` + `omp@18.18.8`，两个新宿主均通过真实冒烟（来源：云主机实测）。历史证据保留于 `smoke_history`，ADR Q6 原决策不改写，旧版本标为 unsupported；固定一对版本、parser fixture 不算证据、至少一个宿主通过的兜底完成门规则不变。
+
+- 将外部 Skills stable 集从 `2026-10-28.1` 刷新到 `2026-11-11.1`，锁定各仓库主线 HEAD，而非 Release：`mattpocock-skills` → `4ae2317ddb22`、`impeccable` → `c1e0e5492fbb`、`ui-ux-pro-max-skill` → `6ae86f61f520`、`shadcn-ui` → `dd41d19e2f80`、`ponytail` → `96608e078b2d`、`i-have-adhd` → `1ecea1993b7f`（不变）。上游许可证未变；19 个 Skill 全量通过 manifest 摘要校验，strict-stable 隔离安装 19/19 提交。
+
+- 清理 rc.5 最终文档：README 发布身份和安装 tag 对齐最新正式版 v2.0.2，更正 ADR、OpenAPI 描述及未发布条目的过时实现状态，将 REFERENCE 标题澄清为“Global Tools and Optional Graft”，graft pin 不变。rc.3 #197 已去掉 v1.0.15 本地补丁：#197 将 impeccable 整份换成上游副本，因而去掉了这些本地补丁；现按授权投票结果保持上游原样、不重打补丁。
+
+### 修复
+
+- 修复 probe-link materialize 授权测试因重建 symlink 可能复用 inode 而偶发失败：先 rename 退役旧链接，再创建新链接；断言与正式代码不变。([#143](https://github.com/KunoLu/640-skills/issues/143), [#208](https://github.com/KunoLu/640-skills/pull/208))
+
+
+## v2.1.0-rc.4（2026-11-05）
+
+预发布版 [v2.1.0-rc.4](https://github.com/KunoLu/640-skills/releases/tag/v2.1.0-rc.4) 已发布（未标记为 Latest，v2.0.2 仍为最新正式版）。annotated tag（tag 对象 `d5bb5b77864229da802421fc771779c81b9b2d37`）指向 `de23e61d448bd6ce106dee4ee2ce532de674ac98`；该精确提交的[三平台 main CI](https://github.com/KunoLu/640-skills/actions/runs/41999955020) 通过，13 个作业全部成功。
+
+### 新增
+
+- omp 宿主适配器 CLI 新增会话 lease 守卫：读取文件名携带会话 id（`<时间戳>Z_<uuid>.jsonl`）的会话文件前，`omp_adapter.py` 先探测 `omp session lease --json -- <id>`；id 在 held 列表（运行中 omp 持有、可能正在写）即以 exit 2 + JSON error 拒绝读取；探测失败（CLI 不可用、超时、非零退出、输出不可解析）失败关闭；文件名不含会话 id 的外来文件（pack／复制）不适用；`--no-lease-check` 显式跳过。该守卫是即时建议性信号，不改变重复 ingest 的幂等去重语义。新增 `SessionLeaseTests` 覆盖持有／未持有／探测失败／跳过 flag／外来文件名路径，R1.2b 场景文档新增四条 lease 场景。
+
+### 变更
+
+- Dashboard 直播页与导出产物按 omp stats 视觉语言做首轮完全对齐：面板圆角 16px → 12px，KPI 面板改为带发丝竖分隔的单条横带，表头降为 11px 加 0.04em 字距，步骤时间线的状态值改为色相染色 pill，每个面板标题前增加状态圆点并移除右上角重复的 panel-id 文案（标题保留，detail 切换不变），Live 徽章圆点增加全页唯一动效脉冲（`prefers-reduced-motion` 下禁用），加载中面板显示安静骨架条，控件与分段组共用 150ms ease-out 过渡，主题切换改为绘制的 SVG 图标按钮并保留双语无障碍名。导出 `_CSS` 切换到直播页同组 token 色板（深色 `#000000`/`#09090a`、浅色 `#f2f2f3`/`#ffffff`）、12px 圆角、更紧表格密度与导出 KPI 横带。单页布局、双语词典与四种导出格式不变。零复制边界（D17）保持：全部取值为自定 token，未复制 OMP 代码或资源。
+
+- 全量工具版本评审后刷新 ENTRYPOINT 监控基线：Codex `v0.162.1` → `v0.166.0`、OMP `v18.11.0` → `v18.16.0`、Maestro `cli-2.11.0` → `cli-2.12.1`（§0 监控表与 §10 汇总同步），与本机实装及上游 stable 一致；Caveman `v4.0.1`、Playwright `v1.64.1` 与 Graft `v0.28.0` 工作流 pin 经核实为当前（上游 Graft `0.28.1` 按 pin 策略仅评估）。Skill 模板、REFERENCE 与版本检查 automation prompt 中无残留过期版本引用；capability-matrix 冻结 pin（`codex@0.163.0`／`omp@18.11.1`）属 ADR 0001 验收门禁而非版本现值，保持不变。外部 Skills stable 集（`2026-10-28.1`）有三个上游仓库 HEAD 已移动（mattpocock/skills、impeccable、ui-ux-pro-max-skill）；stable 晋升是独立评审流程，不夹带进本次变更。
+
+- 受管 Caveman pin 从 `v2.6.0`（`b82c0ad`）晋升到 `v4.0.1`（`d262ab3`）：`CAVEMAN_PINNED_REF`、`CAVEMAN_PINNED_REVISION`、`CAVEMAN_CORE_SKILL_SHA256` 与 reviewed family 摘要成套更新，`v2.6.0`／`v2.5.0` 身份保留为已知旧载荷，仍按备份后替换升级。审核证据：v4.0.1 核心 `caveman` Skill 是单一默认语气（旧 lite/full/ultra/wenyan 强度级别移入独立的 `ultracave`／`megacave` Skill，二者保持用户管理，不在受管 `caveman*`／`cavecrew*` 载荷范围内）；Onboard 安装路径仍克隆 pinned revision 且只复制 family Skill 目录，上游安装器新增的 hooks/settings 代码不进入受管路径。sbtd-task 表达规则删除对已退役强度级别的引用：手动 `/caveman` 跟随外部 Skill 默认语气，`/caveman ultra`／`/caveman wenyan` 作为可选伴随 Skill 的别名；auto-lite 改为 caveman 语气的内联轻量子集，不再引用「lite 级别」。双 README 的 `/caveman lite` 表述更正为 `/caveman`。ENTRYPOINT 的 Caveman 行不变：它只监控上游 `v*` tag，从不驱动 pin。
+
+
+## v2.1.0-rc.3（2026-10-29）
+
+预发布版 [v2.1.0-rc.3](https://github.com/KunoLu/640-skills/releases/tag/v2.1.0-rc.3) 已发布（未标记为 Latest，v2.0.2 仍为最新正式版）。annotated tag（tag 对象 `1715486dfb6da359d6ec6646e923a70795e4a8fd`）指向 `ce37b6d5d7487109a92856c7a2c41a8f86efdfba`，该精确提交的[三平台 main CI](https://github.com/KunoLu/640-skills/actions/runs/40868198008)在 attempt 1 通过，按作业名 13 个 job 全部成功（`dashboard-artifacts`、`linux-full`、`linux-shards (1)`、`linux-shards (2)`、`linux-shards (3)`、`macos-bash-installer`、`runtime-e2e-macos`、`runtime-e2e-windows`、`windows-powershell-installer`、`windows-shards (1)`、`windows-shards (2)`、`windows-shards (3)`、`windows-shards (4)`）；各平台测试计数未采集（unknown）。源码预发布不执行本机安装、workflow sync、项目迁移、现有宿主重载或备份处置；`sbtd-runtime/` 仍为可选且观察默认关闭，serve 与 Dashboard 只通过显式前台命令启动，不启动后台采集器。
+
+### 新增
+
+- 新增 Dashboard 双语 UI：顶栏语言切换（默认英语，可切中文，本地持久化），控件、面板框、表格与反馈文案经零依赖词典覆盖，中文文案与此前界面逐字节一致。导出产物跟随新的可选 `presentation_state.locale`（`en`/`zh`）；无 locale 的旧快照保持中文渲染逐字节不变，CSV 内容不随 locale 变化。review 修复将 Live 徽章文案纳入双语词典，非字符串 locale 回落中文，capability 错误按当前语言渲染且切换语言不重新请求 capabilities，并将上述中文兼容性的测试扩展到多行文案。([#200](https://github.com/KunoLu/640-skills/pull/200), [#201](https://github.com/KunoLu/640-skills/pull/201))
+
+### 变更
+
+- 将 Dashboard 对齐 omp stats 视觉语言：发丝透明边框卡片、16px 圆角、更强的页面/卡片分层（亮 `#f2f2f3`/`#ffffff`、暗 `#000000`/`#09090a`）、omp 风格顶栏（brand、Live 徽章、时间分段、导出组、主题与语言切换），概览面板改为 KPI 条。直播页取消 1,440px 上限，panel 在任意分辨率铺满无留宽；导出产物保持固定文档宽度。([#200](https://github.com/KunoLu/640-skills/pull/200))
+- 调整 Dashboard Live 徽章：通过 `toLocaleTimeString` 与 `hourCycle: "h23"` 显示浏览器本地时间，避免 en-US 午夜显示 24:xx，不再截取 UTC `as_of` 原文。panel header 标题居左，右侧将透明 ghost 明细按钮与 panel-id 成组。manifest 将 `component-usage` 的 order 从 8 调到 7、`gate-matrix` 从 7 调到 8，使半宽 `blockers` 与 `component-usage` 同排；#202 将 `manifest_version` 由 `1.0.0` 升到 `1.1.0`，数据字段不变，并同步更新测试 hash pin（`EXPECTED_MANIFEST_SHA256`）、`EXPECTED_MANIFEST_VERSION`、`PANEL_IDS` 顺序与 PRD v0.2 panel 表顺序。默认 panel 顺序同样作用于导出。明细表格采用发丝行线与行 hover 反馈。([#202](https://github.com/KunoLu/640-skills/pull/202))
+- 受管 Graft pin 从 `@nanonets/graft@0.22.0` 晋升到 `@nanonets/graft@0.28.0`。上游已更名 Trail-code，但同一构建双发包（`@trailhq/trail-code` 与 `@nanonets/graft`），`graft` 命令不变；pin 保持 tarball URL 与 registry 核对的 integrity，构图策略摘要随固定资产同步更新。离线 code map 用法不变：受管 build 仍写 `graft/`，`DO_NOT_TRACK` 下遥测与更新检查保持关闭，六个 MCP 工具名与受管分析动词经实测一致。ENTRYPOINT 的 Graft 行按规则留给发布后版本检查同步。([#198](https://github.com/KunoLu/640-skills/pull/198))
+- 将外部 Skills stable 集刷新到 `2026-10-28.1`：mattpocock/skills（`59db609`）、impeccable（`3e3a917`）、ui-ux-pro-max-skill（`28b3b8d`）、shadcn-ui（`96da9cc`）、ponytail（`09c434a`）与 i-have-adhd（`1ecea19`）固定到各自 2026-10-28 主线 revision；上游许可证均未变。19 个 Skill 全量通过 manifest 摘要校验，strict-stable 隔离安装 19/19 提交。([#197](https://github.com/KunoLu/640-skills/pull/197))
+
+### 修复
+
+- 修复 Onboard 的 Windows 工具检测：npm 类 `.CMD`/`.BAT` 全局 launcher 经 `subprocess_command()` 通过 `cmd.exe /d /s /c` 执行，不再因非 PE 可执行文件而失败；检测类子进程输出以 `errors="replace"` 容错本地代码页；Java 检测经 `java_binary_path()` 接受 `bin/java.exe`，已安装的 shim 类 CLI 与 JDK 不再被误判为缺失。stable 摘要契约保持 raw-byte（不做换行归一化），checkout 可移植性仍由 `.gitattributes` 钉住，并新增 19 个 Skill 全量 manifest 摘要回归测试防漂移。原生 CI scope 纳入 Windows 平台回归测试，真实 `cmd.exe` shim 用例在 Windows runner 上执行。加固两个回归守卫：属性检查按 last-match-wins 解析，拒绝后置 payload 规则重新开启 text 转换；真实 shim 用例列入 Windows 必需原生集，选中但未执行不能通过。([#196](https://github.com/KunoLu/640-skills/pull/196), [#199](https://github.com/KunoLu/640-skills/pull/199))
+
+### 候选边界与已知限制
+
+- 本 PR 不升版本元数据：`sbtd-runtime/contracts/openapi.yaml` 的 `info.x-sbtd-release` 与 info summary 仍为 `v2.1.0-rc.1`，导出 operation 的 `x-sbtd-release` 仍为 `v2.1.0-rc.2`；`sbtd-runtime/contracts/capability-matrix.json` 和 `sbtd-runtime/contracts/metrics-catalog.json` 的 `release` 仍为 `v2.1.0-rc.1`。`sbtd-runtime/contracts/panel-manifest.json` 的 `release` 仍为 `v2.1.0-rc.2`；#202 已将 `manifest_version` 从 rc.2 时的 `1.0.0` 升为 `1.1.0`。
+- `sbtd-runtime/` 仍为可选，观察默认关闭，项目注册与观察开启均为显式动作。Serve 与 Dashboard 仍须通过显式前台命令启动、只绑定 `127.0.0.1`、Ctrl-C 退出；不启动后台采集器或定时器。快照仍落盘；源码发布不执行本机安装、workflow sync、项目迁移、宿主重载或备份处置。rc.3 唯一相关 serve 改动是 `presentation_state` 接受可选 `locale`。([#200](https://github.com/KunoLu/640-skills/pull/200))
+- R2.2 保持 `in-progress`、`completed_at: null`。仓库内没有新证据关闭 rc.2 待验证项：macOS／Windows 原生性能、Mac JPEG／PDF 字节数、百万事件／1 万任务／10 万步骤及百万 CSV、完整四格式容量／平台资源上限／最大长图 CSV 规模、R2.2 收尾。这些项目仍未验证，浅色主题导出仍无 CI 覆盖。仓库外是否存在额外结果为未知。
+- rc.2 的实现限制原样延续：审计分页前全量 replay／排序、CSV 完整缓冲、证据仅到 11,500 事件而非百万级验收、Windows ACL 缺本机验证、`query.executed` 不持久化；查询桶限制 (1)–(5)；401 不自动重新配对（导出轮询停止并提示重启 serve 后手动配对，主快照轮询继续）；快照内存淘汰未实现；以及缓存／offload 注意事项。rc.3 未改变相关机制，完整遗留限制与证据边界见下方 rc.2 **候选边界与已知限制**小节。
+
+
+## v2.1.0-rc.2（2026-10-28）
+
+预发布版 [v2.1.0-rc.2](https://github.com/KunoLu/640-skills/releases/tag/v2.1.0-rc.2) 已发布（未标记为 Latest，v2.0.2 仍为最新正式版）。annotated tag（tag 对象 `77a7cce8176a28e1868e2bac9f7c0b9f2d896702`）指向 `e45565aa940f41bb42c3a62d00921b505f2caa30`，该精确提交的[三平台 main CI](https://github.com/KunoLu/640-skills/actions/runs/40602350203)在 attempt 1 通过，按作业名 13 个 job 全部成功（`dashboard-artifacts`、`linux-full`、`linux-shards (1)`、`linux-shards (2)`、`linux-shards (3)`、`macos-bash-installer`、`runtime-e2e-macos`、`runtime-e2e-windows`、`windows-powershell-installer`、`windows-shards (1)`、`windows-shards (2)`、`windows-shards (3)`、`windows-shards (4)`）；各平台测试计数未采集（unknown）。源码预发布不执行本机安装、workflow sync、项目迁移、现有宿主重载或备份处置；`sbtd-runtime/` 仍为可选且观察默认关闭，serve 与 Dashboard 只通过显式前台命令启动，不启动后台采集器。
+
+### 新增
+
+- 新增本地 Dashboard：由 manifest 派生 Panel 与 ReportDocument，支持深浅主题、预置／自定义时间范围、维度筛选、数据质量状态及同页任务／事件明细。整份快照轮询只在加载完成后替换当前视图。显式前台 `serve` 命令提供本地 HTTP、单实例锁、一次性 ticket 配对、Bearer 认证与 Host／Origin 检查。([#142](https://github.com/KunoLu/640-skills/pull/142), [#144](https://github.com/KunoLu/640-skills/pull/144), [#146](https://github.com/KunoLu/640-skills/pull/146))
+- 将不可变 ReportSnapshot 落盘至 `snapshots/`，保留期为 24h，支持原子发布、校验和／版本验证、启动清扫与 pin 保护。有效快照在 serve 重启后仍可用；查询结果提供 `expires_at`。([#147](https://github.com/KunoLu/640-skills/pull/147))
+- 新增离线单文件 HTML 与完整筛选范围 CSV 导出作业，支持快照 pin、安全脱敏输出、产物／manifest 原子发布、下载与重启时校验和验证、取消及 ready 后保留 24h。HTML 无外部资源并渲染全部 13 个 Panel；CSV 保持 schema `1.1`，不受预览行数限制。([#151](https://github.com/KunoLu/640-skills/pull/151))
+- 新增可选的隔离 JPEG／PDF renderer。缺少渲染依赖时，图像／PDF 在创建作业前以 `503 EXPORT_RENDERER_UNAVAILABLE` 拒绝，不影响 HTML／CSV。JPEG 尺寸预检返回 `422 EXPORT_IMAGE_SIZE_LIMIT` 或 `EXPORT_SCALE_DOWNGRADED:1x`；异步失败使用 `EXPORT_RENDER_TIMEOUT` 或 `EXPORT_RENDER_FAILED`，非失败作业保持 `error=null`。([#155](https://github.com/KunoLu/640-skills/pull/155))
+- 启用 Dashboard 导出菜单：针对当前页面显示的 `snapshot_id` 创建、轮询、取消和下载，页面刷新不改变在途导出固定的快照。导出接收页面七字段 `presentation_state`，包括主题与展开明细；JPEG／PDF 控件按能力显示不可用原因和降级警告。401 会停止轮询并提示重启 serve、手动重新配对。([#186](https://github.com/KunoLu/640-skills/pull/186))
+- 新增 `snapshots/` 与 `exports/` 共享磁盘准入，默认 2,000,000,000 字节，通过 `SBTD_RUNTIME_DISK_QUOTA_BYTES` 配置。新建前先清扫过期且无引用的文件与可识别的遗留临时文件，用量达到 80% 时记录日志预警，仅在清扫后用量高于上限时返回 `507 DISK_QUOTA_EXCEEDED` 及 `used_bytes`／`quota_bytes`。未知或损坏文件保留并计量，不淘汰未过期快照；不预留输出大小，已准入工作可能暂时超限。([#162](https://github.com/KunoLu/640-skills/pull/162))
+- 新增 Git 与纯文件项目的工作流任务状态节点核对、过期内容／并发写入保护、旧事件历史惰性基线及完成前先进入 checking 的规则。发现不一致时记录事实，不静默重开任务；缺少远端任务证据时保留不可考状态。([#169](https://github.com/KunoLu/640-skills/pull/169))
+- 新增 Host／Origin 拒绝与 ticket 不入日志的安全证据、Dashboard 产物逐字节重建检查，以及原生 `runtime-e2e-macos`／`runtime-e2e-windows` CI 作业，覆盖前台 serve、配对、四格式导出、Panel／数值对账与 renderer CJK 字形。CI runner 证据与以下群内记录分开：用户 2026-10-27 群内确认（核验清单 v3 第 1–7 步：暗/浅主题，HTML/JPEG/PDF/CSV），Lord 记录（注：分钟不可考。）；据 Lord 群内记录，这七步在 MacBook Air 上全部通过。字体／长页／分页视觉属于第 1–7 步范围，用户 2026-10-27 群内确认已覆盖，Lord 记录；该记录已写入仓内 R2.2 task.md（追加节 `R2.2 D9 群内确认记录（rc.2 tag 回填 PR 追加）`）。([#142](https://github.com/KunoLu/640-skills/pull/142), [#163](https://github.com/KunoLu/640-skills/pull/163), [#164](https://github.com/KunoLu/640-skills/pull/164))
+
+### 变更
+
+- 补全导出创建／状态契约：必填快照与格式、可选展示状态、携带 `export_id` 的 `202` 响应、JPEG／PDF 格式、尺寸／依赖／失败响应及共享配额拒绝。幂等受理重放优先于新请求准入检查；统计查询声明同一配额错误体。([#148](https://github.com/KunoLu/640-skills/pull/148), [#153](https://github.com/KunoLu/640-skills/pull/153), [#154](https://github.com/KunoLu/640-skills/pull/154), [#158](https://github.com/KunoLu/640-skills/pull/158), [#159](https://github.com/KunoLu/640-skills/pull/159), [#165](https://github.com/KunoLu/640-skills/pull/165))
+- 将快照／数据集／导出错误声明及需认证操作的 401 响应与运行时行为对齐。通用错误使用 `DetailError`；下载 409 使用 `ExportNotReady`，表示作业存在但未就绪，不承诺重试一定成功。框架 404／405 与通用 500 不在该 JSON 错误体保证之内。([#149](https://github.com/KunoLu/640-skills/pull/149), [#150](https://github.com/KunoLu/640-skills/pull/150), [#152](https://github.com/KunoLu/640-skills/pull/152), [#188](https://github.com/KunoLu/640-skills/pull/188))
+- 更正已提供 HTTP 路由操作的契约实现元数据与已实现的统计 507 映射。info 级 `contract-only` 表示契约来源，不表示没有已实现路由；`scope_checks` 记录 serve 不签发、不存储、不校验 scope，`x-sbtd-scopes` 仍为声明性字段。([#166](https://github.com/KunoLu/640-skills/pull/166), [#182](https://github.com/KunoLu/640-skills/pull/182), [#183](https://github.com/KunoLu/640-skills/pull/183))
+- 快照清扫只读取已过期且未 pin 的候选；统计／快照工作与 JSON 序列化移至线程池，共用 `asyncio.Semaphore(4)`。以打开的文件描述符取得的 `(st_dev, st_ino, st_size, st_mtime_ns, st_ctime_ns)` 缓存成功校验，身份变化时重新验证。不新增内存淘汰，也不据此宣称生产吞吐收益。([#190](https://github.com/KunoLu/640-skills/pull/190))
+- Dashboard 预置查询终点按固定 300 秒 UTC epoch 桶向上取整；预置起点随终点移动，`All` 保持 epoch 起点，恰在桶边界时不前进，自定义范围仍精确。区间保持 `[from,to)`。其余条件不变且没有新数据时，桶内 `query_hash` 稳定；复用仍要求数据一致、有效且未过期，新增事件可生成新快照。终点最多晚于当前时间 5 分钟，滚动窗口最旧的最多 5 分钟数据被排除，正常持续轮询并复用时水位显示最多滞后 5 分钟。([#191](https://github.com/KunoLu/640-skills/pull/191))
+- 将导出隐私文档与既有行为对齐：task 行保留、聚合按全部事件计算；`privacy.exportable` 为 false 或 `privacy.classification` 不是 `local-metadata` 时，屏蔽事件明细及以其为依据的 run／step 派生行。四种格式的导出数据族计数与 `WITHHELD_NON_EXPORTABLE:<n>` 均反映实际明细输出。([#175](https://github.com/KunoLu/640-skills/pull/175), [#176](https://github.com/KunoLu/640-skills/pull/176), [#181](https://github.com/KunoLu/640-skills/pull/181))
+- 对齐工作流规格与分发指引中的状态节点核对、旧格式事件判定、时间戳校验和完成证据措辞。旧历史不改写；区分 `check_finish_commit` 要求的 JSON 证据与现行手写完成记录使用的文字证据。([#168](https://github.com/KunoLu/640-skills/pull/168), [#170](https://github.com/KunoLu/640-skills/pull/170), [#179](https://github.com/KunoLu/640-skills/pull/179), [#185](https://github.com/KunoLu/640-skills/pull/185), [#187](https://github.com/KunoLu/640-skills/pull/187))
+- `sbtd dashboard`／`sbtd ui` 先询问明确许可，再安装依赖或以前台方式启动；关键词本身不等于同意。README 现区分可运行的可选 runtime 与 Onboard，后者不安装或复制 runtime。([#189](https://github.com/KunoLu/640-skills/pull/189))
+- 增加有界性能／容量测量，保留未满足或未测量结果，不将小夹具外推至目标规模。共享配额默认值不变；已测 HTML／CSV 容量不是四格式或 Mac 容量结论。([#174](https://github.com/KunoLu/640-skills/pull/174))
+- 在任务／PRD／ADR 文档中汇总计划、配额／清扫与幂等决定、合并记录、模型计数更正及证据归属，不把记录完成等同于发布就绪。([#141](https://github.com/KunoLu/640-skills/pull/141), [#145](https://github.com/KunoLu/640-skills/pull/145), [#156](https://github.com/KunoLu/640-skills/pull/156), [#157](https://github.com/KunoLu/640-skills/pull/157), [#161](https://github.com/KunoLu/640-skills/pull/161), [#173](https://github.com/KunoLu/640-skills/pull/173), [#177](https://github.com/KunoLu/640-skills/pull/177), [#180](https://github.com/KunoLu/640-skills/pull/180), [#184](https://github.com/KunoLu/640-skills/pull/184))
+
+### 修复
+
+- 幂等重放在 renderer、快照、配额和图像尺寸准入检查之前返回原导出受理结果与警告，访问与请求校验仍最先执行。重放不创建新作业或文件；新请求保持 `503 → 404 → 410 → 507 → 422` 顺序。([#160](https://github.com/KunoLu/640-skills/pull/160), [#162](https://github.com/KunoLu/640-skills/pull/162))
+- 将统计查询新建快照被配额拒绝的异常映射为已声明的 `507 DISK_QUOTA_EXCEEDED` 错误体，不再泄漏为未捕获的 500；无效 scope 仍为 400，有效快照复用即使用量超限也仍为 200。([#167](https://github.com/KunoLu/640-skills/pull/167))
+- 接受完整的旧格式事件行，不再阻塞任务 catalog；按 frontmatter 状态判断并提示旧格式，不改写文件。空单元格与非法时间戳仍报错，当前格式及基线后事件仍严格校验。([#172](https://github.com/KunoLu/640-skills/pull/172))
+- 修复任务同步并发测试自身的写入竞态：先等待两个子进程结束，再补记未成功 writer 的事件；生产锁语义不变，不增加重试循环。([#171](https://github.com/KunoLu/640-skills/pull/171))
+- `runtime_perf.py --events` 默认改为 `10_000`；请求规模小于 `1_000_000` 时，在 CLI、raw JSON 与中文摘要标为未达 1M 档；显式百万规模的报告输出不变。([#178](https://github.com/KunoLu/640-skills/pull/178))
+- 修复跨平台验证暴露的原生执行路径，包括 Windows serve 退出／锁释放、可移植私有文件写入、时区数据和 Darwin renderer 进程清理。快照身份检查不再混用路径与描述符的 ctime 语义；身份未变化不等于能检测所有原地改写。([#164](https://github.com/KunoLu/640-skills/pull/164), [#190](https://github.com/KunoLu/640-skills/pull/190))
+
+### 候选边界与已知限制
+
+- 版本元数据有意仍为 `v2.1.0-rc.1`：`sbtd-runtime/contracts/openapi.yaml` 的 `info.x-sbtd-release` 与 info summary 保留该版本，`sbtd-runtime/contracts/capability-matrix.json` 和 `sbtd-runtime/contracts/metrics-catalog.json` 的 `release` 也不变。PR #192 不升版。
+- `sbtd-runtime/` 仍为可选，观察默认关闭，项目注册与观察开启均为显式动作。Serve 与 Dashboard 只通过显式前台命令启动、只绑定 `127.0.0.1`、Ctrl-C 退出；不启动后台采集器或定时器。与 rc.1 不同，快照现已落盘。源码发布不执行本机安装、workflow sync、项目迁移、宿主重载或备份处置。([#144](https://github.com/KunoLu/640-skills/pull/144), [#147](https://github.com/KunoLu/640-skills/pull/147), [#189](https://github.com/KunoLu/640-skills/pull/189))
+- R2.2 保持 `in-progress`、`completed_at: null`。D9 有以下群内记录：用户 2026-10-27 群内确认（核验清单 v3 第 1–7 步：暗/浅主题，HTML/JPEG/PDF/CSV），Lord 记录（注：分钟不可考。）；据 Lord 群内记录，这七步在 MacBook Air 上全部通过。字体／长页／分页视觉属于第 1–7 步范围，用户 2026-10-27 群内确认已覆盖，Lord 记录；该记录已写入仓内 R2.2 task.md（追加节 `R2.2 D9 群内确认记录（rc.2 tag 回填 PR 追加）`）。以下项目仍为 **pending，未验证**：macOS 实机性能；Mac 上 JPEG／PDF 字节数；原生 Windows 性能；百万事件／1 万任务／10 万步骤及百万 CSV；完整四格式容量／平台资源上限／最大长图 CSV 规模；R2.2 收尾。Mac 视觉相关项中仅 Mac 上 JPEG／PDF 字节数仍未验证，核验清单 v3 本身不含字节检查。浅色导出仍无 CI 覆盖；据 Lord 群内记录，用户群内确认的清单包含浅主题，该记录已写入仓内 R2.2 task.md。([#174](https://github.com/KunoLu/640-skills/pull/174), [#186](https://github.com/KunoLu/640-skills/pull/186))
+- 审计分页仍先全量 replay 与排序，CSV 仍完整缓冲生成而非流式。性能运行只达到 11,500 个事件，未达到百万事件目标，未满足的结果原样保留；小规模结果不证明 AC-62 通过。Windows ACL 缺少本机验证，`query.executed` 事件不持久化。([#174](https://github.com/KunoLu/640-skills/pull/174))
+- 查询桶限制 (1)：指纹覆盖全库事件。事件持续到达时，单页固定 scope、每 30 秒轮询的快照上界仍为 2880／天，不包含额外手动请求或多页。降幅不可考；无新数据时 288／天的目标来源不可考，不是硬上限。([#191](https://github.com/KunoLu/640-skills/pull/191))
+- 查询桶限制 (2)：30 秒轮询仍照常发送请求，不保证每轮得到不同 `snapshot_id`，也不承诺快照数量或性能收益。([#191](https://github.com/KunoLu/640-skills/pull/191))
+- 查询桶限制 (3)：后端不拒绝取整后晚于 `as_of` 的终点，因此终点可能超过快照的观察时刻。([#191](https://github.com/KunoLu/640-skills/pull/191))
+- 查询桶限制 (4)：复用快照时，响应 `meta.as_of` 可能不同于 `snapshot.as_of`；更频繁复用使该差异更常见。([#191](https://github.com/KunoLu/640-skills/pull/191))
+- 查询桶限制 (5)：只取整前端预置，不自动取整 API 调用，分桶变更不改 OpenAPI。这五条查询桶限制来自 PR #191 的编号列表，不是沿袭 rc.1 的限制列表。([#191](https://github.com/KunoLu/640-skills/pull/191))
+- 延后项：401 重新配对未实现。401 时导出轮询停止，Dashboard 提示用户重启 serve 后重新配对；页面每 30 秒的主快照轮询不因此停止。([#186](https://github.com/KunoLu/640-skills/pull/186), [#190](https://github.com/KunoLu/640-skills/pull/190))
+- 延后项：快照内存淘汰未实现。启动仍装载全部快照；磁盘清扫与文件校验缓存不提供内存淘汰策略。([#147](https://github.com/KunoLu/640-skills/pull/147), [#190](https://github.com/KunoLu/640-skills/pull/190))
+- 另有缓存／线程池限制：全部身份字段未变的原地改写可能被接受；取消时信号量可能释放而工作线程仍运行；库调用方修改 `create_or_reuse` 返回对象可能影响后续缓存读取。`load_dataset` 移入 handler 异常边界后，其 `QueryScopeError`／`DiskQuotaExceeded` 条件性地由 500 改为 400／507，但未发现正常加载路径可触发，也无该异常场景实测证据。这些是已记录限制，不是吞吐验证或 Windows 缓存失效的全面保证。([#190](https://github.com/KunoLu/640-skills/pull/190))
+
+## v2.1.0-rc.1（2026-10-17）
+
+预发布版 [v2.1.0-rc.1](https://github.com/KunoLu/640-skills/releases/tag/v2.1.0-rc.1) 已发布（未标记为 Latest，v2.0.2 仍为最新正式版）。annotated tag 指向 `ba2e0cd7fa73e3ac3bd66d199a9d9e100add1718`，该精确提交的[三平台 main CI](https://github.com/KunoLu/640-skills/actions/runs/39011914305)在 attempt 1 通过，十个 job 全部成功（Linux 2349、macOS 687、Windows 505 个不重复测试）。源码预发布不执行本机安装、workflow sync、项目迁移、现有宿主重载或备份处置；`sbtd-runtime/` 仍为可选且默认关闭，不启动 HTTP 服务、Dashboard 或后台采集器。
+
+### 新增
+
+- 新增可选的 `sbtd-runtime/`，作为 `v2.1.0-rc.1` 的 R1.0 契约：数据字典、事件 JSON Schema、指标目录、loopback OpenAPI 草案、capability pin，以及用 golden dataset 检查名词、分母和去重。核心指标覆盖任务状态、执行轮次、步骤、Skill／Tool 调用、Gate、测试证据和采集健康。§8.2 其余指标保留在目录中并标 `unsupported`，不返回 0。token／费用是条件性字段：来源提供则保留，缺失可见且不填 0。capability matrix 同时固定 ADR 0001 的兜底完成门：至少一个门禁宿主在真实 smoke 采到 Skill 或 Tool 调用事件才通过；两宿主均 unsupported 时 R1 不通过并回到用户决策，不得放行。OpenAPI 草案中每个 `/api/v1/exports*` operation 标注 `v2.1.0-rc.2` 且非 rc.1 阻塞交付，所有 operation 引用同一个 403 响应组件覆盖 Host／Origin 与 CSRF 拒绝。不包含 Starlette／uvicorn 服务、事件库或采集器。
+- 新增 R1.1 runtime facade：`sbtd-runtime/facade.py`。它包装 TaskStore、TaskRouter、HandoffStore 和 DeveloperStore，不移动这些 helper，并把项目显式注册到 `SBTD_RUNTIME_HOME/registry.json`。`observation.enabled` 关闭时，已注册调用的项目文件副作用与旧 helper 相同，且不写审计库。开启观察时 `audit_status=gap`，仍不创建 `audit.db`。未注册根、相邻目录、symlink 根和完全只读调用会被拒绝。本阶段没有 HTTP 服务、事件库或宿主适配器。
+- 新增 R1.2a 本地事件库：`sbtd-runtime/event_store.py`。观察已开启且调用方确认后，原始事件写入 `SBTD_RUNTIME_HOME/audit.db`（一个 SQLite 文件，WAL），未提交批次先落盘到 `spool/`。去重使用 R1.0 键：同键且规范化内容相同只确认，内容不同则冲突且不覆盖先接受的事件。重放、乱序、spool 尾部截断、崩溃恢复和部分提交都有测试。损坏的数据库被拒绝，不会被换成空库。观察关闭、不可读、未确认、只读和 symlink 运行时目录不创建 `audit.db`，也不写 spool。Facade 的任务写入仍不自动产生事件。没有历史导入，也没有 HTTP API。
+- 新增 R1.2b 宿主来源适配器（`sbtd-runtime/`）。`omp_adapter.py` 把 omp 会话 JSONL（toolCall／toolResult 记录、`skill://` 读取）翻译成 `invocation.started`、`invocation.finished` 和 `skill.loaded` 事件；`codex_adapter.py` 翻译 `codex exec --json` 流（command_execution、mcp_tool_call、web_search、collab_tool_call、file_change 项），因该流不带时间戳，`occurred_at` 保持 null。`extensions.py` 把扩展值规范化到只含标量、最多 8 键的契约，并记录文档化丢弃策略（嵌套对象压平成 `a.b`；数组、超长字符串、非有限数值和 #132 秘密键丢弃；超过 8 键先保留声明的 priority 再按字母序，被丢键全部点名进回执）。`host_adapter.py` 产出结构化 ingest 回执，回执不是宿主能力证明。capability matrix 记录 `omp@18.11.1` 真实 smoke 为 pass；`codex@0.163.0` 在真实宿主调用后标为 unsupported：运行到达 ChatGPT 后端但在 `chatgpt.com/backend-api` 收到 Cloudflare HTTP 403，流在任何工具调用前以 `turn.failed: workspace routing discovery failed` 结束，未产生结构化事件（`events_emitted=0`）；证据在 `/workspace/codex-notes/r1.2b-smoke/`。
+- 新增 R1.2c 历史导入：`sbtd-runtime/history_import.py`。`build_scan_plan` 只记录调用方点名的项目根和来源，`approve_scan_plan` 是独立的显式动作；未批准的计划不会调用 `EventStore.append`。越界路径和符号链接在任何读取之前被拒绝。task.md 状态表复用既有 `TaskDocument` 解析：能证明的时间原样保留，`unknown` 或无法证明的时间记为 null 的 `occurred_at`（绝不从 frontmatter `created_at` 伪造），`recorded_at` 只表示本次导入观察到的时间，`done → planned` 记为 `task.reopened`，task.md 字节永不改写。验证 envelope 复用 `validate_v2` 和 JUnit／Playwright 解析器：只有校验器接受、`e2eMode` 直接映射到 `narrow`／`full-stack`／`contract-backed`、且解析出的用例有通过且无失败时才记 `validation.result=passed`；仅凭 HTML 标题不产生通过。报告绑定放在 `validation`、`external_refs` 和 `correlation`——事件 schema 没有 artifact 对象，也不新造。同一计划重复导入只确认；观察开关关闭时不创建 `audit.db` 或 spool。
+- 新增 R1.3 统计 API 库（`sbtd-runtime/`）。`stats_query.py` 校验 QueryScope（无效时间／维度／指标 id 一律拒绝，绝不静默默认），提供指标目录，并通过 `contract_eval.evaluate` 回答 query 与 timeseries，不复制分母规则；窗口处处半开 `[from, to)`（含每个 timeseries 桶），东京／UTC／DST 三种写法的同一窗口结果一致。`report_snapshot.py` 按查询哈希与接收水位冻结不可变 ReportSnapshot：query、timeseries、dataset 各页与 CSV 共享同一 snapshot_id，cursor 绑定所属快照，迟到事件生成新 id，过期快照报 gone 而不回收旧 id。`csv_export.py` 按 PRD §13.8 固定列序列化完整筛选数据集：UTF-8 BOM、公式注入转义（`csv-text-escape-v1`）、null 留空不填 0；分页 limit 永不截断文件。`history_read.py` 经 `EventStore.replay()` 提供任务历史与事件列表，不改变 append／dedup。缺失 token／费用保持 null，0 个可判定样本的比率保持 `no-decidable-sample`，不是 0 也不是 100%。OpenAPI 将 R1.3 操作标记为 `library`；`/api/v1/exports*` 保持 `v2.1.0-rc.2`。不含 HTTP 服务、Dashboard、JPEG、PDF。
+- 新增 `v2.1.0-rc.1` 的 R1.4 验收收口（安全、审计边界、版本兼容）。`sbtd-runtime/spec/r1.4-acceptance-scenarios.md` 把验收场景钉到可执行测试；`sbtd-runtime/tests/test_r1_acceptance.py` 与 CI 包装 `tests/test_sbtd_runtime_r1_acceptance.py` 锁定版本针（事件 schema 1.0、QueryScope `schema_version` "1.0"、CSV `export_schema_version` 1.1 且 `reasoning_tokens` 为最后一列）、未知未来 schema 版本的如实拒绝、无远程业务控制操作，以及经由既有 EventStore 表面的薄审计边界／去重冒烟。`sbtd-runtime/docs/install-and-use.md` 覆盖可选启用、项目授权、观察关闭、升级注意与卸载／数据保留；`sbtd-runtime/docs/r1.4-acceptance-report.md` 把 §20.1 交付物与 §16.1／§16.2 验收矩阵映射到测试名、命令与结果，并明确把 Dashboard、JPEG／PDF、HTTP 导出作业、落盘快照保留和 CORS 推迟到 R2。不新增产品 API、不起服务、不建落盘快照存储；`/api/v1/exports*` 保持 `v2.1.0-rc.2`。
+- 在 `docs/release-notes-template.md` 增加仓库内双语发布／annotated-tag 说明模板（源自 v2.0.2 Release 正文与 `bilingual-release-notes` skill）；并在 README 参考表中链接。
+
+### 变更
+
+- CSV 导出在固定列末尾追加 `reasoning_tokens`（PRD §13.8、导出下载的 OpenAPI `x-sbtd-csv-columns`、`csv_export.COLUMNS`）；既有列顺序不变。它是 `output_tokens` 的子集，不再加到 output 上；宿主未报告时单元格留空（null），绝不填 0。因追加该列，`export_schema_version` 现为 `1.1`（OpenAPI `x-sbtd-csv-schema-version`）。
+- ADR 0001 Q6 宿主表改为通过条件。门禁宿主在真实 smoke 中没有结构化 Skill／Tool 调用时，只将该宿主标为 `unsupported`；另一宿主和指标类别保持不变。
+- Runtime API／Local Dashboard PRD 修订为 v0.2，事件扩展改为只含标量；ADR 0001 记录 R1.0 运行时决策。
+
+### 修复
+
+- 事件库扩展名在大小写不敏感、并规范化 `-`、`_` 和驼峰之后，按敏感词的后缀或段子串拒绝。`github_token`、`x-api-key`、`X-Api-Key`、`authToken` 和 `client_secret` 在写入 spool 前被拒绝。`token_count`、`input_tokens` 和 `tokens` 仍入库。已接受的旧事件不回写。
+- 敏感键扫描保持递归作为纵深防御，但扩展值只接受标量：嵌套对象和数组被事件 schema 拒绝且不入库。嵌套的 `github_token`、列表元素里的 `x-api-key` 或嵌套的 `input_tokens`/`max_tokens` 都在写入 spool 前以 `schema-rejected` 整条拒绝。`cookies` 和 `set_cookies` 被拒绝。已接受的旧事件不回写。
+
+## v2.0.2（2026-10-16）
+
+正式版 [v2.0.2 Release](https://github.com/KunoLu/640-skills/releases/tag/v2.0.2) 已发布。annotated tag 指向 `1d82494d74f6df9bca7dccef2da409f87091883e`，该精确提交的[三平台 main CI](https://github.com/KunoLu/640-skills/actions/runs/38758808131)在 attempt 2 通过，首次 macOS job 因未能分配 hosted runner 而未执行。源码发布不执行本机安装、workflow sync、项目迁移或备份处置。
 
 ### 变更
 
