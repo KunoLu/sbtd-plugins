@@ -1,20 +1,16 @@
 /**
- * sbtd_validate (T10) — pre impact / post detectChanges+tests.
+ * sbtd_validate (T10) — pre structural-evidence guidance / post structural-evidence + project tests.
  *
- * Locks: Q1A / Q2A / Q3A(+clar) / Q4A / Q5A.
- * Host injects cwd + GraftOptions. Model never supplies trust handles.
+ * Aligned to 640-skills v2.2.0: Graft backend and MCP bridge are retired.
+ * Structural evidence prefers actual source, LSP, and contracts, with optional
+ * local `ast-grep` or `rg` when already available. An empty result or exit 0 is
+ * not proof of no impact. Host injects cwd and test overrides; model never
+ * supplies trust handles.
  */
 
 import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import {
-  type AnalysisResult,
-  detectChanges,
-  type GraftOptions,
-  impact,
-  type McpClient,
-} from "../backends/graft.js";
 import {
   resolveWorkflowMode,
   type WorkflowMode,
@@ -43,6 +39,14 @@ export type ValidateInput = {
   workflow_mode?: string;
 };
 
+export type StructuralEvidenceResult = {
+  status: "manual-check" | "skipped";
+  preferred: readonly ["source", "LSP", "contract"];
+  optionalTools: readonly ["ast-grep", "rg"];
+  summary: string;
+  reason?: string;
+};
+
 export type TestsResult = {
   status: "done" | "skipped" | "failed" | "not-applicable";
   summary: string;
@@ -55,18 +59,13 @@ export type ValidateSessionSlice = {
 
 export type ValidateToolResult = {
   phase: ValidatePhase;
-  graft: AnalysisResult;
+  structuralEvidence: StructuralEvidenceResult;
   tests?: TestsResult;
   validate: ValidateSessionSlice;
   /** Resolved workflow mode + source layer (R3 Q4 A). */
   workflowMode: WorkflowMode;
   workflowModeSource: WorkflowModeSource;
   workflowModeNote?: string;
-  /**
-   * R1 Q9 A: strict mode + Graft skipped ⇒ structural evidence is
-   * 「未证明」 (skipped ≠ passed); delivery must substitute other evidence.
-   */
-  graftEvidence?: "未证明";
 };
 
 /**
@@ -75,7 +74,6 @@ export type ValidateToolResult = {
  */
 export type ValidateHostOptions = {
   cwd?: string;
-  graft?: GraftOptions;
   /** Host-injected workflow_mode (R1 Q4 layer 1: host injection). */
   workflowMode?: string;
   /** Override project-test runner (tests / host). */
@@ -88,7 +86,7 @@ export type ValidateHostOptions = {
 
 /**
  * PluginHost surface for production injection (Q1A).
- * `validateHost` is explicit; otherwise cwd + tools→MCP bridge are derived.
+ * `validateHost` is explicit; otherwise cwd is derived from host context.
  */
 export type ValidatePluginHost = ToolsHost & {
   cwd?: string;
@@ -115,6 +113,9 @@ export type ValidateToolDefinition = {
 
 const DEFAULT_TEST_TIMEOUT_MS = 120_000;
 const TERM_GRACE_MS = 5_000;
+
+const PREFERRED_EVIDENCE = ["source", "LSP", "contract"] as const;
+const OPTIONAL_SEARCH_TOOLS = ["ast-grep", "rg"] as const;
 
 const FORBIDDEN_MODEL_KEYS = [
   "cwd",
@@ -144,14 +145,43 @@ function isValidatePhase(value: string): value is ValidatePhase {
   return (VALIDATE_PHASES as readonly string[]).includes(value);
 }
 
-function mapPreFromGraft(status: AnalysisResult["status"]): "done" | "skipped" {
-  // Q3 clar.: skipped → pre=skipped; ok|advisory → pre=done
-  if (status === "skipped") return "skipped";
-  return "done";
+function preStructuralEvidence(
+  target: string,
+  direction?: string,
+): StructuralEvidenceResult {
+  if (!target) {
+    return {
+      status: "skipped",
+      preferred: PREFERRED_EVIDENCE,
+      optionalTools: OPTIONAL_SEARCH_TOOLS,
+      reason: "missing-target",
+      summary:
+        "Pre structural check skipped: no target provided. Prefer actual source, LSP, and contracts (use ast-grep or rg only when already available); an empty result or exit 0 is not proof of no impact.",
+    };
+  }
+  const dirText =
+    typeof direction === "string" && direction.trim() !== ""
+      ? ` (direction: ${direction.trim()})`
+      : "";
+  return {
+    status: "manual-check",
+    preferred: PREFERRED_EVIDENCE,
+    optionalTools: OPTIONAL_SEARCH_TOOLS,
+    summary: `Pre structural evidence for "${target}"${dirText}: inspect actual source, LSP, and contracts within the authorized repository root; use ast-grep or rg only when already available (do not install a search tool merely to fill a report). An empty result or exit 0 is not proof of no impact.`,
+  };
 }
 
-function skippedGraft(summary: string, reason: string): AnalysisResult {
-  return { status: "skipped", summary, reason };
+function postStructuralEvidence(scope?: string): StructuralEvidenceResult {
+  const scopeText =
+    typeof scope === "string" && scope.trim() !== ""
+      ? ` (scope: ${scope.trim()})`
+      : "";
+  return {
+    status: "manual-check",
+    preferred: PREFERRED_EVIDENCE,
+    optionalTools: OPTIONAL_SEARCH_TOOLS,
+    summary: `Post structural evidence${scopeText}: verify changes against actual source, LSP, and contracts within the authorized repository root (optional ast-grep or rg when already available); record the diff basis including untracked, deleted, renamed, mode-only, and unindexed files. An empty result or exit 0 is not proof of no impact.`,
+  };
 }
 
 function readTextIfPresent(path: string): string | null {
@@ -667,94 +697,6 @@ export function pickValidateInput(args: unknown): ValidateInput {
   return out;
 }
 
-function canBridgeTools(tools: ToolsHost["tools"]): boolean {
-  return typeof tools.schemas === "function";
-}
-
-/**
- * Outer sbtd_validate execution bound into a host-owned MCP bridge.
- * Under DSH presentation mode=code, nested tools.execute must carry the outer
- * agent and parent token (else native MCP names collapse to UNKNOWN_TOOL).
- */
-export type BridgeOuterExecution = {
-  signal?: AbortSignal;
-  agent?: { id?: string };
-  /** Outer ToolRunContext.token — forwarded as parent on nested execute. */
-  token?: symbol;
-  callId?: string;
-  rootCallId?: string;
-};
-
-/** Mutable outer execution slot for production tools→MCP bridges. */
-const bridgeOuterSlots = new WeakMap<McpClient, BridgeOuterExecution>();
-
-function composeBridgeSignal(outer?: AbortSignal): AbortSignal {
-  const timeout = AbortSignal.timeout(DEFAULT_TEST_TIMEOUT_MS);
-  if (outer == null) return timeout;
-  if (typeof AbortSignal.any === "function") {
-    return AbortSignal.any([timeout, outer]);
-  }
-  // Fallback when AbortSignal.any is unavailable: prefer already-aborted outer.
-  if (outer.aborted) return outer;
-  const ctrl = new AbortController();
-  const onAbort = () => {
-    ctrl.abort(outer.reason);
-  };
-  outer.addEventListener("abort", onAbort, { once: true });
-  timeout.addEventListener(
-    "abort",
-    () => {
-      outer.removeEventListener("abort", onAbort);
-      ctrl.abort(timeout.reason);
-    },
-    { once: true },
-  );
-  return ctrl.signal;
-}
-
-/** Bind (or clear) the full outer execution identity for nested MCP dispatch. */
-export function bindBridgeOuter(
-  mcp: McpClient | null | undefined,
-  outer: BridgeOuterExecution | undefined,
-): void {
-  if (mcp == null) return;
-  const slot = bridgeOuterSlots.get(mcp);
-  if (slot == null) return;
-  if (outer == null) {
-    delete slot.signal;
-    delete slot.agent;
-    delete slot.token;
-    delete slot.callId;
-    delete slot.rootCallId;
-    return;
-  }
-  if (outer.signal === undefined) delete slot.signal;
-  else slot.signal = outer.signal;
-  if (outer.agent === undefined) delete slot.agent;
-  else slot.agent = outer.agent;
-  if (outer.token === undefined) delete slot.token;
-  else slot.token = outer.token;
-  if (outer.callId === undefined) delete slot.callId;
-  else slot.callId = outer.callId;
-  if (outer.rootCallId === undefined) delete slot.rootCallId;
-  else slot.rootCallId = outer.rootCallId;
-}
-
-/** Bind the current sbtd_validate execution signal into a host-owned MCP bridge. */
-export function bindBridgeSignal(
-  mcp: McpClient | null | undefined,
-  signal: AbortSignal | undefined,
-): void {
-  if (mcp == null) return;
-  const slot = bridgeOuterSlots.get(mcp);
-  if (slot == null) return;
-  if (signal == null) {
-    delete slot.signal;
-  } else {
-    slot.signal = signal;
-  }
-}
-
 /** Q3A: abort must not persist validate.post — reject like defaultRunTests. */
 function throwIfAborted(signal: AbortSignal | undefined): void {
   if (signal == null || !signal.aborted) return;
@@ -764,52 +706,8 @@ function throwIfAborted(signal: AbortSignal | undefined): void {
 }
 
 /**
- * Host-owned bridge: Cordis/DSH ToolRuntime → T9 McpClient.
- * list/call happen at use time so MCP tools registered after apply() are visible.
- * Nested execute forwards outer agent + parent token (code-mode bypass) and
- * uses timeout composed with the outer validate signal when bound.
- */
-export function createToolsMcpBridge(tools: ToolsHost["tools"]): McpClient {
-  const client: McpClient = {
-    listToolNames: () => {
-      try {
-        const schemas = tools.schemas?.() ?? [];
-        return schemas.map((s) => s.name);
-      } catch {
-        return [];
-      }
-    },
-    callTool: async (name, args) => {
-      if (typeof tools.execute !== "function") {
-        throw new Error(`Graft MCP bridge: tools.execute missing for ${name}`);
-      }
-      const outer = bridgeOuterSlots.get(client) ?? {};
-      const rootCallId = outer.rootCallId ?? outer.callId;
-      const result = await tools.execute({
-        callId: `sbtd_validate:${name}:${Date.now()}`,
-        name,
-        arguments: args,
-        signal: composeBridgeSignal(outer.signal),
-        ...(outer.agent != null ? { agent: outer.agent } : {}),
-        ...(outer.token != null ? { parent: outer.token } : {}),
-        ...(rootCallId != null ? { rootCallId } : {}),
-      });
-      if (result.isError) {
-        throw new Error(
-          result.error?.message ?? `MCP tool ${name} returned error`,
-        );
-      }
-      if (result.value !== undefined) return result.value;
-      return result.content;
-    },
-  };
-  bridgeOuterSlots.set(client, {});
-  return client;
-}
-
-/**
- * Resolve host-owned cwd + GraftOptions for production registration (Q1A).
- * Explicit `validateHost` wins; otherwise derive cwd and bridge MCP from tools.
+ * Resolve host-owned cwd + options for production registration (Q1A).
+ * Explicit `validateHost` wins; otherwise derive cwd from host context.
  */
 export function resolveValidateHost(
   ctx: ValidatePluginHost,
@@ -818,15 +716,9 @@ export function resolveValidateHost(
     optionalHostBag<ValidateHostOptions>(ctx, "validateHost") ?? {};
   const cwd = optionalHostCwd(ctx, explicit.cwd);
 
-  const graft: GraftOptions = { ...(explicit.graft ?? {}) };
-  if (graft.mcp == null && canBridgeTools(ctx.tools)) {
-    graft.mcp = createToolsMcpBridge(ctx.tools);
-  }
-
   return {
     ...explicit,
     cwd,
-    graft,
   };
 }
 
@@ -842,8 +734,6 @@ export async function sbtdValidate(
   }
   const phase = input.phase;
   const cwd = host.cwd ?? process.cwd();
-  const graftOpts: GraftOptions = host.graft ?? {};
-  bindBridgeSignal(graftOpts.mcp, host.signal);
   const session = getSession(sessionId);
   const modeResolution = resolveWorkflowMode({
     param: input.workflow_mode,
@@ -857,25 +747,11 @@ export async function sbtdValidate(
       ? { workflowModeNote: modeResolution.note }
       : {}),
   };
-  // R1 Q9 A: strict + Graft skipped ⇒ evidence 「未证明」, never passed.
-  const graftEvidence = (graft: AnalysisResult) =>
-    modeResolution.mode === "strict" && graft.status === "skipped"
-      ? ({ graftEvidence: "未证明" } as const)
-      : {};
 
   if (phase === "pre") {
     const target = typeof input.target === "string" ? input.target.trim() : "";
-    let graft: AnalysisResult;
-    if (!target) {
-      // Q2A: skip impact when target missing
-      graft = skippedGraft(
-        "Pre impact skipped: no target provided.",
-        "missing-target",
-      );
-    } else {
-      graft = await impact(cwd, target, input.direction, graftOpts);
-    }
-    const pre = mapPreFromGraft(graft.status);
+    const structuralEvidence = preStructuralEvidence(target, input.direction);
+    const pre = structuralEvidence.status === "skipped" ? "skipped" : "done";
     session.validate.pre = pre;
     const validate: ValidateSessionSlice = { pre };
     if (session.validate.post !== undefined) {
@@ -883,15 +759,14 @@ export async function sbtdValidate(
     }
     return {
       phase,
-      graft,
+      structuralEvidence,
       validate,
       ...modeFields,
-      ...graftEvidence(graft),
     };
   }
 
   // phase === "post"
-  const graft = await detectChanges(cwd, input.scope, graftOpts);
+  const structuralEvidence = postStructuralEvidence(input.scope);
   const timeoutMs = host.testTimeoutMs ?? DEFAULT_TEST_TIMEOUT_MS;
   const tests = host.runTests
     ? await host.runTests(cwd)
@@ -904,14 +779,9 @@ export async function sbtdValidate(
   // and no-command skipped alike). Re-check before mutation.
   throwIfAborted(host.signal);
 
-  // Q3A: Graft skipped/advisory never sets post=blocked.
   // Q4A: failed tests ⇒ post=blocked; no-script skip ⇒ post=done.
-  let post: "done" | "blocked";
-  if (tests.status === "failed") {
-    post = "blocked";
-  } else {
-    post = "done";
-  }
+  const post: "done" | "blocked" =
+    tests.status === "failed" ? "blocked" : "done";
   session.validate.post = post;
 
   const validate: ValidateSessionSlice = { post };
@@ -920,16 +790,15 @@ export async function sbtdValidate(
   }
   return {
     phase,
-    graft,
+    structuralEvidence,
     tests,
     validate,
     ...modeFields,
-    ...graftEvidence(graft),
   };
 }
 
 export const SBTD_VALIDATE_DESCRIPTION =
-  "Pre/post verification: phase=pre runs Graft impact (skip if unavailable or target missing); phase=post runs Graft detectChanges then project tests. Missing Graft never blocks post or skips tests. post=blocked only when tests fail. No test script ⇒ skipped/not-applicable + residual risk (never fake passed). cwd and Graft MCP/refresh options are host-injected — do not pass them.";
+  "Pre/post verification aligned to 640-skills v2.2.0: structural evidence prefers actual source, LSP, and contracts (with optional local ast-grep or rg when already available; empty results or exit 0 never prove no impact). phase=pre records target structural-check guidance (skipped if target missing); phase=post records diff-basis structural guidance and runs project tests. post=blocked only when tests fail. No test script ⇒ skipped/not-applicable + residual risk (never fake passed). Host-owned cwd and test options are host-injected — do not pass them.";
 
 export function createValidateTool(
   host: ValidateHostOptions = {},
@@ -945,22 +814,22 @@ export function createValidateTool(
           type: "string",
           enum: [...VALIDATE_PHASES],
           description:
-            "pre = Graft impact before edits; post = detectChanges then project tests.",
+            "pre = record source/LSP/contract structural-check guidance before edits; post = record diff-basis guidance and run project tests.",
         },
         target: {
           type: "string",
           description:
-            "Optional impact target symbol/path for phase=pre (analysis hint only).",
+            "Optional target symbol/path for phase=pre structural inspection.",
         },
         direction: {
           type: "string",
           description:
-            "Optional impact direction hint for phase=pre (analysis hint only).",
+            "Optional inspection direction hint for phase=pre (analysis hint only).",
         },
         scope: {
           type: "string",
           description:
-            "Optional detectChanges scope hint for phase=post (analysis hint only).",
+            "Optional post-change scope hint for phase=post structural inspection.",
         },
         workflow_mode: {
           type: "string",
@@ -977,33 +846,30 @@ export function createValidateTool(
         additionalProperties: false,
         properties: {
           phase: { type: "string" },
-          graft: { type: "object" },
+          structuralEvidence: { type: "object" },
           tests: { type: "object" },
           validate: { type: "object" },
           workflowMode: { type: "string" },
           workflowModeSource: { type: "string" },
           workflowModeNote: { type: "string" },
-          graftEvidence: { type: "string" },
         },
       },
       render(_args, value) {
         const lines = [
           `phase: ${value.phase}`,
-          `graft.status: ${value.graft.status}`,
+          `structuralEvidence.status: ${value.structuralEvidence.status}`,
+          `structuralEvidence.preferred: ${value.structuralEvidence.preferred.join(", ")}`,
+          `structuralEvidence.optionalTools: ${value.structuralEvidence.optionalTools.join(", ")}`,
           `workflowMode: ${value.workflowMode}`,
           `workflowModeSource: ${value.workflowModeSource}`,
         ];
         if (value.workflowModeNote !== undefined) {
           lines.push(`workflowModeNote: ${value.workflowModeNote}`);
         }
-        if (value.graftEvidence !== undefined) {
-          lines.push(`graftEvidence: ${value.graftEvidence}`);
-        }
-        if (value.graft.advisory === true) {
-          lines.push("graft.advisory: true");
-        }
-        if (value.graft.reason !== undefined) {
-          lines.push(`graft.reason: ${value.graft.reason}`);
+        if (value.structuralEvidence.reason !== undefined) {
+          lines.push(
+            `structuralEvidence.reason: ${value.structuralEvidence.reason}`,
+          );
         }
         if (value.tests !== undefined) {
           lines.push(`tests.status: ${value.tests.status}`);
@@ -1014,7 +880,11 @@ export function createValidateTool(
         if (value.validate.post !== undefined) {
           lines.push(`validate.post: ${value.validate.post}`);
         }
-        lines.push("", "--- graft ---", value.graft.summary);
+        lines.push(
+          "",
+          "--- structuralEvidence ---",
+          value.structuralEvidence.summary,
+        );
         if (value.tests !== undefined) {
           lines.push("", "--- tests ---", value.tests.summary);
         }
@@ -1027,17 +897,6 @@ export function createValidateTool(
     async execute(args, exec) {
       const modelArgs = pickValidateInput(args);
       const signal = exec.signal ?? host.signal;
-      bindBridgeOuter(host.graft?.mcp, {
-        ...(signal != null ? { signal } : {}),
-        ...(exec.agent != null ? { agent: exec.agent } : {}),
-        ...(exec.token != null ? { token: exec.token } : {}),
-        ...(exec.callId != null ? { callId: exec.callId } : {}),
-        ...(exec.rootCallId != null
-          ? { rootCallId: exec.rootCallId }
-          : exec.callId != null
-            ? { rootCallId: exec.callId }
-            : {}),
-      });
       return sbtdValidate(sessionIdFromExec(exec), modelArgs, {
         ...host,
         ...(signal != null ? { signal } : {}),

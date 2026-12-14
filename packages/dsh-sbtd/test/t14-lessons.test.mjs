@@ -424,7 +424,7 @@ test("Q6A: match/read does not enumerate topics/archive (decoy ignored)", () => 
 
   const miss = sbtdLessons(
     "s1",
-    { intent: "match", event: "graft-mismatch" },
+    { intent: "match", event: "structural-mismatch" },
     { cwd: root },
   );
   assert.equal(miss.status, "not-found");
@@ -439,28 +439,143 @@ test("Q6A: lessons.ts never imports readdirSync or deleted backends (no topic wa
   assert.doesNotMatch(src, /readdirSync/);
   assert.doesNotMatch(src, /backends\/gitnexus/);
   assert.doesNotMatch(src, /backends\/trellis/);
-  assert.doesNotMatch(src, /from\s+["'].*(?:gitnexus|trellis)\.js["']/i);
+  assert.doesNotMatch(src, /backends\/graft/);
+  assert.doesNotMatch(src, /from\s+["'].*(?:gitnexus|trellis|graft)\.js["']/i);
 });
 
-test("graft-mismatch record writes a layered topic file", () => {
-  const root = fixtureRoot("graft-event");
+test("structural-mismatch record writes a layered topic file", () => {
+  const root = fixtureRoot("structural-event");
   plantDeveloper(root);
   const result = sbtdLessons(
     "s1",
     {
       intent: "record",
-      event: "graft-mismatch",
+      event: "structural-mismatch",
       summary: "impact under-reported",
     },
     { cwd: root },
   );
   assert.equal(result.ok, true);
   assert.equal(result.status, "recorded");
-  assert.ok(existsSync(layeredTopicPath(root, "graft-mismatch")));
+  assert.ok(existsSync(layeredTopicPath(root, "structural-mismatch")));
   assert.match(
-    readFileSync(layeredTopicPath(root, "graft-mismatch"), "utf8"),
+    readFileSync(layeredTopicPath(root, "structural-mismatch"), "utf8"),
     /impact under-reported/,
   );
+});
+
+test("retired graft-mismatch is refused on record with no write, but readable on match/read", () => {
+  const root = fixtureRoot("legacy-graft-event");
+  plantDeveloper(root);
+
+  const refused = sbtdLessons(
+    "s1",
+    {
+      intent: "record",
+      event: "graft-mismatch",
+      summary: "should not write",
+    },
+    { cwd: root },
+  );
+  assert.equal(refused.ok, false);
+  assert.equal(refused.status, "skipped");
+  assert.equal(refused.kind, "ordinary-or-unknown");
+  assert.equal(refused.mutation, "none");
+  assert.match(refused.note ?? "", /structural-mismatch/);
+  assert.equal(existsSync(layeredIndexPath(root)), false);
+
+  // Seed historical layered graft-mismatch record
+  mkdirSync(join(root, "docs", "lessons", "topics"), { recursive: true });
+  writeFileSync(
+    layeredIndexPath(root),
+    [
+      "# Lessons index",
+      "",
+      "<!-- lessons:alice:start -->",
+      "| id | tags | read_when | summary | detail |",
+      "| --- | --- | --- | --- | --- |",
+      "| LESSON-20261019-alice-graft-mismatch | graft-mismatch, legacy | | old graft gap | topics/graft-mismatch.md#LESSON-20261019-alice-graft-mismatch |",
+      "<!-- lessons:alice:end -->",
+      "",
+    ].join("\n"),
+    "utf8",
+  );
+  writeFileSync(
+    layeredTopicPath(root, "graft-mismatch"),
+    [
+      "<!-- lessons:alice:start -->",
+      "## LESSON-20261019-alice-graft-mismatch",
+      "",
+      "**event:** graft-mismatch",
+      "**topic:** graft-mismatch",
+      "**summary:** old graft gap",
+      "**tags:** legacy",
+      "<!-- lessons:alice:end -->",
+      "",
+    ].join("\n"),
+    "utf8",
+  );
+
+  // Direct historical match & read by graft-mismatch
+  const matchLegacy = sbtdLessons(
+    "s1",
+    { intent: "match", event: "graft-mismatch" },
+    { cwd: root },
+  );
+  assert.equal(matchLegacy.ok, true);
+  assert.equal(matchLegacy.status, "matched");
+  assert.equal(matchLegacy.hits.length, 1);
+  assert.equal(matchLegacy.hits[0].id, "LESSON-20261019-alice-graft-mismatch");
+
+  const readLegacy = sbtdLessons(
+    "s1",
+    { intent: "read", event: "graft-mismatch" },
+    { cwd: root },
+  );
+  assert.equal(readLegacy.ok, true);
+  assert.equal(readLegacy.status, "read");
+  assert.match(readLegacy.hits[0].body ?? "", /old graft gap/);
+
+  // Querying by new structural-mismatch also surfaces historical graft-mismatch entries
+  const matchViaNew = sbtdLessons(
+    "s1",
+    { intent: "match", event: "structural-mismatch" },
+    { cwd: root },
+  );
+  assert.equal(matchViaNew.ok, true);
+  assert.equal(matchViaNew.status, "matched");
+  assert.equal(matchViaNew.hits.length, 1);
+  assert.equal(matchViaNew.hits[0].id, "LESSON-20261019-alice-graft-mismatch");
+
+  // Historical flat short-entry file with **event:** graft-mismatch also parses cleanly
+  const flatRoot = fixtureRoot("legacy-graft-flat");
+  mkdirSync(join(flatRoot, "docs", "spec"), { recursive: true });
+  writeFileSync(
+    join(flatRoot, "docs", "spec", "lessons.md"),
+    [
+      "# Lessons",
+      "",
+      "<!-- lessons:alice:start -->",
+      "## LESSON-20261019-alice-graft-mismatch",
+      "",
+      "**event:** graft-mismatch",
+      "**topic:** graft-mismatch",
+      "**summary:** flat old graft gap",
+      "**tags:** graph",
+      "<!-- lessons:alice:end -->",
+      "",
+    ].join("\n"),
+    "utf8",
+  );
+  const flatMatch = sbtdLessons(
+    "s1",
+    { intent: "match", event: "graft-mismatch" },
+    { cwd: flatRoot },
+  );
+  assert.equal(flatMatch.ok, true);
+  assert.equal(flatMatch.status, "matched");
+  assert.equal(flatMatch.hits.length, 1);
+  assert.equal(flatMatch.hits[0].id, "LESSON-20261019-alice-graft-mismatch");
 });
 
 test("isConcurrencySafe: read/match true; record false", () => {

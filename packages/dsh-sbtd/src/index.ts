@@ -137,6 +137,7 @@ export {
 } from "./tools/e2e.js";
 export {
   createLessonsTool,
+  LEGACY_LESSON_EVENTS,
   LESSON_EVENTS,
   LESSON_INTENTS,
   modelSchemaForbidsTrustHandles as lessonsModelSchemaForbidsTrustHandles,
@@ -176,9 +177,6 @@ export {
   sbtdTickets,
 } from "./tools/tickets.js";
 export {
-  bindBridgeOuter,
-  bindBridgeSignal,
-  createToolsMcpBridge,
   createValidateTool,
   discoverProjectTestCommand,
   pickValidateInput,

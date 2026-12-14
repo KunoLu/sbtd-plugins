@@ -7,7 +7,6 @@ import {
   SBTD_SECTION_TEXT,
 } from "../dist/section.js";
 
-
 test("apply 注册非空中文 sbtd section 且不写磁盘", () => {
   const logs = [];
   const original = console.log;
@@ -42,4 +41,11 @@ test("apply 注册非空中文 sbtd section 且不写磁盘", () => {
     },
   ]);
   assert.ok(sections[0].text.length > 0);
+  assert.ok(Buffer.byteLength(sections[0].text, "utf8") <= 2048);
+  assert.doesNotMatch(sections[0].text, /graft/i);
+  assert.match(sections[0].text, /源码/);
+  assert.match(sections[0].text, /LSP/);
+  assert.match(sections[0].text, /contract/);
+  assert.match(sections[0].text, /ast-grep/);
+  assert.match(sections[0].text, /\brg\b/);
 });
