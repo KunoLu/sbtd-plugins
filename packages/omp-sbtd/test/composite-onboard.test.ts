@@ -444,16 +444,27 @@ describe("Feature: SBTD 控制引导", () => {
     });
   });
 
-  it("Scenario: composite 区分 committed-cleanup-incomplete / rollback-failed / outcome-unknown 并隐藏私有 vault 路径", async () => {
+  it("Scenario: composite 区分 committed-cleanup-incomplete / rollback-failed / outcome-unknown，披露协议临时工作区并隐藏私有 vault 路径", async () => {
     const mcpPath = resolve(agentDirectory, "mcp.json");
     const globalSkillsDirectory = resolve(agentDirectory, "..", "skills");
+    const tempSourceWorkspace = resolve(
+      tmpdir(),
+      "sbtd-onboard-external-sources-abc123",
+    );
+    const posixTmpSourceWorkspace = "/tmp/sbtd-onboard-external-sources-xyz789";
     for (const scenario of [
       {
         status: "committed-cleanup-incomplete" as const,
         rollbackPath: null,
         retainedPaths: [
           resolve(globalSkillsDirectory, ".sbtd-external-staging-1"),
+          tempSourceWorkspace,
           "/Users/private-owner/.sbtd/vault/secret-backup",
+        ],
+        retainedEvidenceId: "0123456789abcdef0123456789abcdef",
+        expectedDisclosed: [
+          resolve(globalSkillsDirectory, ".sbtd-external-staging-1"),
+          tempSourceWorkspace,
         ],
         rollbackErrors: [],
         expectDetail: /committed-cleanup-incomplete.*committed/i,
@@ -465,7 +476,17 @@ describe("Feature: SBTD 控制引导", () => {
           globalSkillsDirectory,
           ".sbtd-external-rollback-2",
         ),
-        retainedPaths: ["/private/vault/rollback-copy"],
+        retainedPaths: [
+          posixTmpSourceWorkspace,
+          "/private/vault/rollback-copy",
+        ],
+        retainedEvidenceId: undefined,
+        expectedDisclosed: [
+          resolve(globalSkillsDirectory, ".sbtd-external-rollback-2"),
+          ...(process.platform !== "win32"
+            ? [resolve(posixTmpSourceWorkspace)]
+            : []),
+        ],
         rollbackErrors: ["restore failed"],
         expectDetail: /rollback-failed.*1 error/i,
         forbidDetail: /prior targets were restored/i,
@@ -478,7 +499,15 @@ describe("Feature: SBTD 控制引导", () => {
         ),
         retainedPaths: [
           resolve(globalSkillsDirectory, ".sbtd-external-staging-3"),
+          tempSourceWorkspace,
           "/home/user/private-vault/record",
+          resolve(tmpdir(), "unrelated-tmp-dir"),
+        ],
+        retainedEvidenceId: undefined,
+        expectedDisclosed: [
+          resolve(globalSkillsDirectory, ".sbtd-external-rollback-3"),
+          resolve(globalSkillsDirectory, ".sbtd-external-staging-3"),
+          tempSourceWorkspace,
         ],
         rollbackErrors: [],
         expectDetail: /outcome-unknown.*could not be confirmed/i,
@@ -538,6 +567,9 @@ describe("Feature: SBTD 控制引导", () => {
               rollbackErrors: scenario.rollbackErrors,
               rollbackPath: scenario.rollbackPath,
               retainedPaths: scenario.retainedPaths,
+              ...(scenario.retainedEvidenceId === undefined
+                ? {}
+                : { retained_evidence_id: scenario.retainedEvidenceId }),
             },
           };
         },
@@ -577,16 +609,58 @@ describe("Feature: SBTD 控制引导", () => {
       );
       // Out-of-scope / private vault paths are never leaked into residuals or detail.
       expect(applied.participants.skills.detail).not.toContain("vault");
+      expect(applied.participants.skills.detail).not.toContain(
+        "unrelated-tmp-dir",
+      );
       expect(applied.residuals.join("\n")).not.toContain("vault");
+      expect(applied.residuals.join("\n")).not.toContain("unrelated-tmp-dir");
       expect(applied.residuals).toContain("<redacted-retained-path>");
+      // Protocol temp source workspaces and skill-root artifacts are disclosed for manual cleanup.
+      for (const expectedPath of scenario.expectedDisclosed) {
+        expect(applied.residuals).toContain(expectedPath);
+        expect(applied.participants.skills.detail).toContain(expectedPath);
+      }
+      if (scenario.retainedEvidenceId !== undefined) {
+        expect(applied.participants.skills.detail).toContain(
+          `retained_evidence_id=${scenario.retainedEvidenceId}`,
+        );
+      }
     }
   });
 
-  it("Scenario: composite 通过真实 Python 适配层在写前缺 PyYAML 时阻断且不触发写入", async () => {
-    const mcpPath = resolve(agentDirectory, "mcp.json");
-    const files = memoryFiles({
-      [mcpPath]: JSON.stringify({ mcpServers: {} }),
-    });
+  it("Scenario: composite 通过真实 Python 适配层在写前缺 PyYAML 时阻断且零落盘零移动", async () => {
+    const root = await mkdtemp(join(tmpdir(), "sbtd-p0-preflight-"));
+    tempRoots.push(root);
+    const localProjectRoot = join(root, "project");
+    const localAgentDir = join(root, "agent");
+    const localGlobalSkillsDir = join(root, "skills");
+    const localKitSkillsDir = join(root, "kit");
+    const leftoverDir = join(localGlobalSkillsDir, "gherkin-bdd");
+    const agentsFile = join(localProjectRoot, "AGENTS.md");
+    const mcpPath = join(localAgentDir, "mcp.json");
+    await mkdir(localProjectRoot, { recursive: true });
+    await mkdir(localAgentDir, { recursive: true });
+    await mkdir(leftoverDir, { recursive: true });
+    await mkdir(join(localKitSkillsDir, "gherkin-bdd"), { recursive: true });
+    await writeFile(agentsFile, "# Original user AGENTS\n", "utf8");
+    await writeFile(join(leftoverDir, "SKILL.md"), "same\n", "utf8");
+    await writeFile(
+      join(localKitSkillsDir, "gherkin-bdd", "SKILL.md"),
+      "same\n",
+      "utf8",
+    );
+    await writeFile(mcpPath, JSON.stringify({ mcpServers: {} }), "utf8");
+
+    const realFiles = createNodeFileAdapter();
+    let agentsApplyCalls = 0;
+    const baseAgents = agents();
+    const trackedAgents: OnboardService = {
+      ...baseAgents,
+      async apply(plan, approved) {
+        agentsApplyCalls += 1;
+        return baseAgents.apply(plan, approved);
+      },
+    };
     const invokedCommands: string[][] = [];
     const runtimeRoot = resolve(
       "upstream/vendor/sbtd-workflow-kit-upstream/sbtd-workflow-onboard",
@@ -607,7 +681,11 @@ describe("Feature: SBTD 控制引导", () => {
               killed: false,
             };
           }
-          if (args[1] === "check-agent-cli") {
+          if (
+            args[0] === "-I" &&
+            args[1] === "-B" &&
+            args[3] === "check-agent-cli"
+          ) {
             return {
               stdout: JSON.stringify({
                 mode: "check-agent-cli",
@@ -632,18 +710,18 @@ describe("Feature: SBTD 控制引导", () => {
       },
     });
     const service = createCompositeOnboardService({
-      agents: agents(),
+      agents: trackedAgents,
       scope: "all",
-      projectRoot,
-      agentDirectory,
-      globalSkillsDirectory: resolve(agentDirectory, "..", "skills"),
-      kitBundledSkillsRoot: resolve(agentDirectory, "kit-bundled-skills"),
+      projectRoot: localProjectRoot,
+      agentDirectory: localAgentDir,
+      globalSkillsDirectory: localGlobalSkillsDir,
+      kitBundledSkillsRoot: localKitSkillsDir,
       mcpConfigPath: mcpPath,
       identity,
       onboardProfileId: "omp-p0-standard-v1",
       route: "auto",
       runtime,
-      files,
+      files: realFiles,
       now: () => now,
       operationId: () => "composite-operation",
       process: {
@@ -652,17 +730,37 @@ describe("Feature: SBTD 控制引导", () => {
         },
       },
     });
-    const plan = await service.plan({});
+    const plan = await service.plan({ mcpSelections: ["playwright"] });
     const approvals = emptyApprovalSet();
     approvals["managed-files"] = true;
+    approvals["mcp-config"] = true;
     const applied = await service.apply(plan, approvals);
 
-    expect(applied.kind).toBe("partial");
+    expect(applied.kind).toBe("blocked");
+    expect(applied.reloadRequired).toBe(false);
     expect(applied.participants.skills.status).toBe("blocked");
     expect(applied.participants.skills.detail).toContain(
       "MISSING_DEPENDENCIES",
     );
     expect(applied.participants.skills.detail).toContain("PyYAML");
+    expect(applied.residuals).toEqual([]);
+    // Zero writes / zero moves before preflight passes:
+    expect(agentsApplyCalls).toBe(0);
+    expect(await realFiles.readText(agentsFile)).toBe(
+      "# Original user AGENTS\n",
+    );
+    expect(await realFiles.exists(join(leftoverDir, "SKILL.md"))).toBe(true);
+    expect(
+      await realFiles.exists(join(localAgentDir, "kpi", "certified-cleanup")),
+    ).toBe(false);
+    expect(
+      await realFiles.exists(
+        join(localAgentDir, "kpi", "composite", `${plan.digest}.json`),
+      ),
+    ).toBe(false);
+    expect(await realFiles.readText(mcpPath)).toBe(
+      JSON.stringify({ mcpServers: {} }),
+    );
     expect(
       invokedCommands.some((args) => args.includes("install-external-skills")),
     ).toBe(false);

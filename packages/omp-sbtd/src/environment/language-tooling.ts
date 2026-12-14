@@ -1,6 +1,6 @@
 import { type Dirent, constants as fsConstants } from "node:fs";
 import { access, lstat, open, readdir } from "node:fs/promises";
-import { delimiter, extname, join } from "node:path";
+import { delimiter, extname, join, resolve } from "node:path";
 import { parseDocument } from "yaml";
 
 const SCAN_SKIP_DIRS = new Set([
@@ -152,6 +152,9 @@ export interface DetectedLanguageTooling {
 export interface LanguageToolingDoctorSummary {
   readonly mode: "read-only";
   readonly projectRoot: string;
+  readonly agentDirectory: string;
+  readonly upstreamDefaultAgentDirectory: string;
+  readonly upstreamDefaultDiffers: boolean;
   readonly configPath: string;
   readonly lspConfigPath: string;
   readonly astGrep: {
@@ -166,6 +169,7 @@ export interface LanguageToolingDoctorSummary {
 export interface InspectLanguageToolingInputs {
   readonly projectRoot: string;
   readonly homedir: string;
+  readonly agentDirectory?: string;
   readonly env?: Readonly<Record<string, string | undefined>>;
   readonly resolveBinary?: (
     command: string,
@@ -243,32 +247,40 @@ type BoundedConfigReadResult =
   | { readonly kind: "unreadable" };
 
 /**
- * Strictly read-only, bounded, non-symlink regular file reader for
- * `~/.omp/agent/{config.yml,lsp.yml}`. Rejects symlinks (via `lstat` +
- * `O_NOFOLLOW`), non-regular files, files exceeding `MAX_CONFIG_FILE_BYTES`,
- * and invalid UTF-8 without leaking file contents into diagnostics.
+ * Strictly read-only, bounded, non-symlink, non-blocking regular file reader
+ * for `<activeAgentDir>/{config.yml,lsp.yml}`. On POSIX platforms it opens
+ * directly with `O_RDONLY | O_NOFOLLOW | O_NONBLOCK` and verifies `fstat`
+ * regular-file type + 256 KiB size so a symlink or TOCTOU swap to a FIFO never
+ * follows links or hangs the event loop. On platforms without `O_NOFOLLOW`/
+ * `O_NONBLOCK` it retains a pre-open `lstat` guard plus `fstat`. Never leaks
+ * file contents into diagnostics.
  */
 async function readBoundedRegularConfigFile(
   filePath: string,
 ): Promise<BoundedConfigReadResult> {
-  let info: Awaited<ReturnType<typeof lstat>>;
-  try {
-    info = await lstat(filePath);
-  } catch (error: unknown) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-      return { kind: "absent" };
+  const hasPosixNoFollow = typeof fsConstants.O_NOFOLLOW === "number";
+  const hasPosixNonBlock = typeof fsConstants.O_NONBLOCK === "number";
+  if (!hasPosixNoFollow || !hasPosixNonBlock) {
+    let info: Awaited<ReturnType<typeof lstat>>;
+    try {
+      info = await lstat(filePath);
+    } catch (error: unknown) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+        return { kind: "absent" };
+      }
+      return { kind: "unreadable" };
     }
-    return { kind: "unreadable" };
-  }
-  if (info.isSymbolicLink() || !info.isFile()) {
-    return { kind: "unreadable" };
-  }
-  if (info.size > MAX_CONFIG_FILE_BYTES) {
-    return { kind: "unreadable" };
+    if (info.isSymbolicLink() || !info.isFile()) {
+      return { kind: "unreadable" };
+    }
+    if (info.size > MAX_CONFIG_FILE_BYTES) {
+      return { kind: "unreadable" };
+    }
   }
   const openFlags =
     fsConstants.O_RDONLY |
-    (typeof fsConstants.O_NOFOLLOW === "number" ? fsConstants.O_NOFOLLOW : 0);
+    (hasPosixNoFollow ? fsConstants.O_NOFOLLOW : 0) |
+    (hasPosixNonBlock ? fsConstants.O_NONBLOCK : 0);
   let handle: Awaited<ReturnType<typeof open>> | undefined;
   try {
     handle = await open(filePath, openFlags);
@@ -406,15 +418,27 @@ async function readCustomLspCoverage(lspConfigPath: string): Promise<{
 }
 
 /**
- * Strictly read-only inspection of OMP language tooling readiness mirroring
- * upstream `sbtd_language_tooling.py` (`~/.omp/agent/config.yml` and
- * `~/.omp/agent/lsp.yml`). Never writes config files and never installs LSPs.
+ * Strictly read-only inspection of OMP language tooling readiness aligned with
+ * the active OMP agent directory (`<agentDir>/config.yml` and
+ * `<agentDir>/lsp.yml`), defaulting to `~/.omp/agent` when omitted. Never
+ * writes config files and never installs LSPs.
  */
 export async function inspectLanguageToolingReadOnly(
   inputs: InspectLanguageToolingInputs,
 ): Promise<LanguageToolingDoctorSummary> {
-  const configPath = join(inputs.homedir, ".omp", "agent", "config.yml");
-  const lspConfigPath = join(inputs.homedir, ".omp", "agent", "lsp.yml");
+  const upstreamDefaultAgentDirectory = resolve(
+    inputs.homedir,
+    ".omp",
+    "agent",
+  );
+  const agentDirectory =
+    inputs.agentDirectory !== undefined && inputs.agentDirectory.length > 0
+      ? resolve(inputs.agentDirectory)
+      : upstreamDefaultAgentDirectory;
+  const upstreamDefaultDiffers =
+    agentDirectory !== upstreamDefaultAgentDirectory;
+  const configPath = join(agentDirectory, "config.yml");
+  const lspConfigPath = join(agentDirectory, "lsp.yml");
   const pathEnv = (inputs.env ?? process.env).PATH;
   const resolveBinary = inputs.resolveBinary ?? defaultResolveBinary;
 
@@ -534,6 +558,9 @@ export async function inspectLanguageToolingReadOnly(
   return {
     mode: "read-only",
     projectRoot: inputs.projectRoot,
+    agentDirectory,
+    upstreamDefaultAgentDirectory,
+    upstreamDefaultDiffers,
     configPath,
     lspConfigPath,
     astGrep: {
@@ -553,6 +580,11 @@ export function renderLanguageToolingDoctorBlock(
     "Language Tooling (read-only):",
     `  astGrep: status=${summary.astGrep.status} path=${summary.astGrep.path}`,
     `  lspConfig: status=${summary.lspConfigStatus} path=${summary.lspConfigPath}`,
+    ...(summary.upstreamDefaultDiffers
+      ? [
+          `  note: active agent directory (${summary.agentDirectory}) differs from upstream onboard.py --language-tooling default (${summary.upstreamDefaultAgentDirectory}); inspected read-only without writing files.`,
+        ]
+      : []),
     `  detectedLanguages: ${
       summary.detectedLanguages.length === 0
         ? "none"

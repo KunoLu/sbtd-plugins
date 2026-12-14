@@ -902,6 +902,41 @@ function readVerifiedToolMetadata(
   }
 }
 
+function sanitizeControlChars(text: string, limit = 400): string {
+  let out = "";
+  for (const ch of text) {
+    const code = ch.charCodeAt(0);
+    if (code >= 32 && code !== 127) out += ch;
+    else if (ch === "\n" || ch === "\t") out += " ";
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+function formatExternalTransferConfirmMessage(
+  event: unknown,
+  cwd: string | undefined,
+  fingerprint: string,
+): string {
+  const parsed = toolCallSchema.safeParse(event);
+  const rawInput = parsed.success ? (parsed.data.input ?? {}) : {};
+  let serializedInput = "{}";
+  try {
+    serializedInput = JSON.stringify(rawInput);
+  } catch {
+    serializedInput = "<unserializable>";
+  }
+  const resolvedCwd =
+    typeof cwd === "string" && cwd.length > 0 ? resolve(cwd) : "(unspecified)";
+  return [
+    "Native provider search (find) sends candidate workspace snippets to an external judge model. Approve this single call?",
+    "Tool: find (verified builtin)",
+    `CWD: ${sanitizeControlChars(resolvedCwd, 260)}`,
+    `Input: ${sanitizeControlChars(serializedInput, 400)}`,
+    `Fingerprint: ${fingerprint.slice(0, 16)} (one-shot; invalidates on cwd or parameter drift)`,
+  ].join("\n");
+}
+
 function isPlanningArtifactTool(
   event: unknown,
   projectRoot: string | undefined,
@@ -2283,6 +2318,7 @@ export default function extension(
             await inspectLanguageToolingReadOnly({
               projectRoot: ctx.cwd,
               homedir: homedir(),
+              agentDirectory,
               env: process.env,
             }),
           );
@@ -2338,6 +2374,7 @@ export default function extension(
           await inspectLanguageToolingReadOnly({
             projectRoot: ctx.cwd,
             homedir: homedir(),
+            agentDirectory,
             env: process.env,
           }),
         );
@@ -2773,6 +2810,9 @@ export default function extension(
       const transient = transientFor(ctx);
       const risk = observeToolRisk(event, transient.approvalBook, {
         registeredTools: readVerifiedToolMetadata(pi),
+        ...(typeof ctx.cwd === "string" && ctx.cwd.length > 0
+          ? { cwd: ctx.cwd }
+          : {}),
       });
       if (
         (effective === "preflight-only" || effective === "blocked") &&
@@ -2859,15 +2899,99 @@ export default function extension(
         !risk.installApproved &&
         !risk.secretReadApproved &&
         !risk.externalTransferApproved
-      )
+      ) {
         // Typed one-shot approval: the pending descriptor is recorded only for
         // a risky call that was actually blocked, binding the exact risk
-        // classes and input fingerprint at this moment.
+        // classes, verified toolOrigin, cwd, and input fingerprint.
         transient.approvalBook.recordBlocked(
           event.toolCallId,
           risk.riskClasses,
           risk.fingerprint,
         );
+        // Host-reachable explicit one-shot approval for native `find`:
+        // OMP 19.1.0 aborts a tool call immediately when `tool_call` returns
+        // `{ block: true }`, so `tool_approval_resolved` never fires for that
+        // call. When the host has an active interactive UI (`ctx.hasUI === true`),
+        // prompt via `ctx.ui.confirm` right inside `beforeToolCall` ONLY when
+        // `external-transfer-requires-approval` is the sole blocking rule for a
+        // verified built-in `find` call. Headless hosts (`hasUI !== true`) fail
+        // closed without prompting.
+        const soleExternalTransferBlock =
+          risk.toolOrigin === "builtin" &&
+          risk.toolName === "find" &&
+          risk.externalTransfer &&
+          decision.ruleId === "external-transfer-requires-approval" &&
+          decision.matches !== undefined &&
+          decision.matches.length === 1 &&
+          decision.matches[0]?.ruleId === "external-transfer-requires-approval";
+        const hostUi = (
+          ctx as {
+            readonly hasUI?: unknown;
+            readonly ui?: {
+              readonly confirm?: (
+                title: string,
+                message: string,
+              ) => Promise<boolean>;
+            };
+          }
+        ).ui;
+        const canConfirmInteractively =
+          soleExternalTransferBlock &&
+          (ctx as { readonly hasUI?: unknown }).hasUI === true &&
+          typeof hostUi?.confirm === "function";
+        if (canConfirmInteractively) {
+          let confirmed = false;
+          try {
+            confirmed =
+              (await hostUi.confirm(
+                "Approve External Transfer (find)",
+                formatExternalTransferConfirmMessage(
+                  event,
+                  ctx.cwd,
+                  risk.fingerprint,
+                ),
+              )) === true;
+          } catch {
+            confirmed = false;
+          }
+          transient.approvalBook.resolve(event.toolCallId, confirmed);
+          if (
+            confirmed &&
+            transient.approvalBook.isApproved(
+              event.toolCallId,
+              "external-transfer",
+              risk.fingerprint,
+            )
+          ) {
+            // Strictly one-shot: consume immediately on grant so replay can
+            // never reuse the approval even if tool_result is never delivered.
+            transient.approvalBook.consume(event.toolCallId);
+            const approvedDecision = evaluateRuleRegistry(ruleRegistry, {
+              action: "tool",
+              ...(toolCommand === undefined ? {} : { toolCommand }),
+              ...(gatesPassed === undefined
+                ? {}
+                : { requiredBookGatesPassed: gatesPassed }),
+              ...(risk.installingDependency
+                ? { installingDependency: true }
+                : {}),
+              ...(risk.secretRead ? { secretRead: true } : {}),
+              externalTransfer: true,
+              externalTransferApproved: true,
+              ...(risk.installApproved ? { installApproved: true } : {}),
+              ...(risk.secretReadApproved ? { secretReadApproved: true } : {}),
+              policyProfile: state.policyProfile,
+            });
+            service.recordRuleDecision(approvedDecision, "tool", [
+              "tool-call",
+              "external-transfer",
+              "explicit-tool-approval",
+              "host-ui-confirm",
+            ]);
+            if (approvedDecision.decision === "allow") return undefined;
+          }
+        }
+      }
       if (decision.decision === "allow") {
         const allowedId = z
           .object({ toolCallId: z.string().optional() })

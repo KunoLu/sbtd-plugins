@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { resolve } from "node:path";
 import { z } from "zod";
 
 /**
@@ -53,6 +54,7 @@ export interface VerifiedToolMetadata {
 
 export interface ObserveToolRiskOptions {
   readonly registeredTools?: readonly VerifiedToolMetadata[] | undefined;
+  readonly cwd?: string | undefined;
 }
 
 const toolCallSchema = z.object({ toolName: z.string() }).passthrough();
@@ -483,15 +485,21 @@ function canonicalizeForFingerprint(value: unknown): unknown {
   return value;
 }
 
-/** Stable fingerprint over the normalized tool origin, name, and input payload. */
+/**
+ * Stable fingerprint over the normalized tool origin, execution cwd (when
+ * known), name, and input payload. Any drift in origin, cwd, pattern, scope,
+ * or query changes the digest and invalidates pending/granted approvals.
+ */
 export function fingerprintToolCall(
   event: unknown,
   toolOrigin?: ToolSourceKind,
+  executionCwd?: string,
 ): string {
   const parsed = toolCallSchema.safeParse(event);
   const payload = parsed.success
     ? {
         ...(toolOrigin === undefined ? {} : { toolOrigin }),
+        ...(executionCwd === undefined ? {} : { cwd: resolve(executionCwd) }),
         toolName: parsed.data.toolName,
         input: parsed.data.input ?? null,
       }
@@ -690,7 +698,7 @@ export function observeToolRisk(
     !secretRead &&
     ((path !== undefined && isMixedSecretPath(path)) ||
       (command !== undefined && matchesAny(command, mixedSecretPathPatterns)));
-  const fingerprint = fingerprintToolCall(event, toolOrigin);
+  const fingerprint = fingerprintToolCall(event, toolOrigin, options?.cwd);
   const riskClasses = riskClassesFor({
     installingDependency,
     secretRead,

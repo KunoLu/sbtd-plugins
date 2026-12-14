@@ -1,8 +1,93 @@
 import { createHash } from "node:crypto";
+import { realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { relative, resolve, sep } from "node:path";
 import { z } from "zod";
-import { probeIsolatedPythonDependencies } from "./dependency-preflight.js";
+import {
+  ISOLATED_PYTHON_FLAGS,
+  type IsolatedDependencyProbeResult,
+  probeIsolatedPythonDependencies,
+} from "./dependency-preflight.js";
+
+export const REDACTED_RETAINED_PATH = "<redacted-retained-path>";
+
+const PROTOCOL_TEMP_SOURCE_WORKSPACE_NAME =
+  /^sbtd-onboard-external-sources-[A-Za-z0-9._-]+$/;
+const PRIVATE_VAULT_SEGMENT =
+  /(?:^|[/\\])(?:\.sbtd[/\\])?(?:private[-_])?vault(?:[/\\]|$)/i;
+
+function safeRealpath(targetPath: string): string | undefined {
+  try {
+    return realpathSync(targetPath);
+  } catch {
+    return undefined;
+  }
+}
+
+function systemTempRoots(): readonly string[] {
+  const roots = new Set<string>();
+  const osTmp = resolve(tmpdir());
+  roots.add(osTmp);
+  const osTmpReal = safeRealpath(osTmp);
+  if (osTmpReal !== undefined) roots.add(osTmpReal);
+  if (process.platform !== "win32") {
+    roots.add("/tmp");
+    const posixTmpReal = safeRealpath("/tmp");
+    if (posixTmpReal !== undefined) roots.add(posixTmpReal);
+  }
+  return [...roots];
+}
+
+/**
+ * Returns true only for a direct child of the host system temp directory
+ * created by upstream `onboard.py`'s external-source workspace
+ * (`tempfile.TemporaryDirectory(prefix="sbtd-onboard-external-sources-")`).
+ * Private recovery vault paths and arbitrary out-of-scope paths never match.
+ */
+export function isProtocolTempSourceWorkspace(candidate: string): boolean {
+  const normalized = resolve(candidate);
+  if (PRIVATE_VAULT_SEGMENT.test(normalized)) return false;
+  for (const root of systemTempRoots()) {
+    const rel = relative(root, normalized);
+    if (
+      rel.length > 0 &&
+      rel !== ".." &&
+      !rel.startsWith(`..${sep}`) &&
+      !rel.includes(sep) &&
+      !rel.includes("/") &&
+      !rel.includes("\\") &&
+      PROTOCOL_TEMP_SOURCE_WORKSPACE_NAME.test(rel)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Sanitizes transaction retained/rollback paths by source:
+ * - Private recovery vault paths are always redacted to `<redacted-retained-path>`.
+ * - Paths inside `allowedRoot` (global Skills directory) and protocol-defined
+ *   ordinary temp source workspaces (`sbtd-onboard-external-sources-*` under
+ *   the system temp dir) are disclosed so users can clean them up manually.
+ * - Any other out-of-scope path fails closed to `<redacted-retained-path>`.
+ */
+export function sanitizeExternalRetainedPath(
+  candidate: string,
+  allowedRoot: string,
+): string {
+  const normalizedRoot = resolve(allowedRoot);
+  const normalizedCandidate = resolve(candidate);
+  if (PRIVATE_VAULT_SEGMENT.test(normalizedCandidate))
+    return REDACTED_RETAINED_PATH;
+  const rel = relative(normalizedRoot, normalizedCandidate);
+  const insideAllowedRoot =
+    rel.length > 0 && rel !== ".." && !rel.startsWith(`..${sep}`);
+  if (insideAllowedRoot || isProtocolTempSourceWorkspace(normalizedCandidate))
+    return normalizedCandidate;
+  return REDACTED_RETAINED_PATH;
+}
 
 const canonicalOperationSchema = z.discriminatedUnion("kind", [
   z
@@ -163,6 +248,10 @@ export const externalInstallResultSchema = z
         rollbackErrors: z.array(z.string()),
         rollbackPath: z.string().nullable(),
         retainedPaths: z.array(z.string().min(1)).optional(),
+        retained_evidence_id: z
+          .string()
+          .regex(/^[0-9a-f]{16,64}$/i)
+          .optional(),
       })
       .strict(),
     languageTooling: z.unknown().optional(),
@@ -191,6 +280,7 @@ export class CanonicalOnboardRuntimeError extends Error {
 }
 
 export interface CanonicalOnboardRuntime {
+  preflightDependencies?(cwd: string): Promise<IsolatedDependencyProbeResult>;
   run(operation: CanonicalOnboardOperation): Promise<CanonicalOnboardResult>;
 }
 
@@ -316,6 +406,14 @@ export async function createCanonicalOnboardRuntime(
       "Canonical Onboard output limit must be a positive integer.",
     );
   return {
+    preflightDependencies(cwd: string) {
+      return probeIsolatedPythonDependencies(
+        pythonExecutable,
+        inputs.process,
+        resolve(cwd),
+        Math.min(timeout, 30_000),
+      );
+    },
     async run(operation) {
       const request = canonicalOperationSchema.parse(operation);
       const cwd = resolve(request.cwd);
@@ -357,7 +455,7 @@ export async function createCanonicalOnboardRuntime(
             ];
       const result = await inputs.process.exec(
         pythonExecutable,
-        [script, ...args],
+        [...ISOLATED_PYTHON_FLAGS, script, ...args],
         {
           cwd,
           timeout,

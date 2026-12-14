@@ -858,6 +858,116 @@ describe("Feature: SBTD 运行时工作流与门禁", () => {
         reason: expect.stringContaining("preflight-only"),
       });
     }
+
+    // Interactive host-reachable one-shot gate (OMP 19.1.0 `ctx.ui.confirm`):
+    // deny blocks immediately; explicit approve allows that single call and
+    // consumes the approval immediately; headless (`hasUI: false`) fails closed
+    // without prompting; MCP same-name `find` never receives native approval.
+    const interactivePrompts: Array<{ title: string; message: string }> = [];
+    let confirmDecision = false;
+    const interactiveCtx = {
+      cwd: "/project/app",
+      hasUI: true,
+      ui: {
+        async confirm(title: string, message: string) {
+          interactivePrompts.push({ title, message });
+          return confirmDecision;
+        },
+        notify() {},
+      },
+      sessionManager: {
+        getSessionId: () => "find-interactive-session",
+        getBranch: () => activeEntries,
+      },
+    };
+    const interactiveFindCall = fillHostEvent("tool_call", {
+      toolCallId: "find-ui-1",
+      toolName: "find",
+      input: {
+        query: "Locate auth guard",
+        grep_keywords: ["auth"],
+        path: "src",
+      },
+    });
+    // Deny path: user declines confirm -> blocked.
+    confirmDecision = false;
+    await expect(
+      activeEvents.get("tool_call")?.(interactiveFindCall, interactiveCtx),
+    ).resolves.toMatchObject({
+      block: true,
+      reason: expect.stringContaining("external-transfer-requires-approval"),
+    });
+    expect(interactivePrompts).toHaveLength(1);
+    expect(interactivePrompts[0]?.title).toContain("Approve External Transfer");
+    expect(interactivePrompts[0]?.message).toContain("/project/app");
+    expect(interactivePrompts[0]?.message).toContain("Locate auth guard");
+
+    // Approve path: user confirms -> allowed for this exact call.
+    confirmDecision = true;
+    await expect(
+      activeEvents.get("tool_call")?.(
+        fillHostEvent("tool_call", {
+          toolCallId: "find-ui-2",
+          toolName: "find",
+          input: {
+            query: "Locate auth guard",
+            grep_keywords: ["auth"],
+            path: "src",
+          },
+        }),
+        interactiveCtx,
+      ),
+    ).resolves.toBeUndefined();
+    expect(interactivePrompts).toHaveLength(2);
+
+    // One-shot consumption: replaying the same toolCallId without another
+    // confirm (e.g. if user now denies or host has no UI) must block again.
+    confirmDecision = false;
+    await expect(
+      activeEvents.get("tool_call")?.(
+        fillHostEvent("tool_call", {
+          toolCallId: "find-ui-2",
+          toolName: "find",
+          input: {
+            query: "Locate auth guard",
+            grep_keywords: ["auth"],
+            path: "src",
+          },
+        }),
+        interactiveCtx,
+      ),
+    ).resolves.toMatchObject({
+      block: true,
+      reason: expect.stringContaining("external-transfer-requires-approval"),
+    });
+    expect(interactivePrompts).toHaveLength(3);
+
+    // Headless (`hasUI: false`): never prompts and fails closed.
+    let headlessConfirmCalled = false;
+    await expect(
+      activeEvents.get("tool_call")?.(
+        fillHostEvent("tool_call", {
+          toolCallId: "find-headless-1",
+          toolName: "find",
+          input: { query: "Locate auth guard", grep_keywords: ["auth"] },
+        }),
+        {
+          ...interactiveCtx,
+          hasUI: false,
+          ui: {
+            async confirm() {
+              headlessConfirmCalled = true;
+              return true;
+            },
+            notify() {},
+          },
+        },
+      ),
+    ).resolves.toMatchObject({
+      block: true,
+      reason: expect.stringContaining("external-transfer-requires-approval"),
+    });
+    expect(headlessConfirmCalled).toBe(false);
   });
 
   it("Scenario: 混合公开配置的读取不被误判为秘密访问", async () => {

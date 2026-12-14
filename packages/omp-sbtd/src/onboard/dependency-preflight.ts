@@ -50,6 +50,8 @@ export interface IsolatedDependencyProbeResult {
   readonly detail: string;
 }
 
+export const ISOLATED_PYTHON_FLAGS = ["-I", "-B"] as const;
+
 export async function probeIsolatedPythonDependencies(
   pythonExecutable: string,
   process: CanonicalOnboardProcess,
@@ -59,7 +61,7 @@ export async function probeIsolatedPythonDependencies(
   try {
     const result = await process.exec(
       pythonExecutable,
-      ["-I", "-B", "-c", probe],
+      [...ISOLATED_PYTHON_FLAGS, "-c", probe],
       {
         cwd,
         timeout,

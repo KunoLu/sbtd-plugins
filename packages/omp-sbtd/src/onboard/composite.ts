@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { relative, resolve, sep } from "node:path";
+import { resolve } from "node:path";
 import { z } from "zod";
 import {
   applyCertifiedLeftoverCleanup,
@@ -16,48 +16,43 @@ import {
   type CanonicalOnboardProcess,
   type CanonicalOnboardRuntime,
   CanonicalOnboardRuntimeError,
+  REDACTED_RETAINED_PATH,
+  sanitizeExternalRetainedPath,
 } from "./python-runtime.js";
-
-const REDACTED_RETAINED_PATH = "<redacted-retained-path>";
-
-function sanitizeExternalRetainedPath(
-  candidate: string,
-  allowedRoot: string,
-): string {
-  const normalizedRoot = resolve(allowedRoot);
-  const normalizedCandidate = resolve(candidate);
-  const rel = relative(normalizedRoot, normalizedCandidate);
-  const insideAllowedRoot =
-    rel.length > 0 && rel !== ".." && !rel.startsWith(`..${sep}`);
-  const looksLikePrivateVault =
-    /(?:^|[/\\])(?:\.sbtd[/\\])?vault(?:[/\\]|$)/i.test(normalizedCandidate);
-  if (!insideAllowedRoot || looksLikePrivateVault)
-    return REDACTED_RETAINED_PATH;
-  return normalizedCandidate;
-}
 
 function collectSanitizedTransactionResiduals(
   transaction: {
     readonly status: string;
     readonly rollbackPath: string | null;
     readonly retainedPaths?: readonly string[] | undefined;
+    readonly retained_evidence_id?: string | undefined;
   },
   allowedRoot: string,
-): string[] {
+): {
+  readonly residuals: string[];
+  readonly hasRedacted: boolean;
+  readonly retainedEvidenceId: string | undefined;
+} {
   const rawPaths = [
     ...(transaction.rollbackPath !== null ? [transaction.rollbackPath] : []),
     ...(transaction.retainedPaths ?? []),
   ];
   const seen = new Set<string>();
   const sanitized: string[] = [];
+  let hasRedacted = false;
   for (const path of rawPaths) {
     const safe = sanitizeExternalRetainedPath(path, allowedRoot);
+    if (safe === REDACTED_RETAINED_PATH) hasRedacted = true;
     if (!seen.has(safe)) {
       seen.add(safe);
       sanitized.push(safe);
     }
   }
-  return sanitized;
+  return {
+    residuals: sanitized,
+    hasRedacted,
+    retainedEvidenceId: transaction.retained_evidence_id,
+  };
 }
 
 const sha256 = (value: string): string =>
@@ -687,6 +682,47 @@ export function createCompositeOnboardService(
           residuals: [],
         };
 
+      // Pre-write fail-closed gate: for global Apply when managed-files is
+      // approved and the canonical Python runtime is available, verify Python
+      // dependencies BEFORE any write to AGENTS, global Skill leftovers, MCP
+      // config, or composite operation records.
+      if (
+        acceptedPlan.skills.action === "replace-from-embedded-stable" &&
+        acceptedApprovals["managed-files"] &&
+        inputs.runtime?.preflightDependencies !== undefined
+      ) {
+        let preflightOk = false;
+        let missingPackages: readonly string[] = [];
+        try {
+          const preflight =
+            await inputs.runtime.preflightDependencies(projectRoot);
+          preflightOk = preflight.ok;
+          missingPackages = preflight.missingPackages;
+        } catch {
+          preflightOk = false;
+          missingPackages = [];
+        }
+        if (!preflightOk) {
+          const missingDetail =
+            missingPackages.length > 0
+              ? ` (${missingPackages.join(", ")})`
+              : "";
+          return {
+            ...base,
+            kind: "blocked",
+            message: `Composite Onboard blocked before write (MISSING_DEPENDENCIES${missingDetail}); no AGENTS target, global Skill, MCP configuration, or operation record was modified.`,
+            reloadRequired: false,
+            participants: {
+              skills: {
+                status: "blocked",
+                detail: `Canonical Skills installation blocked before write (MISSING_DEPENDENCIES${missingDetail}); install required Python dependencies manually and rerun Onboard.`,
+              },
+            },
+            residuals: [],
+          };
+        }
+      }
+
       const participants: Record<string, CompositeParticipantResult> = {};
       const residuals: string[] = [];
       let reloadRequired = false;
@@ -792,14 +828,22 @@ export function createCompositeOnboardService(
                 (entry.status === "installed" || entry.status === "replaced"),
             );
             const tx = result.transaction;
-            const retainedResiduals = collectSanitizedTransactionResiduals(
-              tx,
-              globalSkillsDirectory,
-            );
-            const retainedSummary =
+            const {
+              residuals: retainedResiduals,
+              hasRedacted,
+              retainedEvidenceId,
+            } = collectSanitizedTransactionResiduals(tx, globalSkillsDirectory);
+            const privateRecoveryNote =
+              retainedEvidenceId !== undefined
+                ? ` Private recovery evidence: retained_evidence_id=${retainedEvidenceId} (inspect local private recovery store).`
+                : hasRedacted
+                  ? " Private recovery path(s) withheld; inspect local private recovery store."
+                  : "";
+            const retainedSummary = `${
               retainedResiduals.length > 0
                 ? ` Retained path(s): ${retainedResiduals.join(", ")}.`
-                : "";
+                : ""
+            }${privateRecoveryNote}`;
             if (tx.status === "committed" && failed.length === 0) {
               participants.skills = {
                 status: "applied",

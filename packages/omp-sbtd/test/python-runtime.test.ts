@@ -1,3 +1,4 @@
+import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
@@ -5,6 +6,9 @@ import {
   type CanonicalOnboardRuntimeError,
   createCanonicalOnboardRuntime,
   externalInstallResultSchema,
+  isProtocolTempSourceWorkspace,
+  REDACTED_RETAINED_PATH,
+  sanitizeExternalRetainedPath,
 } from "../src/onboard/python-runtime.ts";
 
 const runtimeRoot = resolve(
@@ -118,6 +122,8 @@ describe("Feature: Canonical Python Onboard runtime", () => {
       {
         command: "python3",
         args: [
+          "-I",
+          "-B",
           resolve(runtimeRoot, "scripts/onboard.py"),
           "check-agent-cli",
           "--platform",
@@ -151,7 +157,9 @@ describe("Feature: Canonical Python Onboard runtime", () => {
     expect(calls[0]?.command).toBe("python3");
     expect(calls[0]?.args.slice(0, 3)).toEqual(["-I", "-B", "-c"]);
     expect(calls[1]?.command).toBe("python3");
-    expect(calls[1]?.args.slice(1)).toEqual([
+    // Preflight and execution share identical isolated Python flags (-I -B).
+    expect(calls[1]?.args.slice(0, 2)).toEqual(["-I", "-B"]);
+    expect(calls[1]?.args.slice(3)).toEqual([
       "install-external-skills",
       "--all",
       "--scope",
@@ -341,6 +349,37 @@ describe("Feature: Canonical Python Onboard runtime", () => {
     expect(calls).toHaveLength(1);
     expect(calls[0]?.command).toBe("/opt/venv/bin/python3");
     expect(calls[0]?.args.slice(0, 3)).toEqual(["-I", "-B", "-c"]);
+  });
+
+  it("Scenario: sanitizeExternalRetainedPath 披露协议系统临时工作区并严格脱敏私有 vault 与越界路径", () => {
+    const skillsDir = "/home/user/.omp/agent/skills";
+    const osTempWorkspace = resolve(
+      tmpdir(),
+      "sbtd-onboard-external-sources-test01",
+    );
+    expect(isProtocolTempSourceWorkspace(osTempWorkspace)).toBe(true);
+    expect(sanitizeExternalRetainedPath(osTempWorkspace, skillsDir)).toBe(
+      osTempWorkspace,
+    );
+    expect(
+      sanitizeExternalRetainedPath(
+        `${skillsDir}/.sbtd-external-staging-1`,
+        skillsDir,
+      ),
+    ).toBe(resolve(`${skillsDir}/.sbtd-external-staging-1`));
+    // Private vault paths and unrelated tmpdir paths must stay strictly redacted.
+    for (const redacted of [
+      "/Users/owner/.sbtd/vault/recovery-backup",
+      "/private/vault/copy",
+      "/home/user/private-vault/record",
+      resolve(tmpdir(), "sbtd-onboard-external-sources-test01", "nested"),
+      resolve(tmpdir(), "arbitrary-temp-dir"),
+      "/etc/passwd",
+    ]) {
+      expect(sanitizeExternalRetainedPath(redacted, skillsDir)).toBe(
+        REDACTED_RETAINED_PATH,
+      );
+    }
   });
 
   it.each([

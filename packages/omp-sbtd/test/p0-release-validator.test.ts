@@ -2032,6 +2032,11 @@ describe("Feature: P0 发布一致性与证据 — Policy v2 contract", () => {
         ),
       ),
     ).toBe("19.1.0");
+    expect(
+      resolveDevelopmentRuntimeVersionFromLockfile(
+        lockfileWithOmpPin("19.1.0", "19.1.0(pkg@1.2.3-rc.1+build.42)"),
+      ),
+    ).toBe("19.1.0");
     for (const bad of [
       "19.1.0(unclosed",
       "19.1.0()",
@@ -2039,6 +2044,15 @@ describe("Feature: P0 发布一致性与证据 — Policy v2 contract", () => {
       "19.1.0(yauzl@3.4.0) (extra@1.0.0)",
       "19.1.0(arbitrary-nonsense)",
       "19.1.0(pkg@not-semver)",
+      "19.1.0(pkg@01.2.3)",
+      "19.1.0(pkg@1.02.3)",
+      "19.1.0(pkg@1.2.03)",
+      "19.1.0(pkg@1.2.3-.)",
+      "19.1.0(pkg@1.2.3-)",
+      "19.1.0(pkg@1.2.3-a..b)",
+      "19.1.0(pkg@1.2.3-01)",
+      "19.1.0(pkg@1.2.3+.)",
+      "19.1.0(pkg@1.2.3(nested@01.0.0))",
       "19.1.0(@scope@1.0.0)",
       "19.1.0(pkg@)",
       "19.1.0(@1.0.0)",

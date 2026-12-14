@@ -56,7 +56,8 @@ const commands = [];
 const events = new Map();
 const notices = [];
 const sessionEntries = [];
-const confirmations = [false, ...Array(8).fill(true)];
+const confirmations = [false, true, ...Array(8).fill(true)];
+let preflightMissing = true;
 const context = {
   cwd: root,
   ui: {
@@ -90,6 +91,49 @@ try {
       sessionEntries.push({ customType: type, data });
     },
     async exec(command, args, options) {
+      if (
+        command === "python3" &&
+        args[0] === "-I" &&
+        args[1] === "-B" &&
+        args[2] === "-c"
+      ) {
+        return {
+          stdout: JSON.stringify({
+            missingPackages: preflightMissing ? ["PyYAML"] : [],
+          }),
+          stderr: "",
+          code: 0,
+          killed: false,
+        };
+      }
+      if (
+        command === "python3" &&
+        args[0] === "-I" &&
+        args[1] === "-B" &&
+        args[3] === "install-external-skills"
+      ) {
+        return {
+          stdout: JSON.stringify({
+            mode: "install-external-skills",
+            scope: "global",
+            requestedSource: "auto",
+            targetDir: skillsDirectory,
+            forceOverwriteExisting: true,
+            backupExistingTargets: "temporary-rollback",
+            replaceFlagProvided: false,
+            results: [],
+            transaction: {
+              status: "committed",
+              rolledBack: false,
+              rollbackErrors: [],
+              rollbackPath: null,
+            },
+          }),
+          stderr: "",
+          code: 0,
+          killed: false,
+        };
+      }
       try {
         const { stdout, stderr } = await execFileAsync(command, args, {
           cwd: options?.cwd,
@@ -131,6 +175,17 @@ try {
   const advisoryNotice = notices.at(-1)?.message;
   await command("onboard init", context);
   const afterCancelledInit = await snapshot();
+  await command("onboard init", context);
+  const blockedPreflightNotice = notices.at(-1)?.message;
+  const afterBlockedPreflightInit = await snapshot();
+  if (
+    !blockedPreflightNotice?.includes("MISSING_DEPENDENCIES") ||
+    !sameSnapshot(before, afterBlockedPreflightInit)
+  )
+    throw new Error(
+      "global Onboard init must fail closed with zero writes when Python dependency preflight fails",
+    );
+  preflightMissing = false;
   await command("onboard init", context);
   const afterAppliedInit = await snapshot();
   await command(

@@ -3268,4 +3268,148 @@ describe("Feature: SBTD 运行时工作流与门禁 - Release Readiness Gate evi
       await rm(root, { force: true, recursive: true });
     }
   });
+
+  it("Scenario: /sbtd doctor 的语言工具诊断对齐相对 PI_CODING_AGENT_DIR 与宿主 getAgentDir 优先且严格只读", async () => {
+    const root = await mkdtemp(resolve(tmpdir(), "kpi-doctor-agent-dir-"));
+    const sessionCwd = resolve(root, "session-project");
+    const hostResolvedDir = resolve(root, "host-resolved-agent");
+    const relName = `.tmp-doctor-rel-agent-${Date.now()}`;
+    const processCwdRelAgent = resolve(process.cwd(), relName);
+    await mkdir(sessionCwd, { recursive: true });
+    await mkdir(hostResolvedDir, { recursive: true });
+    await mkdir(processCwdRelAgent, { recursive: true });
+    await writeFile(resolve(sessionCwd, "analysis.jl"), "x = 1\n", "utf8");
+    await writeFile(
+      resolve(processCwdRelAgent, "config.yml"),
+      "astGrep:\n  enabled: true\n",
+      "utf8",
+    );
+    await writeFile(
+      resolve(hostResolvedDir, "config.yml"),
+      "astGrep:\n  enabled: false\n",
+      "utf8",
+    );
+    await writeFile(
+      resolve(hostResolvedDir, "lsp.yml"),
+      [
+        "servers:",
+        "  julia-languageserver:",
+        "    command: julia",
+        '    fileTypes: [".jl"]',
+      ].join("\n"),
+      "utf8",
+    );
+    const previousAgentDirectory = process.env.PI_CODING_AGENT_DIR;
+    const previousOmpProfile = process.env.OMP_PROFILE;
+    const previousPiProfile = process.env.PI_PROFILE;
+    try {
+      delete process.env.OMP_PROFILE;
+      delete process.env.PI_PROFILE;
+      process.env.PI_CODING_AGENT_DIR = relName;
+
+      // 1. Relative PI_CODING_AGENT_DIR (no host getAgentDir): doctor resolves
+      //    against process.cwd(), matching global AGENTS.
+      const relCommands: Array<{
+        handler: (args: string, ctx: unknown) => Promise<void>;
+      }> = [];
+      const relNotices: string[] = [];
+      const relEntries: unknown[] = [];
+      extension({
+        ...hostContract,
+        registerCommand(
+          _name: string,
+          options: { handler: (args: string, ctx: unknown) => Promise<void> },
+        ) {
+          relCommands.push(options);
+        },
+        on() {},
+        appendEntry(customType: string, data: unknown) {
+          relEntries.push({ customType, data });
+        },
+        async exec() {
+          return { code: 0, killed: false, stderr: "", stdout: "" };
+        },
+      } as never);
+      await relCommands[0]?.handler("doctor", {
+        cwd: sessionCwd,
+        sessionManager: { getBranch: () => relEntries },
+        ui: {
+          notify(message: string) {
+            relNotices.push(message);
+          },
+          async confirm() {
+            return false;
+          },
+        },
+      });
+      const relDoctor = relNotices.at(-1) ?? "";
+      expect(relDoctor).toContain(
+        `astGrep: status=enabled path=${resolve(processCwdRelAgent, "config.yml")}`,
+      );
+      expect(relDoctor).toContain(
+        `lspConfig: status=absent path=${resolve(processCwdRelAgent, "lsp.yml")}`,
+      );
+      expect(relDoctor).toContain(
+        "differs from upstream onboard.py --language-tooling default",
+      );
+      expect(relDoctor).not.toContain(resolve(sessionCwd, relName));
+
+      // 2. Host pi.pi.getAgentDir() takes precedence over PI_CODING_AGENT_DIR.
+      const hostCommands: Array<{
+        handler: (args: string, ctx: unknown) => Promise<void>;
+      }> = [];
+      const hostNotices: string[] = [];
+      const hostEntries: unknown[] = [];
+      extension({
+        ...hostContract,
+        pi: { getAgentDir: () => hostResolvedDir },
+        registerCommand(
+          _name: string,
+          options: { handler: (args: string, ctx: unknown) => Promise<void> },
+        ) {
+          hostCommands.push(options);
+        },
+        on() {},
+        appendEntry(customType: string, data: unknown) {
+          hostEntries.push({ customType, data });
+        },
+        async exec() {
+          return { code: 0, killed: false, stderr: "", stdout: "" };
+        },
+      } as never);
+      await hostCommands[0]?.handler("doctor", {
+        cwd: sessionCwd,
+        sessionManager: { getBranch: () => hostEntries },
+        ui: {
+          notify(message: string) {
+            hostNotices.push(message);
+          },
+          async confirm() {
+            return false;
+          },
+        },
+      });
+      const hostDoctor = hostNotices.at(-1) ?? "";
+      expect(hostDoctor).toContain(
+        `astGrep: status=disabled path=${resolve(hostResolvedDir, "config.yml")}`,
+      );
+      expect(hostDoctor).toContain(
+        `lspConfig: status=present path=${resolve(hostResolvedDir, "lsp.yml")}`,
+      );
+      expect(hostDoctor).toContain("Julia (julia): status=ready");
+      expect(hostDoctor).toContain(
+        "differs from upstream onboard.py --language-tooling default",
+      );
+    } finally {
+      if (previousAgentDirectory === undefined)
+        delete process.env.PI_CODING_AGENT_DIR;
+      else process.env.PI_CODING_AGENT_DIR = previousAgentDirectory;
+      if (previousOmpProfile === undefined) delete process.env.OMP_PROFILE;
+      else process.env.OMP_PROFILE = previousOmpProfile;
+      if (previousPiProfile === undefined) delete process.env.PI_PROFILE;
+      else process.env.PI_PROFILE = previousPiProfile;
+      await rm(processCwdRelAgent, { force: true, recursive: true });
+      await rm(root, { force: true, recursive: true });
+    }
+  });
 });

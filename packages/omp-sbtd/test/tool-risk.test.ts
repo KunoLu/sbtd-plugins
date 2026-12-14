@@ -146,6 +146,57 @@ describe("Feature: SBTD 运行时工作流与门禁 - Tool 能力注册表", () 
     });
     expect(approvedFind.externalTransferApproved).toBe(true);
 
+    // 2b. Native find approval strictly binds cwd and execution parameters
+    //     (pattern/scope/query); any drift invalidates the approval.
+    const cwdApprovals = new ToolApprovalBook();
+    const scopedFindCall = {
+      toolCallId: "find-scoped-1",
+      toolName: "find",
+      input: { query: "auth check", grep_keywords: ["jwt"], path: "src" },
+    };
+    const scopedBlocked = observeToolRisk(scopedFindCall, cwdApprovals, {
+      registeredTools: nativeTools,
+      cwd: "/workspace/repo-a",
+    });
+    cwdApprovals.recordBlocked(
+      scopedFindCall.toolCallId,
+      scopedBlocked.riskClasses,
+      scopedBlocked.fingerprint,
+    );
+    cwdApprovals.resolve(scopedFindCall.toolCallId, true);
+    // CWD drift immediately invalidates and consumes the approval.
+    const driftedCwd = observeToolRisk(scopedFindCall, cwdApprovals, {
+      registeredTools: nativeTools,
+      cwd: "/workspace/repo-b",
+    });
+    expect(driftedCwd.externalTransferApproved).toBe(false);
+    expect(driftedCwd.fingerprint).not.toBe(scopedBlocked.fingerprint);
+    // Original cwd is also no longer approved after drift invalidation.
+    expect(
+      observeToolRisk(scopedFindCall, cwdApprovals, {
+        registeredTools: nativeTools,
+        cwd: "/workspace/repo-a",
+      }).externalTransferApproved,
+    ).toBe(false);
+
+    // Scope/path drift invalidates approval too.
+    cwdApprovals.recordBlocked(
+      scopedFindCall.toolCallId,
+      scopedBlocked.riskClasses,
+      scopedBlocked.fingerprint,
+    );
+    cwdApprovals.resolve(scopedFindCall.toolCallId, true);
+    const driftedScope = observeToolRisk(
+      {
+        ...scopedFindCall,
+        input: { query: "auth check", grep_keywords: ["jwt"], path: "secrets" },
+      },
+      cwdApprovals,
+      { registeredTools: nativeTools, cwd: "/workspace/repo-a" },
+    );
+    expect(driftedScope.externalTransferApproved).toBe(false);
+    expect(driftedScope.fingerprint).not.toBe(scopedBlocked.fingerprint);
+
     // 3. Same-name MCP find and prefixed mcp__* tools never inherit built-in
     //    safe pass-through or native find approvals.
     const sameNameMcpFind = observeToolRisk(nativeFindCall, approvals, {

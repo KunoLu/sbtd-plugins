@@ -240,7 +240,7 @@ function stableJson(value: unknown): string {
 }
 
 const SEMVER_PATTERN =
-  /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
+  /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*))?(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/;
 const RC_VERSION_PATTERN =
   /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)-rc\.(0|[1-9]\d*)(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
 const npmPackageNameSchema = z
@@ -1550,8 +1550,6 @@ function stripMatchingYamlQuotes(raw: string): string {
 
 const PNPM_PEER_PACKAGE_NAME_PATTERN =
   /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/;
-const PNPM_PEER_VERSION_PATTERN =
-  /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
 const PNPM_PEER_HASH_PATTERN = /^[0-9a-f]{32}$/;
 const MAX_PNPM_PEER_NESTING = 8;
 
@@ -1576,7 +1574,7 @@ function isValidPnpmPeerGroupContent(
   const version = head.slice(atIndex + 1);
   if (
     !PNPM_PEER_PACKAGE_NAME_PATTERN.test(packageName) ||
-    !PNPM_PEER_VERSION_PATTERN.test(version)
+    !packageVersionSchema.safeParse(version).success
   )
     return false;
   if (nestedSuffix.length === 0) return true;
