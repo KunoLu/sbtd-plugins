@@ -21,7 +21,7 @@ SBTD host-plugin monorepo: OMP and DSH host adapters, with the OMP workflow kit 
 | Package | Path | Role |
 | --- | --- | --- |
 | `@kunolu/omp-sbtd` | [`packages/omp-sbtd`](packages/omp-sbtd/README.md) | OMP SBTD workflow plugin. Provides `/sbtd`, an embedded kit, `doctor`, and `onboard`. Repository candidate **0.2.0-rc.3** was merged via [PR132](https://github.com/KunoLu/sbtd-plugins/pull/132) (`1f188641c594bb51e701c51b6d2692be65218214`, short `1f18864`) but remains unpublished; **0.2.0-rc.2** is the recorded historical release. |
-| `@kunolu/dsh-sbtd` | [`packages/dsh-sbtd`](packages/dsh-sbtd/README.md) | DSH SBTD adapter: sbtd section, in-process state, `sbtd_plan`, `sbtd_review`, hooks, and `manuals/`. **0.2.0-rc.3** is published: npm 2026-11-18 20:28:55 +08:00, GitHub prerelease [`dsh-sbtd-v0.2.0-rc.3`](https://github.com/KunoLu/sbtd-plugins/releases/tag/dsh-sbtd-v0.2.0-rc.3) 2026-11-18 20:41:17 +08:00; the 2026-11-26 lookup found `next` and `latest` pointing to `0.2.0-rc.3`. Historical release: **0.2.0-rc.2**. Host pin `@deepseek-ai/dsh@0.2.0-rc.2`. |
+| `@kunolu/dsh-sbtd` | [`packages/dsh-sbtd`](packages/dsh-sbtd/README.md) | DSH SBTD adapter: sbtd section, in-process state, `sbtd_plan`, `sbtd_review`, hooks, and `manuals/`. Repository candidate **0.2.0-rc.4** (unpublished) aligns manuals to `640-skills v2.2.0`, retires Graft, and expands host support to `>=0.2.0-rc.2 <0.4.0-0` (dev pin `@deepseek-ai/dsh@0.3.0-rc.1`). Latest published release: **0.2.0-rc.3** (npm 2026-11-18 20:28:55 +08:00, GitHub prerelease [`dsh-sbtd-v0.2.0-rc.3`](https://github.com/KunoLu/sbtd-plugins/releases/tag/dsh-sbtd-v0.2.0-rc.3) 2026-11-18 20:41:17 +08:00; 2026-11-26 lookup found `next` and `latest` pointing to `0.2.0-rc.3`). Earlier historical release: **0.2.0-rc.2**. |
 
 ## Install
 
@@ -37,13 +37,13 @@ The rc.3 candidate retains peer `@oh-my-pi/pi-coding-agent` `>=18 <19` and devel
 
 > Prior 18.11.1 evidence belongs to rc.2, including the local `0375a386…` tarball's SDK/RPC four-command result. Its CLI attempt stopped at the default-model preflight. None of this establishes rc.3 Host/CLI/TUI, model or trusted §4 acceptance. Historical D11 on 2026-10-19 recorded upstream latest 18.12.2; omp 17.x remains unsupported.
 
-DSH host pin: @deepseek-ai/dsh@0.2.0-rc.2.
+DSH host range: `>=0.2.0-rc.2 <0.4.0-0` (floor `@deepseek-ai/dsh@0.2.0-rc.2`, development pin `@deepseek-ai/dsh@0.3.0-rc.1`).
 
-DSH plugin **0.2.0-rc.3** is published: npm publish on 2026-11-18 20:28:55 +08:00 and GitHub prerelease [`dsh-sbtd-v0.2.0-rc.3`](https://github.com/KunoLu/sbtd-plugins/releases/tag/dsh-sbtd-v0.2.0-rc.3) on 2026-11-18 20:41:17 +08:00; the 2026-11-26 lookup found both `next` and `latest` pointing to `0.2.0-rc.3`. Historical **0.2.0-rc.2** was published on 2026-10-23 17:08:50 +08:00, with `next` and `latest` pointing to it at the recorded lookup on that date. The installation guidance remains: use `@kunolu/dsh-sbtd@next` and host `@deepseek-ai/dsh@0.2.0-rc.2`, not `@latest` or a GitHub path.
+DSH plugin repository candidate **0.2.0-rc.4** is in preparation (unpublished): it aligns manuals to `640-skills v2.2.0`, retires Graft, evolves `sbtd_lessons` to `structural-mismatch` (with read-only legacy `graft-mismatch` compatibility), and expands host compatibility to `@deepseek-ai/dsh@0.3.0-rc.1`. Latest published release: **0.2.0-rc.3** (npm publish on 2026-11-18 20:28:55 +08:00 and GitHub prerelease [`dsh-sbtd-v0.2.0-rc.3`](https://github.com/KunoLu/sbtd-plugins/releases/tag/dsh-sbtd-v0.2.0-rc.3) on 2026-11-18 20:41:17 +08:00; the 2026-11-26 lookup found both `next` and `latest` pointing to `0.2.0-rc.3`). Earlier historical release **0.2.0-rc.2** was published on 2026-10-23 17:08:50 +08:00. The installation guidance remains: use `@kunolu/dsh-sbtd@next` with a supported host (`0.2.0-rc.2` / `0.2.1-rc.2` / `0.3.0-rc.1`), not `@latest` or a GitHub path.
 
 ```bash
-npx @deepseek-ai/dsh@0.2.0-rc.2 plugin --profile web add @kunolu/dsh-sbtd@next
-npx @deepseek-ai/dsh@0.2.0-rc.2 --profile web --dump-config
+npx @deepseek-ai/dsh@0.3.0-rc.1 plugin --profile web add @kunolu/dsh-sbtd@next
+npx @deepseek-ai/dsh@0.3.0-rc.1 --profile web --dump-config
 ```
 
 Expect dump-config id: sbtd.
@@ -51,7 +51,7 @@ Expect dump-config id: sbtd.
 Optional global install:
 
 ```bash
-npm i -g @deepseek-ai/dsh@0.2.0-rc.2
+npm i -g @deepseek-ai/dsh@0.3.0-rc.1
 dsh plugin --profile web add @kunolu/dsh-sbtd@next
 dsh --profile web --dump-config
 dsh web --no-open
@@ -65,7 +65,7 @@ Optional notes: [docs/assets/omp/sbtd-workflow-onboard-to-omp-plugin-sync.md](do
 This repository ships **two host plugins** only: `omp-sbtd` and `dsh-sbtd`.
 
 - **omp-sbtd** `0.2.0-rc.3` is an unpublished candidate merged via [PR132](https://github.com/KunoLu/sbtd-plugins/pull/132) (`1f188641c594bb51e701c51b6d2692be65218214`, `1f18864`): R1 comprises **six file operations across four Skills**, not a whole-upstream upgrade. Canonical vendor/lock stays at **640-skills v2.0.2** (`1d82494d74f6df9bca7dccef2da409f87091883e`), with the closed `r1-manuals` partial selection. Historical rc.2 release: [`omp-sbtd-v0.2.0-rc.2`](https://github.com/KunoLu/sbtd-plugins/releases/tag/omp-sbtd-v0.2.0-rc.2). The 2026-11-26 15:47 pack tarball was deleted by the authorized afterEach hook, leaving no publishable package identity from that run; `91f8ecf51ce89152874b0427f99ac7b9214bbb8b9fa8039f26be87c6b781158c` (or any CI probe pack hash) must not be treated as a release identity. Local build/pack results do not replace trusted `omp-section4-publish-gate` evidence for the same full artifact digest from immutable main; publication remains separately authorized. Compatibility certification stays decoupled from publication.
-- **dsh-sbtd** `0.2.0-rc.3` is published: it includes [PR127](https://github.com/KunoLu/sbtd-plugins/pull/127), with manuals at **640-skills v2.1.0** and the shared native-executor smoke fix. Release: [`dsh-sbtd-v0.2.0-rc.3`](https://github.com/KunoLu/sbtd-plugins/releases/tag/dsh-sbtd-v0.2.0-rc.3) — GitHub prerelease published 2026-11-18 20:41:17 +08:00; npm publish 2026-11-18 20:28:55 +08:00; at the 2026-11-26 lookup `next` and `latest` both point to `0.2.0-rc.3`. Historical `0.2.0-rc.2` release: [`dsh-sbtd-v0.2.0-rc.2`](https://github.com/KunoLu/sbtd-plugins/releases/tag/dsh-sbtd-v0.2.0-rc.2). Shell plugin scheme **2a**, **T0–T5**, and the completed [0.2.0-rc.1/rc.2 task rows 0–G](docs/prd/dsh-sbtd-0.2.0-rc.1.md#3-任务表) remain documented history. Earlier technical design: [`v1.2`](docs/prd/dsh-sbtd-technical-design-and-task-breakdown.v1.2.md).
+- **dsh-sbtd** `0.2.0-rc.4` is an unpublished repository candidate ([PRD](docs/prd/dsh-sbtd-0.2.0-rc.4.md)): manuals aligned to **640-skills v2.2.0** (`170dc77a44b4064defbe1d220d65bec926960d26`), Graft backend retired in favor of source/LSP/contract structural evidence, `sbtd_lessons` evolved to `structural-mismatch` (keeping read-only `graft-mismatch` compatibility), and host range expanded to `>=0.2.0-rc.2 <0.4.0-0` (dev pin `@deepseek-ai/dsh@0.3.0-rc.1`). Latest published release: [`dsh-sbtd-v0.2.0-rc.3`](https://github.com/KunoLu/sbtd-plugins/releases/tag/dsh-sbtd-v0.2.0-rc.3) (GitHub prerelease 2026-11-18 20:41:17 +08:00; npm 2026-11-18 20:28:55 +08:00; 2026-11-26 lookup found `next` and `latest` pointing to `0.2.0-rc.3`). Earlier historical `0.2.0-rc.2` release: [`dsh-sbtd-v0.2.0-rc.2`](https://github.com/KunoLu/sbtd-plugins/releases/tag/dsh-sbtd-v0.2.0-rc.2). Shell plugin scheme **2a**, **T0–T5**, and the completed [0.2.0-rc.1/rc.2 task rows 0–G](docs/prd/dsh-sbtd-0.2.0-rc.1.md#3-任务表) remain documented history. Earlier technical design: [`v1.2`](docs/prd/dsh-sbtd-technical-design-and-task-breakdown.v1.2.md).
 - **session_compact** shipped in `omp-sbtd 0.2.0-rc.2`: PRD [#120](https://github.com/KunoLu/sbtd-plugins/pull/120) (`67465db`), decisions [#122](https://github.com/KunoLu/sbtd-plugins/pull/122) (`6843878`), and code [#123](https://github.com/KunoLu/sbtd-plugins/pull/123) (`008cea7`) are merged. It is a required event under `omp-extension-v2` / `omp-host-events-v2`; handoff proof requires a correlated event with `compactionEntry.method === "handoff"`.
 
 ## Development
@@ -79,7 +79,7 @@ pnpm build
 pnpm test
 ```
 
-Repository maintenance uses the SBTD `v2.0.0-rc.4` project template and managed Graft block; this does not upgrade the plugins' embedded kit or published versions. Before changing a component or layer, read its guidelines under [docs/spec](docs/spec/), and consult the [lesson index](docs/lessons/index.md). Shared history is in `ai/tasks/`; unowned legacy documents are preserved under `docs/legacy-archive/`. Reports and local state remain ignored.
+Repository maintenance uses the SBTD `v2.2.0` project rules (`AGENTS.md`, no managed Graft block; structural evidence prefers actual source, LSP, and contracts with optional `ast-grep` / `rg`, and legacy `docs/CONTEXT.md` stays read-only); this does not automatically change published plugin versions. Before changing a component or layer, read its guidelines under [docs/spec](docs/spec/), and consult the [lesson index](docs/lessons/index.md). Shared history is in `ai/tasks/`; unowned legacy documents are preserved under `docs/legacy-archive/`. Reports and local state remain ignored.
 
 ## License
 
