@@ -21,7 +21,6 @@ export interface RuleEvaluationFacts {
     | "contract-backed"
     | "mock-backed"
     | "app-mocked";
-  readonly gitnexusReady?: boolean;
   readonly maestroJava17?: boolean;
   readonly installingDependency?: boolean;
   readonly installApproved?: boolean;
@@ -36,12 +35,10 @@ export interface RuleEvaluationFacts {
 
 export interface RuleSpec {
   readonly id:
-    | "no-trellis-init-outside-onboard"
     | "bdd-required-for-visible-behavior"
     | "book-gate-before-edit"
     | "report-artifact-required"
     | "mock-is-not-full-stack"
-    | "gitnexus-requires-mcp-and-index"
     | "maestro-requires-java17"
     | "secret-read-guard"
     | "install-requires-approval"
@@ -73,24 +70,7 @@ export interface RuleDecision {
   readonly matches?: readonly RuleMatch[];
 }
 
-const isTrellisInit = (command: string | undefined): boolean =>
-  /^\s*trellis\s+init(?:\s|$)/.test(command ?? "");
-
 export const ruleRegistry: readonly RuleSpec[] = [
-  {
-    id: "no-trellis-init-outside-onboard",
-    decision: "block-tool",
-    configurable: false,
-    enabled: true,
-    applies: (facts) =>
-      facts.action === "tool" &&
-      facts.insideOnboard !== true &&
-      isTrellisInit(facts.toolCommand),
-    reason:
-      "Trellis initialization is only permitted through the approved Onboard workflow.",
-    recovery:
-      "Use /sbtd onboard plan, then confirm the generated Onboard action.",
-  },
   {
     id: "bdd-required-for-visible-behavior",
     decision: "block-delivery",
@@ -154,18 +134,6 @@ export const ruleRegistry: readonly RuleSpec[] = [
     reason:
       "Mock-backed, contract-backed, and app-mocked evidence is not full-stack evidence.",
     recovery: "Report the actual E2E mode or run the complete real chain.",
-  },
-  {
-    id: "gitnexus-requires-mcp-and-index",
-    decision: "block-stage",
-    configurable: false,
-    enabled: true,
-    applies: (facts) =>
-      facts.action === "stage" && facts.gitnexusReady === false,
-    reason:
-      "GitNexus evidence requires both a callable MCP and a current index.",
-    recovery:
-      "Restore the current GitNexus index or omit GitNexus from this route's evidence.",
   },
   {
     id: "maestro-requires-java17",

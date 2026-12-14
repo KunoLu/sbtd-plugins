@@ -8,6 +8,7 @@ import { z } from "zod";
 import {
   type AgentContext,
   discoverAgentContext,
+  resolveActiveOmpAgentDirectory,
   resolveAgentTargets,
 } from "./agents/index.js";
 import {
@@ -27,6 +28,10 @@ import {
   evaluateProfileEnvironment,
   type ProfileEnvironmentInput,
 } from "./environment/index.js";
+import {
+  inspectLanguageToolingReadOnly,
+  renderLanguageToolingDoctorBlock,
+} from "./environment/language-tooling.js";
 import {
   createToolEvidenceObserver,
   type ToolEvidenceFacet,
@@ -123,8 +128,6 @@ function routeRequiredCapabilities(
   route: SbtdSessionState["route"],
 ): readonly string[] {
   switch (route) {
-    case "trellis-managed-task":
-      return ["trellis"];
     case "bdd-user-visible-change":
     case "legacy-safe-change":
       return ["bdd-tdd"];
@@ -155,7 +158,6 @@ function isReviewerStatus(value: string): value is ReviewerStatus {
 const optionalCapabilitySkills: Readonly<
   Record<string, readonly string[] | undefined>
 > = {
-  trellis: ["sbtd-task"],
   "bdd-tdd": ["gherkin-bdd", "tdd"],
   ui: ["ui-ux-pro-max"],
   release: ["book-release-readiness"],
@@ -550,7 +552,6 @@ async function observeCapabilityToolEvidence(
             );
           },
         };
-      case "trellis":
       case "bdd-tdd":
       case "ui":
       case "release":
@@ -598,7 +599,6 @@ async function observeCapabilityToolEvidence(
             );
           },
         };
-      case "gitnexus":
       case "web-mobile-e2e":
         return {
           toolId: capability,
@@ -887,7 +887,7 @@ function isPlanningArtifactTool(
             "\\",
             "/",
           );
-    return /^(?:features\/|\.trellis\/tasks\/|(?:test|tests)\/|__tests__\/)/.test(
+    return /^(?:features\/|(?:ai|\.sbtd)\/tasks\/|(?:test|tests)\/|__tests__\/)/.test(
       normalized,
     );
   });
@@ -1224,32 +1224,6 @@ async function hasActiveSbtdTask(projectRoot: string): Promise<boolean> {
   return false;
 }
 
-async function hasActiveTrellisTask(projectRoot: string): Promise<boolean> {
-  const tasksRoot = `${projectRoot}/.trellis/tasks`;
-  const directories = await readdir(tasksRoot, { withFileTypes: true }).catch(
-    () => [],
-  );
-  const statuses = await Promise.all(
-    directories
-      .filter((entry) => entry.isDirectory())
-      .map(async (entry) => {
-        try {
-          const text = await readFile(
-            `${tasksRoot}/${entry.name}/task.json`,
-            "utf8",
-          );
-          const parsed = z
-            .object({ status: z.string() })
-            .safeParse(JSON.parse(text));
-          return parsed.success && parsed.data.status === "in_progress";
-        } catch {
-          return false;
-        }
-      }),
-  );
-  return statuses.some(Boolean);
-}
-
 async function observeChangedPaths(
   pi: Pick<ExtensionAPI, "exec">,
   projectRoot: string,
@@ -1283,8 +1257,7 @@ async function observeObjectiveTaskEvidence(
 ): Promise<ObjectiveTaskEvidence> {
   const [
     rootProjectFacts,
-    trellisWorkflow,
-    activeTrellisTask,
+    activeSbtdTask,
     persistedBddCoverage,
     testRoot,
     testsRoot,
@@ -1296,14 +1269,7 @@ async function observeObjectiveTaskEvidence(
       () => true,
       () => false,
     ),
-    readFile(`${projectRoot}/.trellis/workflow.md`, "utf8").then(
-      () => true,
-      () => false,
-    ),
-    Promise.all([
-      hasActiveSbtdTask(projectRoot),
-      hasActiveTrellisTask(projectRoot),
-    ]).then((active) => active.some(Boolean)),
+    hasActiveSbtdTask(projectRoot),
     hasPersistedBddCoverage(projectRoot),
     directoryExists(`${projectRoot}/test`),
     directoryExists(`${projectRoot}/tests`),
@@ -1313,8 +1279,8 @@ async function observeObjectiveTaskEvidence(
   ]);
   return {
     rootProjectFacts,
-    trellisWorkflow,
-    activeTrellisTask,
+    trellisWorkflow: false,
+    activeTrellisTask: activeSbtdTask,
     persistedBddCoverage,
     testAssetsPresent: testRoot || testsRoot,
     productionSource: sourceRoot || packagesRoot,
@@ -1574,8 +1540,22 @@ export default function extension(
       );
       return;
     }
-    const agentDirectory =
-      process.env.PI_CODING_AGENT_DIR || `${homedir()}/.omp/agent`;
+    let agentDirectory: string;
+    try {
+      agentDirectory = resolveActiveOmpAgentDirectory({
+        homedir: homedir(),
+        cwd: ctx.cwd,
+        env: process.env,
+      }).agentDirectory;
+    } catch (error) {
+      ctx.ui.notify(
+        error instanceof Error
+          ? error.message
+          : "Active OMP agent directory configuration is invalid.",
+        "warning",
+      );
+      return;
+    }
     const embedded = await loadEmbeddedKit(kitCacheKeyFor(ctx)).catch(() => {
       ctx.ui.notify(
         "Embedded SBTD Kit integrity verification failed. Reinstall @kunolu/omp-sbtd, then run /sbtd doctor.",
@@ -1585,29 +1565,6 @@ export default function extension(
     });
     if (!embedded) return;
     const files = createNodeFileAdapter();
-    // Status/Doctor observe composite bootstrap facts through this read-only
-    // view; the bootstrap command remains the only persistence path.
-    const readOnlyFiles: FileAdapter = {
-      readText: (path) => files.readText(path),
-      writeAtomic: () =>
-        Promise.reject(
-          new Error(
-            "Read-only command attempted to write through FileAdapter.",
-          ),
-        ),
-      makeDirectory: () =>
-        Promise.reject(
-          new Error("Read-only command attempted to create a directory."),
-        ),
-      exists: (path) => files.exists(path),
-      remove: () =>
-        Promise.reject(
-          new Error(
-            "Read-only command attempted to remove through FileAdapter.",
-          ),
-        ),
-      isSymlink: (path) => files.isSymlink(path),
-    };
     const onboard = createOnboardService({
       projectRoot: ctx.cwd,
       scope: command === "onboard init-projects" ? "projects" : "all",
@@ -1678,35 +1635,10 @@ export default function extension(
           process: processAdapter,
           files: fileAdapter,
           now: () => new Date().toISOString(),
-          handoff:
-            typeof pi.sendUserMessage === "function"
-              ? {
-                  async schedule(prompt: string) {
-                    pi.sendUserMessage(prompt);
-                  },
-                }
-              : undefined,
-          listDir: async (path: string) => readdir(path),
         });
       })();
       compositePromises.set(fileAdapter, created);
       return created;
-    };
-    const observeCompositeBootstrap = async (): Promise<string[]> => {
-      try {
-        const records = await (
-          await composite(readOnlyFiles)
-        ).observeBootstrap();
-        return records.map(
-          (record) =>
-            `Composite Bootstrap ${record.operationId}: state=${record.state} task=${record.taskState} project=${record.projectRoot} plan=${record.planDigest}` +
-            (record.state === "ready"
-              ? ""
-              : ` recovery=/sbtd onboard bootstrap ${record.planDigest}`),
-        );
-      } catch {
-        return ["Composite Bootstrap: observation unavailable"];
-      }
     };
     const state = createStateService({
       replay: () => ctx.sessionManager.getBranch(),
@@ -1833,38 +1765,6 @@ export default function extension(
       ctx.ui.notify(
         `${parsed.spec.usage} is unavailable while SBTD is preflight-only. Run /sbtd onboard plan, complete Onboard outside this enforced Session, then start a new Session.`,
         "warning",
-      );
-      return;
-    }
-    if (command === "onboard bootstrap") {
-      const planDigest = parsed.args[0];
-      if (parsed.args.length !== 1 || planDigest === undefined) {
-        ctx.ui.notify(`Usage: ${parsed.spec.usage}`, "warning");
-        return;
-      }
-      const service = await composite();
-      const current = await service.requestBootstrap(planDigest, false);
-      if (
-        current.kind === "unavailable" ||
-        current.kind === "not-required" ||
-        current.kind === "ready"
-      ) {
-        ctx.ui.notify(
-          current.message,
-          current.kind === "ready" ? "info" : "warning",
-        );
-        return;
-      }
-      const approved = await ctx.ui.confirm(
-        "Schedule Trellis Bootstrap Handoff",
-        `Schedule a Provider-using OMP Agent turn for the Trellis bootstrap task bound to plan ${planDigest}? This uses the configured Provider and model.`,
-      );
-      const result = await service.requestBootstrap(planDigest, approved);
-      ctx.ui.notify(
-        result.message,
-        result.kind === "scheduled" || result.kind === "ready"
-          ? "info"
-          : "warning",
       );
       return;
     }
@@ -2319,9 +2219,13 @@ export default function extension(
         }
         if (command === "doctor") {
           const recovery = await onboard.inspectRecovery();
-          const bootstrapLines = await observeCompositeBootstrap();
-          const bootstrapSuffix =
-            bootstrapLines.length > 0 ? `\n${bootstrapLines.join("\n")}` : "";
+          const languageToolingBlock = renderLanguageToolingDoctorBlock(
+            await inspectLanguageToolingReadOnly({
+              projectRoot: ctx.cwd,
+              homedir: homedir(),
+              env: process.env,
+            }),
+          );
           const agentPluginBlock = await observeAgentPluginDoctorBlock({
             files,
             globalSkillsDirectory: resolveGlobalSkillsDirectory(agentDirectory),
@@ -2334,7 +2238,7 @@ export default function extension(
             ompRuntimeExtension: "loaded",
           });
           ctx.ui.notify(
-            `${renderStatus(failedState, undefined, embedded)}\n${agentPluginBlock}\n${JSON.stringify(recovery, null, 2)}${bootstrapSuffix}`,
+            `${renderStatus(failedState, undefined, embedded)}\n${agentPluginBlock}\n${languageToolingBlock}\n${JSON.stringify(recovery, null, 2)}`,
             "warning",
           );
           return;
@@ -2356,27 +2260,27 @@ export default function extension(
               ),
             };
       if (command === "status") {
-        const bootstrapLines = await observeCompositeBootstrap();
         ctx.ui.notify(
-          [
-            renderStatus(
-              result.state,
-              observed.context,
-              embedded,
-              observed.toolEvidence,
-              observed.acceptedSkips,
-            ),
-            ...bootstrapLines,
-          ].join("\n"),
+          renderStatus(
+            result.state,
+            observed.context,
+            embedded,
+            observed.toolEvidence,
+            observed.acceptedSkips,
+          ),
           "info",
         );
         return;
       }
       if (command === "doctor") {
         const recovery = await onboard.inspectRecovery();
-        const bootstrapLines = await observeCompositeBootstrap();
-        const bootstrapSuffix =
-          bootstrapLines.length > 0 ? `\n${bootstrapLines.join("\n")}` : "";
+        const languageToolingBlock = renderLanguageToolingDoctorBlock(
+          await inspectLanguageToolingReadOnly({
+            projectRoot: ctx.cwd,
+            homedir: homedir(),
+            env: process.env,
+          }),
+        );
         const agentPluginBlock = await observeAgentPluginDoctorBlock({
           files,
           globalSkillsDirectory: resolveGlobalSkillsDirectory(agentDirectory),
@@ -2389,7 +2293,7 @@ export default function extension(
           ompRuntimeExtension: "loaded",
         });
         ctx.ui.notify(
-          `${renderStatus(result.state, observed.context, embedded, observed.toolEvidence, observed.acceptedSkips)}\n${agentPluginBlock}\n${JSON.stringify(recovery, null, 2)}${bootstrapSuffix}`,
+          `${renderStatus(result.state, observed.context, embedded, observed.toolEvidence, observed.acceptedSkips)}\n${agentPluginBlock}\n${languageToolingBlock}\n${JSON.stringify(recovery, null, 2)}`,
           recovery.kind === "none" ? "info" : "warning",
         );
         return;
@@ -2488,7 +2392,6 @@ export default function extension(
     const onboardOptions = (() => {
       const mcpSelections: string[] = [];
       let digest: string | undefined;
-      let trellisUsername: string | undefined;
       let error: string | undefined;
       const args = parsed.args;
       for (let index = 0; index < args.length; index += 1) {
@@ -2506,21 +2409,13 @@ export default function extension(
               .filter((entry) => entry.length > 0),
           );
           index += 1;
-        } else if (arg === "--trellis-user") {
-          const value = args[index + 1];
-          if (value === undefined || value.startsWith("--")) {
-            error = "Missing value for --trellis-user.";
-            break;
-          }
-          trellisUsername = value;
-          index += 1;
         } else if (!arg.startsWith("--") && digest === undefined) digest = arg;
         else {
           error = `Unknown argument: ${arg}`;
           break;
         }
       }
-      return { digest, mcpSelections, trellisUsername, error };
+      return { digest, mcpSelections, error };
     })();
     if (onboardOptions.error !== undefined) {
       ctx.ui.notify(
@@ -2536,7 +2431,6 @@ export default function extension(
         mcpSelections: onboardOptions.mcpSelections.map(
           (selection) => selection as never,
         ),
-        trellisUsername: onboardOptions.trellisUsername,
       });
     } catch (error) {
       ctx.ui.notify(
@@ -2564,8 +2458,6 @@ export default function extension(
             cliTools: plan.cliTools,
             mcpConfigPath: plan.mcpConfigPath,
             mcpEntries: plan.mcpEntries,
-            trellisProjects: plan.trellisProjects,
-            bootstrap: plan.bootstrap,
             approvalClasses: plan.approvalClasses,
             readSet: plan.readSet,
             expiresAt: plan.expiresAt,
@@ -2600,16 +2492,6 @@ export default function extension(
         `Apply plan ${plan.digest} to ${(plan.agents as OnboardPlan).targets.length} managed AGENTS targets${skillsEffect}?`,
       );
     }
-    if (plan.approvalClasses.includes("shared-dependency-install")) {
-      const installs = plan.cliTools
-        .filter((tool) => tool.action === "install")
-        .map((tool) => tool.packageId ?? tool.name)
-        .join(", ");
-      approvals["shared-dependency-install"] = await ctx.ui.confirm(
-        "Install Shared CLI Dependencies",
-        `Install missing global tools (${installs}) with exact allowlisted npm argv? Global package effects are recorded as shared-dependency residuals and are not silently uninstalled.`,
-      );
-    }
     if (plan.approvalClasses.includes("mcp-config")) {
       const selected = plan.mcpEntries
         .filter((entry) => entry.action === "merge")
@@ -2618,15 +2500,6 @@ export default function extension(
       approvals["mcp-config"] = await ctx.ui.confirm(
         "Merge OMP MCP Configuration",
         `Merge selected user-level MCP entries (${selected}) into ${plan.mcpConfigPath}? Unknown existing entries are preserved; callability is reported only after Reload.`,
-      );
-    }
-    if (plan.approvalClasses.includes("trellis-init")) {
-      const projects = plan.trellisProjects.filter(
-        (project) => project.action === "init",
-      );
-      approvals["trellis-init"] = await ctx.ui.confirm(
-        "Initialize Trellis Projects",
-        `Run trellis init -u ${projects[0]?.username ?? "<user>"} --omp --yes --skip-existing for ${projects.length} project(s) through the approved Onboard process action? Absolute project roots: ${projects.map((project) => project.projectRoot).join(", ")}.`,
       );
     }
     const result = await service.apply(plan, approvals);
@@ -2687,8 +2560,11 @@ export default function extension(
     });
     try {
       const embedded = await loadEmbeddedKit(kitCacheKeyFor(ctx));
-      const agentDirectory =
-        process.env.PI_CODING_AGENT_DIR || `${homedir()}/.omp/agent`;
+      const agentDirectory = resolveActiveOmpAgentDirectory({
+        homedir: homedir(),
+        cwd: ctx.cwd,
+        env: process.env,
+      }).agentDirectory;
       const files = createNodeFileAdapter();
       const onboard = createOnboardService({
         projectRoot: ctx.cwd,

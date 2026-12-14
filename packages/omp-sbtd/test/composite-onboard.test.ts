@@ -167,7 +167,6 @@ describe("Feature: SBTD 控制引导", () => {
         };
       },
     };
-    const scheduled: string[] = [];
     const serviceInputs = {
       agents: agents(),
       scope: "all" as const,
@@ -183,48 +182,32 @@ describe("Feature: SBTD 控制引导", () => {
       files,
       now: () => now,
       operationId: () => "composite-operation",
-      handoff: {
-        schedule: async (prompt: string) => void scheduled.push(prompt),
-      },
-      listDir: async () => [],
       process: {
-        async exec(command: string, args: readonly string[]) {
-          if (command === "trellis" && args[0] === "init") {
-            files.contents.set(
-              resolve(projectRoot, ".trellis/workflow.md"),
-              "workflow",
-            );
-            files.contents.set(
-              resolve(
-                projectRoot,
-                ".trellis/tasks/00-bootstrap-guidelines/task.json",
-              ),
-              JSON.stringify({ status: "planning" }),
-            );
-          }
-          return { stdout: "18.11.1\n", stderr: "", code: 0, killed: false };
+        async exec() {
+          return { stdout: "19.1.0\n", stderr: "", code: 0, killed: false };
         },
       },
     };
     const service = createCompositeOnboardService(serviceInputs);
 
+    await expect(
+      service.plan({ mcpSelections: ["gitnexus" as never] }),
+    ).rejects.toThrow(/Unsupported OMP MCP server selection: gitnexus/);
+
     const plan = await service.plan({
-      mcpSelections: ["gitnexus"],
-      trellisUsername: "640",
+      mcpSelections: ["playwright"],
     });
     expect(plan.schemaVersion).toBe(2);
     expect(plan.certifiedSkills.packagedCount).toBe(12);
     expect(plan.certifiedSkills.names).toHaveLength(12);
     expect(plan.certifiedSkills.invalidSkills).toEqual([]);
+    expect(plan.cliTools).toEqual([
+      { name: "omp", state: "verified", version: "18.11.1", action: "verify" },
+    ]);
     expect(plan.mcpEntries).toMatchObject([
-      { id: "gitnexus", action: "merge" },
+      { id: "playwright", action: "merge" },
     ]);
-    expect(plan.trellisProjects).toMatchObject([
-      { action: "init", username: "640" },
-    ]);
-    expect(plan.approvalClasses).toEqual(
-      expect.arrayContaining(["managed-files", "mcp-config", "trellis-init"]),
-    );
+    expect(plan.approvalClasses).toEqual(["managed-files", "mcp-config"]);
     expect(files.writes).toEqual([]);
 
     const approvals = emptyApprovalSet();
@@ -243,7 +226,6 @@ describe("Feature: SBTD 控制引导", () => {
     });
     expect(files.writes).toHaveLength(writesBeforeStaleApply);
     approvals["mcp-config"] = true;
-    approvals["trellis-init"] = true;
     const applied = await service.apply(plan, approvals);
 
     expect(applied.kind).toBe("applied");
@@ -251,48 +233,13 @@ describe("Feature: SBTD 控制引导", () => {
       agents: { status: "applied" },
       skills: { status: "applied" },
       mcp: { status: "applied" },
-      [`trellis:${projectRoot}`]: { status: "applied" },
+      "cli:omp": { status: "not-required" },
     });
-    expect(applied.bootstrapRequired).toBe(true);
     expect(JSON.parse(files.contents.get(mcpPath) ?? "{}")).toMatchObject({
       mcpServers: {
         preserved: { command: "keep" },
-        gitnexus: { command: "gitnexus", args: ["mcp"] },
+        playwright: { command: "npx", args: ["@playwright/mcp@latest"] },
       },
-    });
-
-    await expect(
-      service.requestBootstrap(plan.digest, false),
-    ).resolves.toMatchObject({
-      kind: "cancelled",
-    });
-    await expect(
-      service.requestBootstrap(plan.digest, true),
-    ).resolves.toMatchObject({
-      kind: "scheduled",
-      taskState: "pending",
-    });
-    expect(scheduled).toHaveLength(1);
-    files.contents.set(
-      resolve(projectRoot, ".trellis/tasks/00-bootstrap-guidelines/task.json"),
-      JSON.stringify({ status: "in_progress" }),
-    );
-    await expect(
-      service.requestBootstrap(plan.digest, false),
-    ).resolves.toMatchObject({
-      kind: "scheduled",
-      taskState: "running",
-    });
-
-    files.contents.set(
-      resolve(projectRoot, ".trellis/tasks/00-bootstrap-guidelines/task.json"),
-      JSON.stringify({ status: "completed" }),
-    );
-    await expect(
-      service.requestBootstrap(plan.digest, false),
-    ).resolves.toMatchObject({
-      kind: "ready",
-      taskState: "completed",
     });
   });
 
@@ -324,7 +271,6 @@ describe("Feature: SBTD 控制引导", () => {
       files,
       now: () => now,
       operationId: () => "composite-operation",
-      listDir: async () => [],
       process: {
         async exec() {
           return { stdout: "", stderr: "", code: 0, killed: false };
@@ -387,7 +333,6 @@ describe("Feature: SBTD 控制引导", () => {
       files,
       now: () => now,
       operationId: () => "composite-operation",
-      listDir: async () => [],
       process: {
         async exec() {
           return { stdout: "", stderr: "", code: 0, killed: false };
@@ -436,7 +381,6 @@ describe("Feature: SBTD 控制引导", () => {
       files,
       now: () => now,
       operationId: () => "composite-operation",
-      listDir: async () => [],
       process: {
         async exec() {
           return { stdout: "", stderr: "", code: 0, killed: false };
@@ -474,7 +418,6 @@ describe("Feature: SBTD 控制引导", () => {
       files,
       now: () => now,
       operationId: () => "composite-operation",
-      listDir: async () => [],
       process: {
         async exec() {
           return { stdout: "", stderr: "", code: 0, killed: false };

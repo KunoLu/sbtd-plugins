@@ -32,7 +32,6 @@ describe("Feature: SBTD 控制引导", () => {
       kind: "unknown",
       input: ["onboar"],
       suggestions: [
-        "onboard bootstrap",
         "onboard init",
         "onboard init-projects",
         "onboard plan",
@@ -85,19 +84,14 @@ describe("Feature: SBTD 控制引导", () => {
     );
   });
 
-  it("Scenario: Trellis bootstrap handoff 绑定已完成 Plan 且需要独立确认", () => {
+  it("Scenario: 已退役的 onboard bootstrap 与 Trellis/GitNexus 选项不再暴露在命令表面", () => {
     expect(parseSbtdCommand("onboard bootstrap plan-digest")).toMatchObject({
-      kind: "command",
-      spec: {
-        path: ["onboard", "bootstrap"],
-        requiresConfirmation: true,
-        mutates: true,
-      },
-      args: ["plan-digest"],
+      kind: "unknown",
     });
-    expect(renderSbtdHelp()).toContain(
-      "Usage: /sbtd onboard bootstrap <plan-digest>",
-    );
+    const help = renderSbtdHelp();
+    expect(help).not.toContain("onboard bootstrap");
+    expect(help).not.toContain("--trellis-user");
+    expect(help).not.toContain("--mcp gitnexus");
   });
 
   it("Scenario: Route 与 Policy 命令来自确定性命令注册表", () => {

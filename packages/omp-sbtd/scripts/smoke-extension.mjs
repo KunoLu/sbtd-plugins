@@ -177,13 +177,7 @@ try {
   );
   await events.get("session_start")({ type: "session_start" }, context);
   await command("on", context);
-  for (const capability of [
-    "trellis",
-    "gitnexus",
-    "bdd-tdd",
-    "ui",
-    "web-mobile-e2e",
-  ]) {
+  for (const capability of ["bdd-tdd", "ui", "web-mobile-e2e"]) {
     await command(
       `onboard skip plan create ${capability} --scope project --expires 2099-01-01T00:00:00.000Z --reason "compiled preflight exemption"`,
       context,
@@ -250,7 +244,6 @@ try {
     typeof compositeRecord.operationId !== "string" ||
     compositeRecord.operationId.length === 0 ||
     typeof compositeRecord.completedAt !== "string" ||
-    typeof compositeRecord.bootstrapRequired !== "boolean" ||
     Object.keys(compositeRecord.participants ?? {}).length === 0
   )
     throw new Error(

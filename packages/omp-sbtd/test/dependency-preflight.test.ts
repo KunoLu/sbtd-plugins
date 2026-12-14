@@ -6,6 +6,7 @@ import { promisify } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import extension from "../src/extension.ts";
+import { needsIsolatedDependencies } from "../src/onboard/dependency-preflight.ts";
 
 const exec = promisify(execFile);
 const roots: string[] = [];
@@ -266,5 +267,27 @@ describe("Feature: 依赖型 Python 入口在执行前隔离预检", () => {
     ).toMatchObject({ block: true });
     expect(await check("cat sbtd_migration.py")).toBeUndefined();
     expect(probes).toBe(0);
+  });
+
+  it("Scenario: v2.2.0 退役/部署/语言工具/外部通知脚本纳入预检且已删除的 sbtd_graft_deployment 不再匹配", () => {
+    expect(needsIsolatedDependencies("python3 sbtd_graft_deployment.py")).toBe(
+      false,
+    );
+    for (const script of [
+      "sbtd_deployment.py",
+      "sbtd_deployment_smoke.py",
+      "sbtd_retirement.py",
+      "sbtd_retirement_paths.py",
+      "sbtd_retirement_permissions.py",
+      "sbtd_launcher_retirement.py",
+      "sbtd_onboard_retirement.py",
+      "sbtd_language_tooling.py",
+      "sbtd_external_notices.py",
+      "sbtd_installer_omp.py",
+      "sbtd_task_sync.py",
+      "sbtd_windows_cleanup_tree.py",
+    ]) {
+      expect(needsIsolatedDependencies(`python3 scripts/${script}`)).toBe(true);
+    }
   });
 });

@@ -4,13 +4,14 @@ import {
   type CanonicalOnboardProcess,
   type CanonicalOnboardRuntimeError,
   createCanonicalOnboardRuntime,
+  externalInstallResultSchema,
 } from "../src/onboard/python-runtime.ts";
 
 const runtimeRoot = resolve(
   "upstream/vendor/sbtd-workflow-kit-upstream/sbtd-workflow-onboard",
 );
 const runtimeScriptSha256 =
-  "72ea5e6fd6d118018ed1d953e8c603321012241cc47c00bfbbb39c81b8611a33";
+  "aea510c50475cfd68d0b79acd5203b9f072ed3d552e348b69723366c6aea797a";
 
 function processFor(result: {
   readonly stdout: string;
@@ -172,6 +173,124 @@ describe("Feature: Canonical Python Onboard runtime", () => {
     });
     await expect(
       malformed.run({ kind: "check-omp-cli", cwd: "/project" }),
+    ).rejects.toMatchObject<Partial<CanonicalOnboardRuntimeError>>({
+      code: "MALFORMED_OUTPUT",
+    });
+  });
+
+  it("Scenario: v2.2.0 单根合并 JSON、outcome-unknown、retainedPaths、prepare/preflight-legacy-identity 与顶层字段均可解析", async () => {
+    const mergedV220Payload = {
+      mode: "install-external-skills",
+      scope: "global",
+      requestedSource: "auto",
+      targetDir: "/skills",
+      forceOverwriteExisting: true,
+      backupExistingTargets: "temporary-rollback",
+      replaceFlagProvided: false,
+      plan: { mode: "install-external-skills" },
+      results: [
+        {
+          name: "tdd",
+          repo: "https://github.com/mattpocock/skills.git",
+          target: "/skills/tdd",
+          status: "failed",
+          phase: "prepare",
+          error: "staging copy interrupted",
+        },
+        {
+          name: "legacy-skill",
+          replacement: "tdd",
+          target: "/skills/legacy-skill",
+          status: "failed",
+          phase: "preflight-legacy-identity",
+          error: "legacy skill identity mismatch",
+        },
+        {
+          name: "staging-tmp",
+          target: "/tmp/sbtd-staging-123",
+          status: "failed",
+          phase: "cleanup",
+          error: "temporary directory could not be removed",
+        },
+      ],
+      transaction: {
+        status: "outcome-unknown",
+        rolledBack: false,
+        rollbackErrors: [],
+        rollbackPath: "/tmp/sbtd-rollback-123",
+        retainedPaths: ["/tmp/sbtd-staging-123", "/tmp/sbtd-rollback-123"],
+      },
+      languageTooling: {
+        astGrep: { status: "not-configured" },
+        languages: {},
+      },
+      graftRetirement: {
+        status: "not-required",
+      },
+      postCheck: {},
+      installationReport: {},
+    };
+    const {
+      plan: _plan,
+      postCheck: _postCheck,
+      installationReport: _installationReport,
+      ...schemaInput
+    } = mergedV220Payload;
+    expect(externalInstallResultSchema.parse(schemaInput)).toMatchObject({
+      transaction: {
+        status: "outcome-unknown",
+        retainedPaths: ["/tmp/sbtd-staging-123", "/tmp/sbtd-rollback-123"],
+      },
+      languageTooling: { astGrep: { status: "not-configured" } },
+      graftRetirement: { status: "not-required" },
+    });
+
+    const runtime = await createCanonicalOnboardRuntime({
+      runtimeRoot,
+      runtimeScriptSha256,
+      process: processFor({ stdout: JSON.stringify(mergedV220Payload) })
+        .process,
+    });
+    await expect(
+      runtime.run({
+        kind: "install-stable-external-skills",
+        cwd: "/project",
+        globalSkillsDirectory: "/skills",
+      }),
+    ).resolves.toMatchObject({
+      transaction: { status: "outcome-unknown" },
+      results: expect.arrayContaining([
+        expect.objectContaining({ phase: "prepare" }),
+        expect.objectContaining({ phase: "preflight-legacy-identity" }),
+        expect.objectContaining({ phase: "cleanup" }),
+      ]),
+    });
+
+    // Escape check still applies to prepare/preflight-legacy-identity targets.
+    const escaped = {
+      ...mergedV220Payload,
+      results: [
+        {
+          name: "tdd",
+          repo: "https://github.com/mattpocock/skills.git",
+          target: "/outside/tdd",
+          status: "failed",
+          phase: "prepare",
+          error: "escape",
+        },
+      ],
+    };
+    const escapedRuntime = await createCanonicalOnboardRuntime({
+      runtimeRoot,
+      runtimeScriptSha256,
+      process: processFor({ stdout: JSON.stringify(escaped) }).process,
+    });
+    await expect(
+      escapedRuntime.run({
+        kind: "install-stable-external-skills",
+        cwd: "/project",
+        globalSkillsDirectory: "/skills",
+      }),
     ).rejects.toMatchObject<Partial<CanonicalOnboardRuntimeError>>({
       code: "MALFORMED_OUTPUT",
     });

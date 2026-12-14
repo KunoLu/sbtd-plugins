@@ -253,12 +253,10 @@ Feature: SBTD 运行时工作流与门禁
 
       Examples:
         | rule                              | decision       |
-        | no-trellis-init-outside-onboard  | block-tool     |
         | bdd-required-for-visible-behavior | block-delivery |
         | rtk-is-not-test-runner            | block-stage    |
         | report-artifact-required          | block-delivery |
         | mock-is-not-full-stack            | interrupt      |
-        | gitnexus-requires-mcp-and-index   | block-stage    |
         | maestro-requires-java17           | block-stage    |
         | book-gate-before-edit             | block-tool     |
         | release-gate-before-complete      | block-delivery |

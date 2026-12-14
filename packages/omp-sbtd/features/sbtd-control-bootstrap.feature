@@ -65,7 +65,7 @@ Feature: SBTD 控制引导
       Then 宿主从 "/sbtd report" 获得与公开报告一致的脱敏结构化状态
       And 宿主将 Route "auto" 记录为未分类而非伪造 route cost
       And 宿主只保留 Onboard Plan 的 digest 与目标数量，不保留含本地路径的原始通知
-      And 宿主只确认与当前 Plan 绑定的 Managed Blocks，拒绝额外的依赖、MCP 或 Trellis 写入确认
+      And 宿主只确认与当前 Plan 绑定的 Managed Blocks，拒绝额外的依赖或 MCP 写入确认
       And 四条命令都不调用 Agent 模型且不修改隔离工作区
 
   Rule: 启用控制必须先完成只读 Preflight
@@ -88,14 +88,22 @@ Feature: SBTD 控制引导
       And Session 不追加候选状态记录
       And 用户看到阻断原因与 repair path
 
-  Rule: SBTD 任务 Skill 不依赖已删除的 Trellis Skill
+  Rule: /sbtd doctor 展示只读 languageTooling 摘要且不残留遗留 Trellis/GitNexus 能力
 
-    Scenario: sbtd-task 已安装时不要求 Trellis workflow 文件
-      Given 全局 sbtd-task Skill 已安装且配置有效
-      And 项目没有 ".trellis/workflow.md"
+    Scenario: /sbtd doctor 只读展示语言工具就绪状态并绝不写入配置
+      Given 项目包含已支持的语言源码或标记文件
       When 用户执行 "/sbtd doctor"
-      Then 兼容 capability key "trellis" 的任务 Skill 项目条件为 "not-needed"
-      And Trellis CLI 的独立探测与安装授权保持不变
+      Then 输出包含只读 "Language Tooling (read-only):" 摘要与手动安装或配置建议
+      And 不包含遗留 "trellis" 或 "gitnexus" 能力条目
+      And 不自动写入 "~/.omp/agent/config.yml"、"~/.omp/agent/lsp.yml" 或安装 LSP 二进制
+
+  Rule: OMP 18.19+ 全局 AGENTS.md 路径按 profile 与环境变量优先级解析
+
+    Scenario: OMP_PROFILE 优先于 PI_PROFILE 与 PI_CODING_AGENT_DIR
+      Given 环境同时设置 "OMP_PROFILE" 与 "PI_CODING_AGENT_DIR"
+      When 插件解析全局 AGENTS 目标路径
+      Then 命名 profile 解析到 "<configRoot>/profiles/<name>/agent/AGENTS.md" 并忽略 "PI_CODING_AGENT_DIR"
+      And 未设置命名 profile 时相对 "PI_CODING_AGENT_DIR" 按 cwd 词法解析且不展开波浪号
 
   Rule: 依赖型 Python 入口在执行前隔离预检
 
@@ -363,34 +371,10 @@ Feature: SBTD 控制引导
       And 未知与无关 entries 保持不变
       And 新配置在 Reload 前只报告为 "configured" 而非 "callable"
 
-    Scenario: 为未初始化项目执行 Trellis init
-      Given 用户确认 developer username 与一个尚无 ".trellis" 的绝对项目根目录
-      When 用户确认当前项目的 Trellis 初始化
-      Then KPi 执行带有该 username、"--omp"、"--yes" 与 "--skip-existing" 的 Trellis init
-      And KPi 验证项目已生成有效 workflow
-      And Project-only Onboard 不安装全局 Trellis CLI
-
-  Rule: Trellis bootstrap 只有真实任务完成后才就绪
-
-    Scenario: 初始化后调度需要 Provider 的 bootstrap
-      Given Trellis init 生成 "00-bootstrap-guidelines" 任务
-      Then 项目状态为 "bootstrap-required"
-      When 用户单独确认 Provider 与模型使用
-      Then Plugin 通过 OMP Session 调度固定 bootstrap Agent turn
-      And 项目状态依次可观察为 "scheduled" 与 "running"
-
-    Scenario: bootstrap 中断后保持可恢复
-      Given bootstrap Agent turn 已调度但中断或失败
-      When 用户查看 Status 或 Doctor
-      Then 项目状态保持 "bootstrap-required" 或 "blocked"
-      And 用户看到继续同一 Trellis task 的恢复路径
-      And KPi 不报告真实 bootstrap 已完成
-
-    Scenario: 真实 Trellis task 完成后项目才就绪
-      Given bootstrap Agent turn 已完成
-      When Plugin 重新检查 Trellis task 与必需 workflow/spec 文件
-      Then 只有 task 已完成或归档且必需文件存在时项目状态才为 "ready"
-      And 安装器写入或 contract-backed 测试结果不能单独证明真实 bootstrap 已完成
+    Scenario: 遗留 Trellis init、GitNexus MCP 与 onboard bootstrap 均已退役
+      Given 用户尝试调用 "/sbtd onboard bootstrap" 或传入 "--trellis-user" 或 "--mcp gitnexus"
+      When 插件解析命令与复合 Onboard 计划
+      Then 这些遗留入口与参数均被拒绝且不触发任何写入或外部进程
 
   Rule: Host Contract 决定 /sbtd 注册的完整性与降级边界
 

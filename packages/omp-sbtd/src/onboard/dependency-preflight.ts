@@ -33,7 +33,7 @@ export function needsIsolatedDependencies(command: string): boolean {
     /^\s*["']?(?:[^\s"']*\/)?(?:onboard|sbtd_[a-z_]+)\.py\b/.test(command);
   if (!invokesPython && !invokesScript) return false;
   return (
-    /\bsbtd_(?:upgrade|migration|recovery|cleanup|graft_deployment|reconciliation)\w*\b/.test(
+    /\bsbtd_(?:upgrade|migration|recovery|cleanup|deployment|retirement|launcher_retirement|onboard_retirement|language_tooling|external_notices|installer_omp|task_sync|windows_cleanup_tree|reconciliation)\w*\b/.test(
       command,
     ) ||
     /\bonboard\.py["']?\s+(?:upgrade|migration|recovery|cleanup-legacy)(?:\s|$)/.test(

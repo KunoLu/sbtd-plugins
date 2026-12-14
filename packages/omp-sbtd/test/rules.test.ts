@@ -6,18 +6,12 @@ import {
 } from "../src/rules/index.ts";
 
 describe("Feature: SBTD 运行时工作流与门禁", () => {
-  it("Scenario: 非 Onboard 的 trellis init 在工具执行前被阻断", () => {
-    expect(
-      evaluateRuleRegistry(ruleRegistry, {
-        action: "tool",
-        toolCommand: "trellis init -u name",
-        insideOnboard: false,
-      }),
-    ).toEqual(
-      expect.objectContaining({
-        decision: "block-tool",
-        ruleId: "no-trellis-init-outside-onboard",
-      }),
+  it("Scenario: 遗留 Trellis/GitNexus 规则已随 v2.2.0 清除", () => {
+    expect(ruleRegistry.map((rule) => rule.id)).not.toContain(
+      "no-trellis-init-outside-onboard",
+    );
+    expect(ruleRegistry.map((rule) => rule.id)).not.toContain(
+      "gitnexus-requires-mcp-and-index",
     );
   });
 

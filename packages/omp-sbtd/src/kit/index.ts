@@ -160,14 +160,7 @@ export async function loadEmbeddedKitFromDirectory(
   )
     throw new Error("embedded Kit Profile Catalog is internally inconsistent");
 
-  const globalAgents = assetText(assets, "AGENTS.global.md");
   const optionalCapabilitySources: Record<string, boolean> = {
-    trellis:
-      assetText(
-        assets,
-        "onboard/runtime/templates/skills/sbtd-task/SKILL.md",
-      ) !== undefined,
-    gitnexus: globalAgents?.includes("GitNexus") === true,
     "bdd-tdd":
       assetText(
         assets,
@@ -178,7 +171,11 @@ export async function loadEmbeddedKitFromDirectory(
         assets,
         "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/SKILL.md",
       ) !== undefined,
-    "web-mobile-e2e": globalAgents?.includes("Maestro") === true,
+    "web-mobile-e2e":
+      assetText(
+        assets,
+        "onboard/runtime/templates/skills/maestro-mobile-e2e/SKILL.md",
+      ) !== undefined,
     release:
       assetText(
         assets,
