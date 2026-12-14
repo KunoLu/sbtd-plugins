@@ -26,6 +26,8 @@ export interface RuleEvaluationFacts {
   readonly installApproved?: boolean;
   readonly secretRead?: boolean;
   readonly secretReadApproved?: boolean;
+  readonly externalTransfer?: boolean;
+  readonly externalTransferApproved?: boolean;
   readonly policyProfile?: PolicyProfile;
   readonly reportingTestUsingRtk?: boolean;
   readonly rtkSideEffectsVerified?: boolean;
@@ -42,6 +44,7 @@ export interface RuleSpec {
     | "maestro-requires-java17"
     | "secret-read-guard"
     | "install-requires-approval"
+    | "external-transfer-requires-approval"
     | "rtk-is-not-test-runner"
     | "release-gate-before-complete";
   readonly decision: Exclude<RuleDecisionKind, "allow">;
@@ -185,6 +188,20 @@ export const ruleRegistry: readonly RuleSpec[] = [
     reason: "Dependency and global installation requires explicit approval.",
     recovery:
       "Present the installation plan and obtain approval before installing.",
+  },
+  {
+    id: "external-transfer-requires-approval",
+    decision: "block-tool",
+    configurable: false,
+    enabled: true,
+    applies: (facts) =>
+      facts.action === "tool" &&
+      facts.externalTransfer === true &&
+      facts.externalTransferApproved !== true,
+    reason:
+      "Native provider search (find) transfers candidate workspace snippets externally and requires explicit external-transfer authorization.",
+    recovery:
+      "Obtain explicit external-transfer approval for this call or use local-only grep/glob/ast_grep search.",
   },
 ] as const;
 

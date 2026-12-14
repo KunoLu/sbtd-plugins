@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { relative, resolve, sep } from "node:path";
 import { z } from "zod";
+import { probeIsolatedPythonDependencies } from "./dependency-preflight.js";
 
 const canonicalOperationSchema = z.discriminatedUnion("kind", [
   z
@@ -177,10 +178,12 @@ export class CanonicalOnboardRuntimeError extends Error {
     readonly code:
       | "INVALID_RUNTIME_PATH"
       | "INVALID_REQUEST"
+      | "MISSING_DEPENDENCIES"
       | "PROCESS_FAILED"
       | "OUTPUT_TOO_LARGE"
       | "MALFORMED_OUTPUT",
     message: string,
+    readonly missingPackages: readonly string[] = [],
   ) {
     super(message);
     this.name = "CanonicalOnboardRuntimeError";
@@ -195,6 +198,7 @@ export interface CanonicalOnboardRuntimeInputs {
   readonly runtimeRoot: string;
   readonly runtimeScriptSha256: string;
   readonly process: CanonicalOnboardProcess;
+  readonly pythonExecutable?: string;
   readonly timeoutMs?: number;
   readonly maxOutputBytes?: number;
 }
@@ -289,6 +293,16 @@ export async function createCanonicalOnboardRuntime(
   inputs: CanonicalOnboardRuntimeInputs,
 ): Promise<CanonicalOnboardRuntime> {
   const script = await verifyRuntimeScript(inputs);
+  const pythonExecutable = inputs.pythonExecutable ?? "python3";
+  if (
+    pythonExecutable.length === 0 ||
+    pythonExecutable.includes("\0") ||
+    !/(?:^|\/)python(?:3(?:\.\d+)?)?$/.test(pythonExecutable)
+  )
+    throw new CanonicalOnboardRuntimeError(
+      "INVALID_REQUEST",
+      "Canonical Onboard pythonExecutable must be a direct Python interpreter path.",
+    );
   const timeout = inputs.timeoutMs ?? defaultTimeoutMs;
   const maxOutputBytes = inputs.maxOutputBytes ?? defaultMaxOutputBytes;
   if (!Number.isSafeInteger(timeout) || timeout <= 0)
@@ -304,6 +318,28 @@ export async function createCanonicalOnboardRuntime(
   return {
     async run(operation) {
       const request = canonicalOperationSchema.parse(operation);
+      const cwd = resolve(request.cwd);
+      if (request.kind === "install-stable-external-skills") {
+        // Run isolated dependency preflight (including PyYAML for post-check)
+        // with the exact same Python interpreter BEFORE any write occurs.
+        const preflight = await probeIsolatedPythonDependencies(
+          pythonExecutable,
+          inputs.process,
+          cwd,
+          Math.min(timeout, 30_000),
+        );
+        if (!preflight.ok) {
+          const detail =
+            preflight.missingPackages.length > 0
+              ? `Missing required Python dependencies before Skill write (${preflight.missingPackages.join(", ")}); install them manually before rerunning Onboard.`
+              : "Python dependency preflight did not complete before Skill write; no target was modified.";
+          throw new CanonicalOnboardRuntimeError(
+            "MISSING_DEPENDENCIES",
+            detail,
+            preflight.missingPackages,
+          );
+        }
+      }
       const args =
         request.kind === "check-omp-cli"
           ? ["check-agent-cli", "--platform", "omp", "--json"]
@@ -319,10 +355,14 @@ export async function createCanonicalOnboardRuntime(
               "--yes",
               "--json",
             ];
-      const result = await inputs.process.exec("python3", [script, ...args], {
-        cwd: resolve(request.cwd),
-        timeout,
-      });
+      const result = await inputs.process.exec(
+        pythonExecutable,
+        [script, ...args],
+        {
+          cwd,
+          timeout,
+        },
+      );
       if (
         Buffer.byteLength(result.stdout) + Buffer.byteLength(result.stderr) >
         maxOutputBytes
@@ -331,7 +371,49 @@ export async function createCanonicalOnboardRuntime(
           "OUTPUT_TOO_LARGE",
           "Canonical Onboard output exceeded the bounded protocol limit.",
         );
-      if (result.killed || result.code !== 0)
+      if (result.killed)
+        throw new CanonicalOnboardRuntimeError(
+          "PROCESS_FAILED",
+          "Canonical Onboard process failed; inspect the sanitized Onboard report.",
+        );
+      // Upstream onboard.py prints a complete transaction JSON payload and
+      // exits 1 whenever transaction.status != "committed" (for example
+      // committed-cleanup-incomplete, rollback-failed, or outcome-unknown).
+      // Parse and validate that protocol JSON before treating exit 1 as an
+      // opaque crash so committed state and retained recovery paths are never
+      // discarded.
+      if (
+        request.kind === "install-stable-external-skills" &&
+        result.code === 1
+      ) {
+        let parsedJson: unknown;
+        let isProtocolCandidate = false;
+        try {
+          parsedJson = JSON.parse(result.stdout);
+          isProtocolCandidate =
+            typeof parsedJson === "object" &&
+            parsedJson !== null &&
+            !Array.isArray(parsedJson) &&
+            (parsedJson as Record<string, unknown>).mode ===
+              "install-external-skills";
+        } catch {
+          isProtocolCandidate = false;
+        }
+        if (isProtocolCandidate) {
+          const parsed = parseResult(
+            request,
+            result.stdout,
+            request.globalSkillsDirectory,
+          );
+          if (
+            "mode" in parsed &&
+            parsed.mode === "install-external-skills" &&
+            parsed.transaction.status !== "committed"
+          )
+            return parsed;
+        }
+      }
+      if (result.code !== 0)
         throw new CanonicalOnboardRuntimeError(
           "PROCESS_FAILED",
           "Canonical Onboard process failed; inspect the sanitized Onboard report.",

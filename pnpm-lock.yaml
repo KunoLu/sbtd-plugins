@@ -29,6 +29,9 @@ importers:
 
   packages/omp-sbtd:
     dependencies:
+      yaml:
+        specifier: 2.8.2
+        version: 2.8.2
       zod:
         specifier: 4.1.12
         version: 4.1.12
@@ -39,9 +42,6 @@ importers:
       tsx:
         specifier: 4.20.6
         version: 4.20.6
-      yaml:
-        specifier: 2.8.2
-        version: 2.8.2
 
 packages:
 

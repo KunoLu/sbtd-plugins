@@ -32,7 +32,11 @@ function fillHostEvent(
     session_switch: { type: "session_switch" },
     session_branch: { type: "session_branch", reason: "branch" },
     session_tree: { type: "session_tree", newLeafId: null, oldLeafId: null },
-    before_agent_start: { type: "before_agent_start", systemPrompt: [] },
+    before_agent_start: {
+      type: "before_agent_start",
+      reason: "prompt",
+      systemPrompt: [],
+    },
     "session.compacting": {
       type: "session.compacting",
       sessionId: "session-test",
@@ -1241,7 +1245,7 @@ describe("Feature: SBTD 控制引导", () => {
       expect(entries.at(-1)).toMatchObject({
         data: {
           classification: {
-            route: active ? "trellis-managed-task" : "small-direct-change",
+            route: active ? "sbtd-managed-task" : "small-direct-change",
           },
         },
       });
@@ -3065,6 +3069,202 @@ describe("Feature: SBTD 运行时工作流与门禁 - Release Readiness Gate evi
       ).toBe(true);
       expect(releaseGateOf(entries)?.reviewerStatus).toBeUndefined();
     } finally {
+      await rm(root, { force: true, recursive: true });
+    }
+  });
+
+  it("Scenario: 空 prompt 的 revive 保留回放状态中的未通过必需 Book Gate 分类并持续阻断写工具", async () => {
+    const classification = classifyTask({
+      userVisibleBehavior: false,
+      existingProductionCode: true,
+      existingBehaviorBug: true,
+      dataRisk: false,
+      productionPathRisk: false,
+      crossRepoScope: false,
+      domainAmbiguity: false,
+      durableRequirements: false,
+    });
+    const entries: unknown[] = [
+      {
+        customType: SBTD_STATE_CUSTOM_TYPE,
+        data: {
+          ...defaultSessionState("2026-07-25T00:00:00.000Z"),
+          runtimeMode: "enforced",
+          classification,
+          bookGates: createBookGatePlan(classification),
+          environmentObservation: {
+            observedAt: "2026-07-25T00:00:00.000Z",
+            mode: "managed",
+            evidence: ["managed"],
+            repairPath: "/sbtd doctor",
+          },
+        },
+      },
+    ];
+    // Simulate a fresh subagent extension instance rebuilt before revive.
+    const events = new Map<
+      string,
+      (event: unknown, ctx: unknown) => Promise<unknown>
+    >();
+    extension({
+      ...hostContract,
+      registerCommand() {},
+      on(
+        name: string,
+        handler: (event: unknown, ctx: unknown) => Promise<unknown>,
+      ) {
+        events.set(name, handler);
+      },
+      appendEntry(customType: string, data: unknown) {
+        entries.push({ customType, data });
+      },
+      async exec() {
+        return { code: 0, killed: false, stderr: "", stdout: "" };
+      },
+    } as never);
+    const ctx = {
+      cwd: "/project",
+      sessionManager: {
+        getSessionId: () => "revived-subagent",
+        getBranch: () => entries,
+      },
+    };
+
+    await events.get("before_agent_start")?.(
+      fillHostEvent("before_agent_start", {
+        reason: "revive",
+        prompt: "",
+        systemPrompt: [],
+      }),
+      ctx,
+    );
+
+    // Next wake turn skips prompt hook and invokes a write tool directly:
+    // the unpassed required Book Gate MUST still block the write.
+    await expect(
+      events.get("tool_call")?.(
+        fillHostEvent("tool_call", {
+          toolCallId: "revived-write-1",
+          toolName: "write",
+          input: { path: "src/app.ts", content: "export const x = 1;\n" },
+        }),
+        ctx,
+      ),
+    ).resolves.toMatchObject({
+      block: true,
+      reason: expect.stringContaining("book-gate-before-edit"),
+    });
+  });
+
+  it("Scenario: 相对 PI_CODING_AGENT_DIR 以进程 process.cwd() 为准且优先使用宿主 getAgentDir", async () => {
+    const root = await mkdtemp(resolve(tmpdir(), "kpi-agent-dir-cwd-"));
+    const sessionCwd = resolve(root, "session-project");
+    const hostResolvedDir = resolve(root, "host-resolved-agent");
+    await mkdir(sessionCwd, { recursive: true });
+    await mkdir(hostResolvedDir, { recursive: true });
+    const previousAgentDirectory = process.env.PI_CODING_AGENT_DIR;
+    const previousOmpProfile = process.env.OMP_PROFILE;
+    const previousPiProfile = process.env.PI_PROFILE;
+    try {
+      delete process.env.OMP_PROFILE;
+      delete process.env.PI_PROFILE;
+      process.env.PI_CODING_AGENT_DIR = "relative-omp-agent";
+
+      // 1. Without host getAgentDir, fallback resolves relative PI_CODING_AGENT_DIR
+      //    against process.cwd() rather than ctx.cwd.
+      const fallbackCommands: Array<{
+        handler: (args: string, ctx: unknown) => Promise<void>;
+      }> = [];
+      const fallbackNotices: string[] = [];
+      const fallbackEntries: unknown[] = [];
+      extension({
+        ...hostContract,
+        registerCommand(
+          _name: string,
+          options: { handler: (args: string, ctx: unknown) => Promise<void> },
+        ) {
+          fallbackCommands.push(options);
+        },
+        on() {},
+        appendEntry(customType: string, data: unknown) {
+          fallbackEntries.push({ customType, data });
+        },
+        async exec() {
+          return { code: 0, killed: false, stderr: "", stdout: "" };
+        },
+      } as never);
+      await fallbackCommands[0]?.handler("onboard status", {
+        cwd: sessionCwd,
+        sessionManager: { getBranch: () => fallbackEntries },
+        ui: {
+          notify(message: string) {
+            fallbackNotices.push(message);
+          },
+          async confirm() {
+            return false;
+          },
+        },
+      });
+      const expectedProcessCwdTarget = resolve(
+        process.cwd(),
+        "relative-omp-agent",
+        "AGENTS.md",
+      );
+      const wrongSessionCwdTarget = resolve(
+        sessionCwd,
+        "relative-omp-agent",
+        "AGENTS.md",
+      );
+      expect(fallbackNotices.at(-1)).toContain(expectedProcessCwdTarget);
+      expect(fallbackNotices.at(-1)).not.toContain(wrongSessionCwdTarget);
+
+      // 2. When the OMP host exposes pi.pi.getAgentDir(), prefer it over env fallback.
+      const hostCommands: Array<{
+        handler: (args: string, ctx: unknown) => Promise<void>;
+      }> = [];
+      const hostNotices: string[] = [];
+      const hostEntries: unknown[] = [];
+      extension({
+        ...hostContract,
+        pi: { getAgentDir: () => hostResolvedDir },
+        registerCommand(
+          _name: string,
+          options: { handler: (args: string, ctx: unknown) => Promise<void> },
+        ) {
+          hostCommands.push(options);
+        },
+        on() {},
+        appendEntry(customType: string, data: unknown) {
+          hostEntries.push({ customType, data });
+        },
+        async exec() {
+          return { code: 0, killed: false, stderr: "", stdout: "" };
+        },
+      } as never);
+      await hostCommands[0]?.handler("onboard status", {
+        cwd: sessionCwd,
+        sessionManager: { getBranch: () => hostEntries },
+        ui: {
+          notify(message: string) {
+            hostNotices.push(message);
+          },
+          async confirm() {
+            return false;
+          },
+        },
+      });
+      expect(hostNotices.at(-1)).toContain(
+        resolve(hostResolvedDir, "AGENTS.md"),
+      );
+      expect(hostNotices.at(-1)).not.toContain(wrongSessionCwdTarget);
+    } finally {
+      if (previousAgentDirectory === undefined)
+        delete process.env.PI_CODING_AGENT_DIR;
+      else process.env.PI_CODING_AGENT_DIR = previousAgentDirectory;
+      if (previousOmpProfile === undefined) delete process.env.OMP_PROFILE;
+      else process.env.OMP_PROFILE = previousOmpProfile;
+      if (previousPiProfile === undefined) delete process.env.PI_PROFILE;
+      else process.env.PI_PROFILE = previousPiProfile;
       await rm(root, { force: true, recursive: true });
     }
   });

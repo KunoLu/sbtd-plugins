@@ -1,6 +1,7 @@
 import { type Dirent, constants as fsConstants } from "node:fs";
-import { access, lstat, readdir, readFile } from "node:fs/promises";
+import { access, lstat, open, readdir } from "node:fs/promises";
 import { delimiter, extname, join } from "node:path";
+import { parseDocument } from "yaml";
 
 const SCAN_SKIP_DIRS = new Set([
   ".git",
@@ -17,6 +18,8 @@ const SCAN_SKIP_DIRS = new Set([
 ]);
 
 const SCAN_ENTRY_CAP = 5000;
+const MAX_CONFIG_FILE_BYTES = 256 * 1024;
+const MAX_YAML_ALIAS_COUNT = 50;
 
 interface LanguageClause {
   readonly markers?: readonly string[];
@@ -234,169 +237,139 @@ async function defaultResolveBinary(
   return null;
 }
 
-function stripYamlComment(line: string): string {
-  let quote: "'" | '"' | undefined;
-  for (let i = 0; i < line.length; i += 1) {
-    const ch = line[i] as string;
-    if (quote !== undefined) {
-      if (ch === "\\" && quote === '"') {
-        i += 1;
-        continue;
-      }
-      if (ch === quote) quote = undefined;
-      continue;
+type BoundedConfigReadResult =
+  | { readonly kind: "ok"; readonly content: string }
+  | { readonly kind: "absent" }
+  | { readonly kind: "unreadable" };
+
+/**
+ * Strictly read-only, bounded, non-symlink regular file reader for
+ * `~/.omp/agent/{config.yml,lsp.yml}`. Rejects symlinks (via `lstat` +
+ * `O_NOFOLLOW`), non-regular files, files exceeding `MAX_CONFIG_FILE_BYTES`,
+ * and invalid UTF-8 without leaking file contents into diagnostics.
+ */
+async function readBoundedRegularConfigFile(
+  filePath: string,
+): Promise<BoundedConfigReadResult> {
+  let info: Awaited<ReturnType<typeof lstat>>;
+  try {
+    info = await lstat(filePath);
+  } catch (error: unknown) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      return { kind: "absent" };
     }
-    if (ch === "'" || ch === '"') {
-      quote = ch;
-      continue;
-    }
-    if (ch === "#" && (i === 0 || /\s/.test(line[i - 1] ?? ""))) {
-      return line.slice(0, i);
-    }
+    return { kind: "unreadable" };
   }
-  return line;
-}
-
-function unquoteYamlScalar(raw: string): string {
-  const trimmed = raw.trim();
-  if (
-    trimmed.length >= 2 &&
-    ((trimmed.startsWith('"') && trimmed.endsWith('"')) ||
-      (trimmed.startsWith("'") && trimmed.endsWith("'")))
-  ) {
-    return trimmed.slice(1, -1);
+  if (info.isSymbolicLink() || !info.isFile()) {
+    return { kind: "unreadable" };
   }
-  return trimmed;
-}
-
-function parseInlineYamlList(raw: string): readonly string[] | undefined {
-  const trimmed = raw.trim();
-  if (!trimmed.startsWith("[") || !trimmed.endsWith("]")) return undefined;
-  const inner = trimmed.slice(1, -1).trim();
-  if (inner.length === 0) return [];
-  return inner
-    .split(",")
-    .map((item) => unquoteYamlScalar(item))
-    .filter((item) => item.length > 0);
-}
-
-function hasMalformedYamlDocument(raw: string): boolean {
-  const trimmed = raw.trim();
-  if (trimmed.length === 0) return false;
-  if (trimmed.startsWith("[") || trimmed.startsWith("-")) return true;
-  if (trimmed.includes("\t")) return true;
-  const nonCommentLines = raw
-    .split(/\r?\n/)
-    .map((line) => stripYamlComment(line).trim())
-    .filter((line) => line.length > 0 && line !== "---" && line !== "...");
-  if (nonCommentLines.length === 0) return false;
-  // Require at least one valid mapping key on the first significant line.
-  const first = nonCommentLines[0] as string;
-  if (first.startsWith("{")) {
-    try {
-      const parsed: unknown = JSON.parse(trimmed);
-      return (
-        typeof parsed !== "object" || parsed === null || Array.isArray(parsed)
+  if (info.size > MAX_CONFIG_FILE_BYTES) {
+    return { kind: "unreadable" };
+  }
+  const openFlags =
+    fsConstants.O_RDONLY |
+    (typeof fsConstants.O_NOFOLLOW === "number" ? fsConstants.O_NOFOLLOW : 0);
+  let handle: Awaited<ReturnType<typeof open>> | undefined;
+  try {
+    handle = await open(filePath, openFlags);
+    const fdStat = await handle.stat();
+    if (!fdStat.isFile() || fdStat.size > MAX_CONFIG_FILE_BYTES) {
+      return { kind: "unreadable" };
+    }
+    const buffer = Buffer.allocUnsafe(MAX_CONFIG_FILE_BYTES + 1);
+    let totalRead = 0;
+    while (totalRead <= MAX_CONFIG_FILE_BYTES) {
+      const { bytesRead } = await handle.read(
+        buffer,
+        totalRead,
+        buffer.length - totalRead,
+        totalRead,
       );
-    } catch {
-      return true;
+      if (bytesRead === 0) break;
+      totalRead += bytesRead;
     }
+    if (totalRead > MAX_CONFIG_FILE_BYTES) {
+      return { kind: "unreadable" };
+    }
+    const content = new TextDecoder("utf-8", { fatal: true }).decode(
+      buffer.subarray(0, totalRead),
+    );
+    return { kind: "ok", content };
+  } catch (error: unknown) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      return { kind: "absent" };
+    }
+    return { kind: "unreadable" };
+  } finally {
+    await handle?.close().catch(() => {});
   }
-  return !/^[A-Za-z0-9_.-]+\s*:/.test(first);
+}
+
+type SafeYamlParseResult =
+  | { readonly kind: "empty" }
+  | { readonly kind: "object"; readonly value: Record<string, unknown> }
+  | { readonly kind: "unreadable" };
+
+function parseSafeYamlMapping(raw: string): SafeYamlParseResult {
+  if (raw.trim().length === 0) return { kind: "empty" };
+  try {
+    const doc = parseDocument(raw, {
+      schema: "core",
+      strict: true,
+      uniqueKeys: true,
+    });
+    if (doc.errors.length > 0) return { kind: "unreadable" };
+    if (doc.contents === null) return { kind: "empty" };
+    const value: unknown = doc.toJS({ maxAliasCount: MAX_YAML_ALIAS_COUNT });
+    if (value === null || value === undefined) return { kind: "empty" };
+    if (typeof value !== "object" || Array.isArray(value)) {
+      return { kind: "unreadable" };
+    }
+    return { kind: "object", value: value as Record<string, unknown> };
+  } catch {
+    return { kind: "unreadable" };
+  }
 }
 
 async function readAstGrepStatus(
   configPath: string,
 ): Promise<AstGrepConfigStatus> {
-  let raw: string;
-  try {
-    const bytes = await readFile(configPath);
-    raw = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-  } catch (error: unknown) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-      return "not-configured";
-    }
+  const file = await readBoundedRegularConfigFile(configPath);
+  if (file.kind === "absent") return "not-configured";
+  if (file.kind === "unreadable") return "unreadable";
+
+  const parsed = parseSafeYamlMapping(file.content);
+  if (parsed.kind === "empty") return "not-configured";
+  if (parsed.kind === "unreadable") return "unreadable";
+
+  const section = parsed.value.astGrep;
+  if (section === undefined || section === null) return "not-configured";
+  if (typeof section !== "object" || Array.isArray(section)) {
     return "unreadable";
   }
-  if (raw.trim().length === 0) return "not-configured";
-  if (hasMalformedYamlDocument(raw)) return "unreadable";
-
-  // Support JSON-object YAML documents (valid YAML 1.2).
-  if (raw.trim().startsWith("{")) {
-    try {
-      const parsed = JSON.parse(raw) as Record<string, unknown>;
-      const section = parsed.astGrep;
-      if (
-        typeof section === "object" &&
-        section !== null &&
-        !Array.isArray(section) &&
-        "enabled" in section
-      ) {
-        return (section as Record<string, unknown>).enabled === true
-          ? "enabled"
-          : "disabled";
-      }
-      return "not-configured";
-    } catch {
-      return "unreadable";
-    }
-  }
-
-  let inAstGrep = false;
-  let astGrepIndent = -1;
-  for (const rawLine of raw.split(/\r?\n/)) {
-    const cleaned = stripYamlComment(rawLine);
-    if (cleaned.trim().length === 0) continue;
-    const indent = cleaned.length - cleaned.trimStart().length;
-    const content = cleaned.trim();
-    if (!inAstGrep) {
-      const match = /^astGrep\s*:\s*(.*)$/.exec(content);
-      if (match && indent === 0) {
-        const inline = (match[1] ?? "").trim();
-        if (inline.startsWith("{")) {
-          const enabledMatch = /\benabled\s*:\s*([^,}\s]+)/.exec(inline);
-          if (enabledMatch?.[1] !== undefined) {
-            return enabledMatch[1] === "true" ? "enabled" : "disabled";
-          }
-          return "not-configured";
-        }
-        inAstGrep = true;
-        astGrepIndent = indent;
-      }
-      continue;
-    }
-    if (indent <= astGrepIndent) {
-      inAstGrep = false;
-      continue;
-    }
-    const enabledMatch = /^enabled\s*:\s*(.+)$/.exec(content);
-    if (enabledMatch?.[1] !== undefined) {
-      return unquoteYamlScalar(enabledMatch[1]) === "true"
-        ? "enabled"
-        : "disabled";
-    }
-  }
-  return "not-configured";
+  const record = section as Record<string, unknown>;
+  if (!Object.hasOwn(record, "enabled")) return "not-configured";
+  // Strictly require YAML boolean true; string "true" is never enabled.
+  return record.enabled === true ? "enabled" : "disabled";
 }
 
 async function readCustomLspCoverage(lspConfigPath: string): Promise<{
   readonly status: "present" | "absent" | "unreadable";
   readonly coverage: ReadonlyMap<string, readonly string[]>;
 }> {
-  let raw: string;
-  try {
-    const bytes = await readFile(lspConfigPath);
-    raw = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-  } catch (error: unknown) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-      return { status: "absent", coverage: new Map() };
-    }
-    return { status: "unreadable", coverage: new Map() };
-  }
-  if (raw.trim().length === 0) {
+  const file = await readBoundedRegularConfigFile(lspConfigPath);
+  if (file.kind === "absent") {
     return { status: "absent", coverage: new Map() };
   }
-  if (hasMalformedYamlDocument(raw)) {
+  if (file.kind === "unreadable") {
+    return { status: "unreadable", coverage: new Map() };
+  }
+
+  const parsed = parseSafeYamlMapping(file.content);
+  if (parsed.kind === "empty") {
+    return { status: "absent", coverage: new Map() };
+  }
+  if (parsed.kind === "unreadable") {
     return { status: "unreadable", coverage: new Map() };
   }
 
@@ -408,118 +381,26 @@ async function readCustomLspCoverage(lspConfigPath: string): Promise<{
     coverage.set(ext, list);
   };
 
-  if (raw.trim().startsWith("{")) {
-    try {
-      const parsed = JSON.parse(raw) as Record<string, unknown>;
-      const servers = parsed.servers;
-      if (
-        typeof servers === "object" &&
-        servers !== null &&
-        !Array.isArray(servers)
-      ) {
-        for (const [name, entry] of Object.entries(
-          servers as Record<string, unknown>,
-        )) {
-          if (
-            typeof entry !== "object" ||
-            entry === null ||
-            Array.isArray(entry)
-          )
-            continue;
-          const record = entry as Record<string, unknown>;
-          if (record.disabled === true) continue;
-          if (!Array.isArray(record.fileTypes)) continue;
-          for (const ft of record.fileTypes) {
-            if (typeof ft === "string") addCoverage(ft, name);
-          }
-        }
+  const servers = parsed.value.servers;
+  if (
+    typeof servers === "object" &&
+    servers !== null &&
+    !Array.isArray(servers)
+  ) {
+    for (const [name, entry] of Object.entries(
+      servers as Record<string, unknown>,
+    )) {
+      if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
+        continue;
       }
-      return { status: "present", coverage };
-    } catch {
-      return { status: "unreadable", coverage: new Map() };
-    }
-  }
-
-  let inServers = false;
-  let serversIndent = -1;
-  let currentServer: string | undefined;
-  let serverIndent = -1;
-  let currentDisabled = false;
-  let currentFileTypes: string[] = [];
-  let inFileTypes = false;
-  let fileTypesIndent = -1;
-
-  const flushServer = () => {
-    if (currentServer !== undefined && !currentDisabled) {
-      for (const ft of currentFileTypes) {
-        addCoverage(ft, currentServer);
-      }
-    }
-    currentServer = undefined;
-    currentDisabled = false;
-    currentFileTypes = [];
-    inFileTypes = false;
-    fileTypesIndent = -1;
-  };
-
-  for (const rawLine of raw.split(/\r?\n/)) {
-    const cleaned = stripYamlComment(rawLine);
-    if (cleaned.trim().length === 0) continue;
-    const indent = cleaned.length - cleaned.trimStart().length;
-    const content = cleaned.trim();
-
-    if (!inServers) {
-      if (indent === 0 && /^servers\s*:\s*$/.test(content)) {
-        inServers = true;
-        serversIndent = indent;
-      }
-      continue;
-    }
-
-    if (indent <= serversIndent) {
-      flushServer();
-      inServers = false;
-      continue;
-    }
-
-    if (inFileTypes && indent > fileTypesIndent && content.startsWith("-")) {
-      const item = unquoteYamlScalar(content.slice(1));
-      if (item.length > 0) currentFileTypes.push(item);
-      continue;
-    }
-    if (inFileTypes && indent <= fileTypesIndent) {
-      inFileTypes = false;
-    }
-
-    if (currentServer === undefined || indent <= serverIndent) {
-      flushServer();
-      const serverMatch = /^([A-Za-z0-9_.-]+)\s*:\s*$/.exec(content);
-      if (serverMatch?.[1] !== undefined) {
-        currentServer = serverMatch[1];
-        serverIndent = indent;
-      }
-      continue;
-    }
-
-    const disabledMatch = /^disabled\s*:\s*(.+)$/.exec(content);
-    if (disabledMatch?.[1] !== undefined) {
-      currentDisabled = unquoteYamlScalar(disabledMatch[1]) === "true";
-      continue;
-    }
-
-    const fileTypesMatch = /^fileTypes\s*:\s*(.*)$/.exec(content);
-    if (fileTypesMatch !== null) {
-      const rest = (fileTypesMatch[1] ?? "").trim();
-      if (rest.length > 0) {
-        const inline = parseInlineYamlList(rest);
-        if (inline !== undefined) currentFileTypes.push(...inline);
-      } else {
-        inFileTypes = true;
-        fileTypesIndent = indent;
+      const record = entry as Record<string, unknown>;
+      if (record.disabled === true) continue;
+      if (!Array.isArray(record.fileTypes)) continue;
+      for (const ft of record.fileTypes) {
+        if (typeof ft === "string") addCoverage(ft, name);
       }
     }
   }
-  flushServer();
 
   return { status: "present", coverage };
 }

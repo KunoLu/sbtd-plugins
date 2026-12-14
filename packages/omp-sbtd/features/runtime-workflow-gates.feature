@@ -35,12 +35,12 @@ Feature: SBTD 运行时工作流与门禁
       Then Route 为 "small-direct-change"
       And KPi 不要求创建 Trellis 任务
 
-    Scenario: 观察到活跃 Trellis Task 时使用托管 Route
-      Given 当前任务关联一个活跃 Trellis Task
+    Scenario: 观察到活跃 SBTD Task 时使用托管 Route
+      Given 当前任务关联一个活跃 SBTD Task
       And 当前任务不涉及更高优先级的 Review、专项运行时、缺陷、数据或用户可见行为事实
       When KPi 分类当前任务
-      Then Route 为 "trellis-managed-task"
-      And 分类原因包含 "active-trellis-task-observed"
+      Then Route 为 "sbtd-managed-task"
+      And 分类原因包含 "active-sbtd-task-observed"
 
     Scenario Outline: 明确专项请求选择对应 Route
       Given 用户提出 "<request>"

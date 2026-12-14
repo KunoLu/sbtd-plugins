@@ -471,9 +471,9 @@ Feature: SBTD 控制引导
     Scenario: 原生任务记录使工作进入 managed task 路由
       Given 项目 ai/tasks 或 .sbtd/tasks 中有 in-progress 或 checking 的 task.md
       When Plugin 分类普通任务请求
-      Then 使用既有 "trellis-managed-task" 兼容路由
+      Then 使用 "sbtd-managed-task" 路由
       And index、已完成任务、归档任务与正文中的状态文字不被解释为活动任务
-      And 旧 .trellis/tasks 的 in_progress 记录仍可作为只读兼容观测
+      And 既有持久化的 "trellis-managed-task" 仅在反序列化读入时兼容归一为 "sbtd-managed-task"
       And 缺少冒号后分隔符的 "status:in-progress" 不提供活动任务证据
 
   Rule: Python 依赖预检绑定 bash 的工作目录

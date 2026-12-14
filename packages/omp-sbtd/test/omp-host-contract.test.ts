@@ -551,6 +551,14 @@ describe("Feature: SBTD 控制引导 — Host Contract capability boundary", () 
         systemPrompt: [],
       }),
     ).toThrow();
+    // Under >=19.1.0 <20, before_agent_start.reason is required.
+    expect(() =>
+      runtimeSeam.validateOmpExtensionV2Event("before_agent_start", {
+        type: "before_agent_start",
+        prompt: "fix bug",
+        systemPrompt: [],
+      }),
+    ).toThrow();
 
     expect(
       runtimeSeam.validateOmpExtensionV2Event("tool_call", {
@@ -587,6 +595,55 @@ describe("Feature: SBTD 控制引导 — Host Contract capability boundary", () 
         orgName: "Example Org",
       }),
     ).toEqual({ type: "credential_disabled", provider: "anthropic" });
+
+    // Tightened 19.1.0+ object & field shapes for credential_disabled.
+    for (const badPayload of [
+      ["not", "an", "object"],
+      { provider: "anthropic", disabledCause: "missing type" },
+      {
+        type: "credential_disabled",
+        provider: "anthropic",
+        disabledCause: "bad id",
+        credentialId: "42",
+      },
+      {
+        type: "credential_disabled",
+        provider: "anthropic",
+        disabledCause: "nan id",
+        credentialId: Number.NaN,
+      },
+      {
+        type: "credential_disabled",
+        provider: "anthropic",
+        disabledCause: "bad email",
+        email: 123,
+      },
+      {
+        type: "credential_disabled",
+        provider: "anthropic",
+        disabledCause: "bad accountId",
+        accountId: { id: "acct_123" },
+      },
+      {
+        type: "credential_disabled",
+        provider: "anthropic",
+        disabledCause: "bad orgId",
+        orgId: true,
+      },
+      {
+        type: "credential_disabled",
+        provider: "anthropic",
+        disabledCause: "bad orgName",
+        orgName: ["org"],
+      },
+    ]) {
+      expect(() =>
+        runtimeSeam.validateOmpExtensionV2Event(
+          "credential_disabled",
+          badPayload,
+        ),
+      ).toThrow();
+    }
 
     // OMP 19.6.1 adds optional approvalId and by fields to tool_approval_resolved.
     expect(

@@ -2016,11 +2016,36 @@ describe("Feature: P0 发布一致性与证据 — Policy v2 contract", () => {
         ),
       ),
     ).toBe("19.1.0");
+    expect(
+      resolveDevelopmentRuntimeVersionFromLockfile(
+        lockfileWithOmpPin(
+          "19.1.0",
+          "19.1.0(@scope/pkg@1.0.0-rc.1+build.2(@other/dep@2.3.4))",
+        ),
+      ),
+    ).toBe("19.1.0");
+    expect(
+      resolveDevelopmentRuntimeVersionFromLockfile(
+        lockfileWithOmpPin(
+          "19.1.0",
+          "19.1.0(53099322582c72ad721fbd1fa2d30be2)",
+        ),
+      ),
+    ).toBe("19.1.0");
     for (const bad of [
       "19.1.0(unclosed",
       "19.1.0()",
       "19.1.0(yauzl@3.4.0)trailing",
       "19.1.0(yauzl@3.4.0) (extra@1.0.0)",
+      "19.1.0(arbitrary-nonsense)",
+      "19.1.0(pkg@not-semver)",
+      "19.1.0(@scope@1.0.0)",
+      "19.1.0(pkg@)",
+      "19.1.0(@1.0.0)",
+      "19.1.0(1.0.0)",
+      "19.1.0(pkg@1.0.0(bad-nested))",
+      "19.1.0(pkg@1.0.0())",
+      "19.1.0(53099322582c72ad721fbd1fa2d30be2)(yauzl@3.4.0)",
     ]) {
       expect(() =>
         resolveDevelopmentRuntimeVersionFromLockfile(

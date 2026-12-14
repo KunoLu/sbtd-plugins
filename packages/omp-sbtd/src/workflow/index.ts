@@ -4,7 +4,7 @@ export const workflowRouteIds = [
   "small-direct-change",
   "bugfix",
   "bdd-user-visible-change",
-  "trellis-managed-task",
+  "sbtd-managed-task",
   "legacy-safe-change",
   "refactoring-pass",
   "data-design-risk",
@@ -16,6 +16,25 @@ export const workflowRouteIds = [
 ] as const;
 
 export type WorkflowRouteId = (typeof workflowRouteIds)[number];
+
+/**
+ * Legacy persisted route IDs accepted only on read/deserialization and
+ * normalized to their canonical SBTD route ID.
+ */
+export const legacyWorkflowRouteAliases: Readonly<
+  Record<string, WorkflowRouteId>
+> = {
+  "trellis-managed-task": "sbtd-managed-task",
+};
+
+export function normalizeLegacyWorkflowRouteId(value: unknown): unknown {
+  if (
+    typeof value === "string" &&
+    Object.hasOwn(legacyWorkflowRouteAliases, value)
+  )
+    return legacyWorkflowRouteAliases[value];
+  return value;
+}
 export type DisciplineRequirement =
   | "required"
   | "recommended"
@@ -32,7 +51,7 @@ export const taskFactsSchema = z
     crossRepoScope: z.boolean(),
     domainAmbiguity: z.boolean(),
     durableRequirements: z.boolean(),
-    activeTrellisTask: z.boolean().optional().default(false),
+    activeSbtdTask: z.boolean().optional().default(false),
     review: z.boolean().optional().default(false),
     webRuntimeDiagnostics: z.boolean().optional().default(false),
     webE2ERegression: z.boolean().optional().default(false),
@@ -82,12 +101,12 @@ function selectRoute(facts: z.output<typeof taskFactsSchema>): WorkflowRouteId {
   )
     return "legacy-safe-change";
   if (
-    facts.activeTrellisTask ||
+    facts.activeSbtdTask ||
     facts.crossRepoScope ||
     facts.durableRequirements ||
     facts.domainAmbiguity
   )
-    return "trellis-managed-task";
+    return "sbtd-managed-task";
   return "small-direct-change";
 }
 
@@ -101,7 +120,7 @@ export function classifyTask(input: TaskFacts): SBTDClassification {
     ...(facts.productionPathRisk ? ["production-path-risk"] : []),
     ...(facts.crossRepoScope ? ["cross-repo-scope"] : []),
     ...(facts.domainAmbiguity ? ["domain-ambiguity"] : []),
-    ...(facts.activeTrellisTask ? ["active-trellis-task"] : []),
+    ...(facts.activeSbtdTask ? ["active-sbtd-task"] : []),
     ...(facts.review ? ["review-request"] : []),
     ...(facts.webRuntimeDiagnostics ? ["web-runtime-diagnostics"] : []),
     ...(facts.webE2ERegression ? ["web-e2e-regression"] : []),
@@ -136,8 +155,7 @@ export function classifyTask(input: TaskFacts): SBTDClassification {
 
 export interface ObjectiveTaskEvidence {
   readonly rootProjectFacts: boolean;
-  readonly trellisWorkflow: boolean;
-  readonly activeTrellisTask: boolean;
+  readonly activeSbtdTask: boolean;
   readonly persistedBddCoverage: boolean;
   readonly testAssetsPresent: boolean;
   readonly productionSource: boolean;
@@ -151,8 +169,7 @@ function classificationEvidenceReasons(
   if (evidence === undefined) return [];
   return [
     ...(evidence.rootProjectFacts ? ["root-project-facts-observed"] : []),
-    ...(evidence.trellisWorkflow ? ["trellis-workflow-observed"] : []),
-    ...(evidence.activeTrellisTask ? ["active-trellis-task-observed"] : []),
+    ...(evidence.activeSbtdTask ? ["active-sbtd-task-observed"] : []),
     ...(evidence.persistedBddCoverage ? ["persisted-bdd-observed"] : []),
     ...(evidence.testAssetsPresent ? ["test-assets-observed"] : []),
     ...(evidence.productionSource ? ["production-source-observed"] : []),
@@ -303,7 +320,7 @@ export function classifyTaskPrompt(
     releaseOrDeploy:
       semanticChangeIntent &&
       /\b(?:release|deploy|rollout)\b|(?:发布|部署|上线)/i.test(text),
-    activeTrellisTask: evidence?.activeTrellisTask === true,
+    activeSbtdTask: evidence?.activeSbtdTask === true,
     webRuntimeDiagnostics: explicitSpecialistRoute && webRuntimeDiagnostics,
     webE2ERegression: explicitSpecialistRoute && webE2ERegression,
     mobileE2E: explicitSpecialistRoute && mobileE2E,

@@ -1,4 +1,11 @@
-import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -161,5 +168,113 @@ describe("Feature: /sbtd doctor read-only languageTooling summary", () => {
       ready: false,
       status: "custom-lsp-required",
     });
+  });
+
+  it('Scenario: 字符串 "true" 不视为布尔 true，支持 flow mapping 与锚点别名', async () => {
+    const root = await mkdtemp(join(tmpdir(), "sbtd-lang-tooling-yaml-"));
+    roots.push(root);
+    const home = join(root, "home");
+    const project = join(root, "project");
+    await mkdir(join(home, ".omp", "agent"), { recursive: true });
+    await mkdir(project, { recursive: true });
+    await writeFile(join(project, "script.jl"), "x = 1\n", "utf8");
+
+    // Quoted "true" must NOT be treated as boolean true.
+    await writeFile(
+      join(home, ".omp", "agent", "config.yml"),
+      'astGrep:\n  enabled: "true"\n',
+      "utf8",
+    );
+    await writeFile(
+      join(home, ".omp", "agent", "lsp.yml"),
+      'servers: { julia-languageserver: { command: julia, disabled: "true", fileTypes: [".jl"] } }\n',
+      "utf8",
+    );
+    const quotedSummary = await inspectLanguageToolingReadOnly({
+      projectRoot: project,
+      homedir: home,
+      env: { PATH: "" },
+    });
+    expect(quotedSummary.astGrep.status).toBe("disabled");
+    expect(quotedSummary.lspConfigStatus).toBe("present");
+    expect(quotedSummary.detectedLanguages[0]).toMatchObject({
+      language: "julia",
+      customConfigured: true,
+      ready: true,
+    });
+
+    // Flow mapping + YAML anchors/aliases with real boolean true.
+    await writeFile(
+      join(home, ".omp", "agent", "config.yml"),
+      "defaults: &ast_defaults\n  enabled: true\nastGrep: *ast_defaults\n",
+      "utf8",
+    );
+    const aliasSummary = await inspectLanguageToolingReadOnly({
+      projectRoot: project,
+      homedir: home,
+      env: { PATH: "" },
+    });
+    expect(aliasSummary.astGrep.status).toBe("enabled");
+
+    // Inline flow mapping with boolean true.
+    await writeFile(
+      join(home, ".omp", "agent", "config.yml"),
+      "astGrep: { enabled: true }\n",
+      "utf8",
+    );
+    const flowSummary = await inspectLanguageToolingReadOnly({
+      projectRoot: project,
+      homedir: home,
+      env: { PATH: "" },
+    });
+    expect(flowSummary.astGrep.status).toBe("enabled");
+  });
+
+  it("Scenario: 拒绝 symlink 与超大 config.yml/lsp.yml 且诊断不泄露目标内容", async () => {
+    const root = await mkdtemp(join(tmpdir(), "sbtd-lang-tooling-sec-"));
+    roots.push(root);
+    const home = join(root, "home");
+    const project = join(root, "project");
+    await mkdir(join(home, ".omp", "agent"), { recursive: true });
+    await mkdir(project, { recursive: true });
+    await writeFile(join(project, "app.jl"), "x = 1\n", "utf8");
+
+    const secretTarget = join(root, "secret-target.yml");
+    await writeFile(
+      secretTarget,
+      "astGrep:\n  enabled: true\nsecretToken: TOP_SECRET_DO_NOT_LEAK\n",
+      "utf8",
+    );
+    await symlink(secretTarget, join(home, ".omp", "agent", "config.yml"));
+    await symlink(secretTarget, join(home, ".omp", "agent", "lsp.yml"));
+
+    const symlinkSummary = await inspectLanguageToolingReadOnly({
+      projectRoot: project,
+      homedir: home,
+      env: { PATH: "" },
+    });
+    expect(symlinkSummary.astGrep.status).toBe("unreadable");
+    expect(symlinkSummary.lspConfigStatus).toBe("unreadable");
+    const renderedSymlink = renderLanguageToolingDoctorBlock(symlinkSummary);
+    expect(renderedSymlink).not.toContain("TOP_SECRET_DO_NOT_LEAK");
+    expect(renderedSymlink).not.toContain("secret-target.yml");
+
+    // Oversized regular files (> 256 KiB) fail closed as unreadable.
+    await rm(join(home, ".omp", "agent", "config.yml"));
+    await rm(join(home, ".omp", "agent", "lsp.yml"));
+    const oversized = `astGrep:\n  enabled: true\n# ${"x".repeat(300 * 1024)}\n`;
+    await writeFile(
+      join(home, ".omp", "agent", "config.yml"),
+      oversized,
+      "utf8",
+    );
+    await writeFile(join(home, ".omp", "agent", "lsp.yml"), oversized, "utf8");
+    const oversizedSummary = await inspectLanguageToolingReadOnly({
+      projectRoot: project,
+      homedir: home,
+      env: { PATH: "" },
+    });
+    expect(oversizedSummary.astGrep.status).toBe("unreadable");
+    expect(oversizedSummary.lspConfigStatus).toBe("unreadable");
   });
 });

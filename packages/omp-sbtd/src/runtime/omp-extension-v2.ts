@@ -227,7 +227,7 @@ const ompExtensionV2EventSchemas: Readonly<
   before_agent_start: z
     .object({
       type: z.literal("before_agent_start"),
-      reason: z.enum(["prompt", "revive"]).optional(),
+      reason: z.enum(["prompt", "revive"]),
       prompt: z.string(),
       images: z.array(z.unknown()).optional(),
       systemPrompt: z.array(z.string()),
@@ -372,12 +372,33 @@ function ownDataString(payload: object, key: string): string | undefined {
   return typeof desc.value === "string" ? desc.value : undefined;
 }
 
+function hasValidOptionalOwnString(payload: object, key: string): boolean {
+  if (!Object.hasOwn(payload, key)) return true;
+  const desc = Object.getOwnPropertyDescriptor(payload, key);
+  if (desc === undefined || !("value" in desc)) return false;
+  return desc.value === undefined || typeof desc.value === "string";
+}
+
+function hasValidOptionalOwnNumber(payload: object, key: string): boolean {
+  if (!Object.hasOwn(payload, key)) return true;
+  const desc = Object.getOwnPropertyDescriptor(payload, key);
+  if (desc === undefined || !("value" in desc)) return false;
+  return (
+    desc.value === undefined ||
+    (typeof desc.value === "number" && Number.isFinite(desc.value))
+  );
+}
+
 function projectCredentialDisabled(payload: unknown): {
   readonly type: "credential_disabled";
   readonly provider: string;
 } {
   try {
-    if (typeof payload !== "object" || payload === null)
+    if (
+      typeof payload !== "object" ||
+      payload === null ||
+      Array.isArray(payload)
+    )
       throw new OmpExtensionV2EventRejection(
         "credential_disabled",
         "invalid-event-payload:invalid_type",
@@ -399,14 +420,14 @@ function projectCredentialDisabled(payload: unknown): {
           "invalid-event-payload:unrecognized_keys",
         );
     }
-    if (Object.hasOwn(payload, "type")) {
-      const type = ownDataString(payload, "type");
-      if (type !== "credential_disabled")
-        throw new OmpExtensionV2EventRejection(
-          "credential_disabled",
-          "invalid-event-payload:invalid_value",
-        );
-    }
+    const type = ownDataString(payload, "type");
+    if (type !== "credential_disabled")
+      throw new OmpExtensionV2EventRejection(
+        "credential_disabled",
+        Object.hasOwn(payload, "type")
+          ? "invalid-event-payload:invalid_value"
+          : "invalid-event-payload:missing-key:type",
+      );
     const provider = ownDataString(payload, "provider");
     if (provider === undefined || provider.length === 0)
       throw new OmpExtensionV2EventRejection(
@@ -417,6 +438,17 @@ function projectCredentialDisabled(payload: unknown): {
       throw new OmpExtensionV2EventRejection(
         "credential_disabled",
         "invalid-event-payload:missing-key:disabledCause",
+      );
+    if (
+      !hasValidOptionalOwnNumber(payload, "credentialId") ||
+      !hasValidOptionalOwnString(payload, "email") ||
+      !hasValidOptionalOwnString(payload, "accountId") ||
+      !hasValidOptionalOwnString(payload, "orgId") ||
+      !hasValidOptionalOwnString(payload, "orgName")
+    )
+      throw new OmpExtensionV2EventRejection(
+        "credential_disabled",
+        "invalid-event-payload:invalid_type",
       );
     return { type: "credential_disabled", provider };
   } catch (error) {

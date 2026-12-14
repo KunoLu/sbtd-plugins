@@ -691,4 +691,43 @@ describe("Feature: SBTD 控制引导", () => {
       ]),
     );
   });
+
+  it("Scenario: 反序列化兼容既有持久化 trellis-managed-task 并归一为 sbtd-managed-task", () => {
+    const legacyPersisted = {
+      ...defaultSessionState("2026-07-25T00:00:00.000Z"),
+      route: "trellis-managed-task",
+      classification: {
+        sdd: "not-needed",
+        bdd: "not-needed",
+        tdd: "not-needed",
+        ddd: "not-needed",
+        route: "trellis-managed-task",
+        reasons: ["active-trellis-task"],
+        userVisibleBehavior: false,
+        existingProductionCode: false,
+        existingBehaviorBug: false,
+        dataRisk: false,
+        productionPathRisk: false,
+        crossRepoScope: false,
+        legacySafetyRisk: false,
+        releaseOrDeploy: false,
+      },
+    };
+    const restoredFromCustom = restoreSessionState([
+      { customType: SBTD_STATE_CUSTOM_TYPE, data: legacyPersisted },
+    ]);
+    expect(restoredFromCustom.route).toBe("sbtd-managed-task");
+    expect(restoredFromCustom.classification?.route).toBe("sbtd-managed-task");
+
+    const restoredFromCompaction = restoreSessionState([
+      {
+        type: "compaction",
+        preserveData: { [SBTD_STATE_COMPACTION_KEY]: legacyPersisted },
+      },
+    ]);
+    expect(restoredFromCompaction.route).toBe("sbtd-managed-task");
+    expect(restoredFromCompaction.classification?.route).toBe(
+      "sbtd-managed-task",
+    );
+  });
 });

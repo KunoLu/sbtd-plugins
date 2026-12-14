@@ -49,7 +49,7 @@ const ROUTE_IDS = [
   "small-direct-change",
   "bugfix",
   "bdd-user-visible-change",
-  "trellis-managed-task",
+  "sbtd-managed-task",
   "legacy-safe-change",
   "refactoring-pass",
   "data-design-risk",
@@ -1548,10 +1548,82 @@ function stripMatchingYamlQuotes(raw: string): string {
   return trimmed;
 }
 
+const PNPM_PEER_PACKAGE_NAME_PATTERN =
+  /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/;
+const PNPM_PEER_VERSION_PATTERN =
+  /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
+const PNPM_PEER_HASH_PATTERN = /^[0-9a-f]{32}$/;
+const MAX_PNPM_PEER_NESTING = 8;
+
+function isValidPnpmPeerGroupContent(
+  content: string,
+  depth: number,
+  allowHash: boolean,
+): boolean {
+  if (
+    depth > MAX_PNPM_PEER_NESTING ||
+    content.length === 0 ||
+    /\s/.test(content)
+  )
+    return false;
+  if (allowHash && PNPM_PEER_HASH_PATTERN.test(content)) return true;
+  const firstParen = content.indexOf("(");
+  const head = firstParen === -1 ? content : content.slice(0, firstParen);
+  const nestedSuffix = firstParen === -1 ? "" : content.slice(firstParen);
+  const atIndex = head.lastIndexOf("@");
+  if (atIndex <= 0) return false;
+  const packageName = head.slice(0, atIndex);
+  const version = head.slice(atIndex + 1);
+  if (
+    !PNPM_PEER_PACKAGE_NAME_PATTERN.test(packageName) ||
+    !PNPM_PEER_VERSION_PATTERN.test(version)
+  )
+    return false;
+  if (nestedSuffix.length === 0) return true;
+  return parsePnpmPeerSuffixGroups(nestedSuffix, depth + 1, false);
+}
+
+function parsePnpmPeerSuffixGroups(
+  suffix: string,
+  depth: number,
+  allowSingleHashGroup: boolean,
+): boolean {
+  if (depth > MAX_PNPM_PEER_NESTING || suffix.length === 0 || suffix[0] !== "(")
+    return false;
+  const groups: string[] = [];
+  let index = 0;
+  while (index < suffix.length) {
+    if (suffix[index] !== "(") return false;
+    let parenDepth = 0;
+    const start = index + 1;
+    let end = -1;
+    for (let cursor = index; cursor < suffix.length; cursor += 1) {
+      const ch = suffix[cursor];
+      if (ch === "(") parenDepth += 1;
+      else if (ch === ")") {
+        parenDepth -= 1;
+        if (parenDepth === 0) {
+          end = cursor;
+          break;
+        }
+      }
+    }
+    if (end === -1) return false;
+    groups.push(suffix.slice(start, end));
+    index = end + 1;
+  }
+  if (groups.length === 0) return false;
+  const allowHash = allowSingleHashGroup && groups.length === 1;
+  return groups.every((group) =>
+    isValidPnpmPeerGroupContent(group, depth, allowHash),
+  );
+}
+
 /**
  * Strip valid pnpm peer-dependency suffix groups (for example
- * `19.1.0(yauzl@3.4.0)` or `19.1.0(a@1.0.0(b@2.0.0))(yauzl@3.4.0)`) and return
- * the base semver string, or `undefined` if any suffix is malformed.
+ * `19.1.0(yauzl@3.4.0)`, `19.1.0(@scope/pkg@1.0.0(b@2.0.0))(yauzl@3.4.0)`, or
+ * pnpm's 32-hex hashed peer-set suffix) and return the base semver string, or
+ * `undefined` if any suffix is malformed.
  */
 function extractLockfileBaseVersion(rawVersion: string): string | undefined {
   const unquoted = stripMatchingYamlQuotes(rawVersion);
@@ -1560,29 +1632,7 @@ function extractLockfileBaseVersion(rawVersion: string): string | undefined {
   const base = unquoted.slice(0, firstParen);
   const suffix = unquoted.slice(firstParen);
   if (base.length === 0 || /\s/.test(suffix)) return undefined;
-  let depth = 0;
-  let groupContentLength = 0;
-  for (let index = 0; index < suffix.length; index += 1) {
-    const ch = suffix[index];
-    if (ch === "(") {
-      if (depth === 0) groupContentLength = 0;
-      else groupContentLength += 1;
-      depth += 1;
-    } else if (ch === ")") {
-      depth -= 1;
-      if (depth < 0) return undefined;
-      if (depth === 0) {
-        if (groupContentLength === 0) return undefined;
-        // Any remaining characters must immediately start another `(...)` group.
-        if (index + 1 < suffix.length && suffix[index + 1] !== "(")
-          return undefined;
-      } else groupContentLength += 1;
-    } else {
-      if (depth === 0) return undefined;
-      groupContentLength += 1;
-    }
-  }
-  return depth === 0 ? base : undefined;
+  return parsePnpmPeerSuffixGroups(suffix, 0, true) ? base : undefined;
 }
 
 export function resolveDevelopmentRuntimeVersionFromLockfile(

@@ -15,7 +15,10 @@ import {
   type OnboardRecovery,
   type OnboardService,
 } from "../src/onboard/index.ts";
-import type { CanonicalOnboardRuntime } from "../src/onboard/python-runtime.ts";
+import {
+  type CanonicalOnboardRuntime,
+  createCanonicalOnboardRuntime,
+} from "../src/onboard/python-runtime.ts";
 
 const projectRoot = "/work/project";
 const agentDirectory = "/work/agent";
@@ -439,5 +442,229 @@ describe("Feature: SBTD 控制引导", () => {
       kind: "stale",
       participants: {},
     });
+  });
+
+  it("Scenario: composite 区分 committed-cleanup-incomplete / rollback-failed / outcome-unknown 并隐藏私有 vault 路径", async () => {
+    const mcpPath = resolve(agentDirectory, "mcp.json");
+    const globalSkillsDirectory = resolve(agentDirectory, "..", "skills");
+    for (const scenario of [
+      {
+        status: "committed-cleanup-incomplete" as const,
+        rollbackPath: null,
+        retainedPaths: [
+          resolve(globalSkillsDirectory, ".sbtd-external-staging-1"),
+          "/Users/private-owner/.sbtd/vault/secret-backup",
+        ],
+        rollbackErrors: [],
+        expectDetail: /committed-cleanup-incomplete.*committed/i,
+        forbidDetail: /restored/i,
+      },
+      {
+        status: "rollback-failed" as const,
+        rollbackPath: resolve(
+          globalSkillsDirectory,
+          ".sbtd-external-rollback-2",
+        ),
+        retainedPaths: ["/private/vault/rollback-copy"],
+        rollbackErrors: ["restore failed"],
+        expectDetail: /rollback-failed.*1 error/i,
+        forbidDetail: /prior targets were restored/i,
+      },
+      {
+        status: "outcome-unknown" as const,
+        rollbackPath: resolve(
+          globalSkillsDirectory,
+          ".sbtd-external-rollback-3",
+        ),
+        retainedPaths: [
+          resolve(globalSkillsDirectory, ".sbtd-external-staging-3"),
+          "/home/user/private-vault/record",
+        ],
+        rollbackErrors: [],
+        expectDetail: /outcome-unknown.*could not be confirmed/i,
+        forbidDetail: /prior targets were restored/i,
+      },
+    ]) {
+      const files = memoryFiles({
+        [mcpPath]: JSON.stringify({ mcpServers: {} }),
+      });
+      const runtime: CanonicalOnboardRuntime = {
+        async run(request) {
+          if (request.kind === "check-omp-cli") {
+            return {
+              mode: "check-agent-cli",
+              platform: "oh-my-pi",
+              label: "Oh My Pi",
+              command: "omp",
+              path: "/bin/omp",
+              version: "19.1.0",
+              installed: true,
+              npmPackage: "@oh-my-pi/pi-coding-agent",
+              installCommand: "npm install -g @oh-my-pi/pi-coding-agent",
+              verifyCommand: "omp --version",
+              advice: "verified",
+            };
+          }
+          return {
+            mode: "install-external-skills",
+            scope: "global",
+            requestedSource: "auto",
+            targetDir: request.globalSkillsDirectory,
+            forceOverwriteExisting: true,
+            backupExistingTargets: "temporary-rollback",
+            replaceFlagProvided: false,
+            results: [
+              {
+                name: "tdd",
+                repo: "https://github.com/mattpocock/skills.git",
+                target: resolve(request.globalSkillsDirectory, "tdd"),
+                status:
+                  scenario.status === "committed-cleanup-incomplete"
+                    ? "replaced"
+                    : "failed",
+                phase: "commit",
+                sourceUsed: "stable",
+                sourceRevision: "4222b15cc0e101bfe3489f1cebc0e5bfb4d1bddb",
+                stableSet: "2026-11-11.1",
+                fallbackReason: null,
+                ...(scenario.status === "committed-cleanup-incomplete"
+                  ? { replacedExisting: true }
+                  : { error: "interrupted" }),
+              },
+            ],
+            transaction: {
+              status: scenario.status,
+              rolledBack: false,
+              rollbackErrors: scenario.rollbackErrors,
+              rollbackPath: scenario.rollbackPath,
+              retainedPaths: scenario.retainedPaths,
+            },
+          };
+        },
+      };
+      const service = createCompositeOnboardService({
+        agents: agents(),
+        scope: "all",
+        projectRoot,
+        agentDirectory,
+        globalSkillsDirectory,
+        kitBundledSkillsRoot: resolve(agentDirectory, "kit-bundled-skills"),
+        mcpConfigPath: mcpPath,
+        identity,
+        onboardProfileId: "omp-p0-standard-v1",
+        route: "auto",
+        runtime,
+        files,
+        now: () => now,
+        operationId: () => "composite-operation",
+        process: {
+          async exec() {
+            return { stdout: "", stderr: "", code: 0, killed: false };
+          },
+        },
+      });
+      const plan = await service.plan({});
+      const approvals = emptyApprovalSet();
+      approvals["managed-files"] = true;
+      const applied = await service.apply(plan, approvals);
+
+      expect(applied.kind).toBe("partial");
+      expect(applied.reloadRequired).toBe(true);
+      expect(applied.participants.skills.status).toBe("failed");
+      expect(applied.participants.skills.detail).toMatch(scenario.expectDetail);
+      expect(applied.participants.skills.detail).not.toMatch(
+        scenario.forbidDetail,
+      );
+      // Out-of-scope / private vault paths are never leaked into residuals or detail.
+      expect(applied.participants.skills.detail).not.toContain("vault");
+      expect(applied.residuals.join("\n")).not.toContain("vault");
+      expect(applied.residuals).toContain("<redacted-retained-path>");
+    }
+  });
+
+  it("Scenario: composite 通过真实 Python 适配层在写前缺 PyYAML 时阻断且不触发写入", async () => {
+    const mcpPath = resolve(agentDirectory, "mcp.json");
+    const files = memoryFiles({
+      [mcpPath]: JSON.stringify({ mcpServers: {} }),
+    });
+    const invokedCommands: string[][] = [];
+    const runtimeRoot = resolve(
+      "upstream/vendor/sbtd-workflow-kit-upstream/sbtd-workflow-onboard",
+    );
+    const runtimeScriptSha256 =
+      "aea510c50475cfd68d0b79acd5203b9f072ed3d552e348b69723366c6aea797a";
+    const runtime = await createCanonicalOnboardRuntime({
+      runtimeRoot,
+      runtimeScriptSha256,
+      process: {
+        async exec(command, args) {
+          invokedCommands.push([command, ...args]);
+          if (args[0] === "-I" && args[1] === "-B" && args[2] === "-c") {
+            return {
+              stdout: JSON.stringify({ missingPackages: ["PyYAML"] }),
+              stderr: "",
+              code: 0,
+              killed: false,
+            };
+          }
+          if (args[1] === "check-agent-cli") {
+            return {
+              stdout: JSON.stringify({
+                mode: "check-agent-cli",
+                platform: "oh-my-pi",
+                label: "Oh My Pi",
+                command: "omp",
+                path: "/bin/omp",
+                version: "19.1.0",
+                installed: true,
+                npmPackage: "@oh-my-pi/pi-coding-agent",
+                installCommand: "npm install -g @oh-my-pi/pi-coding-agent",
+                verifyCommand: "omp --version",
+                advice: "verified",
+              }),
+              stderr: "",
+              code: 0,
+              killed: false,
+            };
+          }
+          throw new Error("onboard.py install-external-skills must not run");
+        },
+      },
+    });
+    const service = createCompositeOnboardService({
+      agents: agents(),
+      scope: "all",
+      projectRoot,
+      agentDirectory,
+      globalSkillsDirectory: resolve(agentDirectory, "..", "skills"),
+      kitBundledSkillsRoot: resolve(agentDirectory, "kit-bundled-skills"),
+      mcpConfigPath: mcpPath,
+      identity,
+      onboardProfileId: "omp-p0-standard-v1",
+      route: "auto",
+      runtime,
+      files,
+      now: () => now,
+      operationId: () => "composite-operation",
+      process: {
+        async exec() {
+          return { stdout: "", stderr: "", code: 0, killed: false };
+        },
+      },
+    });
+    const plan = await service.plan({});
+    const approvals = emptyApprovalSet();
+    approvals["managed-files"] = true;
+    const applied = await service.apply(plan, approvals);
+
+    expect(applied.kind).toBe("partial");
+    expect(applied.participants.skills.status).toBe("blocked");
+    expect(applied.participants.skills.detail).toContain(
+      "MISSING_DEPENDENCIES",
+    );
+    expect(applied.participants.skills.detail).toContain("PyYAML");
+    expect(
+      invokedCommands.some((args) => args.includes("install-external-skills")),
+    ).toBe(false);
   });
 });

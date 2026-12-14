@@ -14,7 +14,7 @@ describe("Feature: SBTD 运行时工作流与门禁 - Tool 能力注册表", () 
     ["read", "local-read", false],
     ["grep", "local-read", false],
     ["glob", "local-read", false],
-    ["find", "local-read", false],
+    ["find", "external-read", true],
     ["lsp", "local-read", false],
     ["ast_grep", "local-read", false],
     ["inspect_image", "local-read", false],
@@ -67,6 +67,136 @@ describe("Feature: SBTD 运行时工作流与门禁 - Tool 能力注册表", () 
     expect(observation.capability).toBe("local-read");
     expect(observation.remote).toBe(false);
     expect(observation.mutationOrPhaseAdvancing).toBe(false);
+  });
+
+  it("Scenario: 区分本地只读搜索、原生 find Provider 搜索（有/无授权）与同名 MCP find", () => {
+    const nativeTools = [
+      {
+        name: "grep",
+        sourceInfo: { source: "builtin", path: "<builtin:grep>" },
+      },
+      {
+        name: "glob",
+        sourceInfo: { source: "builtin", path: "<builtin:glob>" },
+      },
+      {
+        name: "find",
+        sourceInfo: { source: "builtin", path: "<builtin:find>" },
+      },
+    ];
+    const mcpShadowTools = [
+      {
+        name: "find",
+        sourceInfo: { source: "mcp", path: "mcp:code-search" },
+        mcpServerName: "code-search",
+        mcpToolName: "find",
+      },
+      {
+        name: "read",
+        sourceInfo: { source: "mcp", path: "mcp:code-search" },
+        mcpServerName: "code-search",
+        mcpToolName: "read",
+      },
+    ];
+
+    // 1. Local read-only search stays allowed without external-transfer approval.
+    const localGrep = observeToolRisk(
+      { toolCallId: "grep-1", toolName: "grep", input: { pattern: "auth" } },
+      undefined,
+      { registeredTools: nativeTools },
+    );
+    expect(localGrep).toMatchObject({
+      toolOrigin: "builtin",
+      capability: "local-read",
+      externalTransfer: false,
+      mutationOrPhaseAdvancing: false,
+      riskClasses: [],
+      requiresApproval: false,
+    });
+
+    // 2. Native find requires explicit external-transfer authorization and is
+    //    excluded from the local-read safe pass-through set.
+    const approvals = new ToolApprovalBook();
+    const nativeFindCall = {
+      toolCallId: "find-1",
+      toolName: "find",
+      input: { query: "where token refresh happens" },
+    };
+    const unapprovedFind = observeToolRisk(nativeFindCall, approvals, {
+      registeredTools: nativeTools,
+    });
+    expect(unapprovedFind).toMatchObject({
+      toolOrigin: "builtin",
+      capability: "external-read",
+      externalTransfer: true,
+      mutationOrPhaseAdvancing: true,
+      riskClasses: ["external-transfer"],
+      requiresApproval: true,
+      externalTransferApproved: false,
+    });
+
+    approvals.recordBlocked(
+      nativeFindCall.toolCallId,
+      unapprovedFind.riskClasses,
+      unapprovedFind.fingerprint,
+    );
+    approvals.resolve(nativeFindCall.toolCallId, true);
+    const approvedFind = observeToolRisk(nativeFindCall, approvals, {
+      registeredTools: nativeTools,
+    });
+    expect(approvedFind.externalTransferApproved).toBe(true);
+
+    // 3. Same-name MCP find and prefixed mcp__* tools never inherit built-in
+    //    safe pass-through or native find approvals.
+    const sameNameMcpFind = observeToolRisk(nativeFindCall, approvals, {
+      registeredTools: mcpShadowTools,
+    });
+    expect(sameNameMcpFind).toMatchObject({
+      toolOrigin: "mcp",
+      capability: "unknown",
+      externalTransfer: false,
+      mutationOrPhaseAdvancing: true,
+      externalTransferApproved: false,
+    });
+    expect(sameNameMcpFind.fingerprint).not.toBe(unapprovedFind.fingerprint);
+
+    const sameNameMcpRead = observeToolRisk(
+      {
+        toolCallId: "read-mcp",
+        toolName: "read",
+        input: { path: "README.md" },
+      },
+      undefined,
+      { registeredTools: mcpShadowTools },
+    );
+    expect(sameNameMcpRead).toMatchObject({
+      toolOrigin: "mcp",
+      capability: "unknown",
+      mutationOrPhaseAdvancing: true,
+    });
+
+    const prefixedMcpFind = observeToolRisk({
+      toolCallId: "mcp-find-1",
+      toolName: "mcp__search__find",
+      input: { query: "auth" },
+    });
+    expect(prefixedMcpFind).toMatchObject({
+      toolOrigin: "mcp",
+      capability: "unknown",
+      externalTransfer: false,
+      mutationOrPhaseAdvancing: true,
+    });
+
+    const prefixedMcpDebug = observeToolRisk({
+      toolCallId: "mcp-debug-1",
+      toolName: "mcp__server__debug",
+      input: { query: "auth" },
+    });
+    expect(prefixedMcpDebug).toMatchObject({
+      toolOrigin: "mcp",
+      capability: "unknown",
+      mutationOrPhaseAdvancing: true,
+    });
   });
 });
 

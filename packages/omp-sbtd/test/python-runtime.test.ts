@@ -13,12 +13,20 @@ const runtimeRoot = resolve(
 const runtimeScriptSha256 =
   "aea510c50475cfd68d0b79acd5203b9f072ed3d552e348b69723366c6aea797a";
 
-function processFor(result: {
-  readonly stdout: string;
-  readonly stderr?: string;
-  readonly code?: number | null;
-  readonly killed?: boolean;
-}) {
+function processFor(
+  result: {
+    readonly stdout: string;
+    readonly stderr?: string;
+    readonly code?: number | null;
+    readonly killed?: boolean;
+  },
+  preflightResult: {
+    readonly stdout: string;
+    readonly stderr?: string;
+    readonly code?: number | null;
+    readonly killed?: boolean;
+  } = { stdout: JSON.stringify({ missingPackages: [] }), code: 0 },
+) {
   const calls: Array<{
     command: string;
     args: readonly string[];
@@ -27,6 +35,14 @@ function processFor(result: {
   const process: CanonicalOnboardProcess = {
     async exec(command, args, options) {
       calls.push({ command, args, options });
+      if (args[0] === "-I" && args[1] === "-B" && args[2] === "-c") {
+        return {
+          stdout: preflightResult.stdout,
+          stderr: preflightResult.stderr ?? "",
+          code: preflightResult.code ?? 0,
+          killed: preflightResult.killed ?? false,
+        };
+      }
       return {
         stdout: result.stdout,
         stderr: result.stderr ?? "",
@@ -131,7 +147,11 @@ describe("Feature: Canonical Python Onboard runtime", () => {
       transaction: { status: "committed" },
       results: [{ name: "tdd", status: "replaced" }],
     });
-    expect(calls[0]?.args.slice(1)).toEqual([
+    expect(calls).toHaveLength(2);
+    expect(calls[0]?.command).toBe("python3");
+    expect(calls[0]?.args.slice(0, 3)).toEqual(["-I", "-B", "-c"]);
+    expect(calls[1]?.command).toBe("python3");
+    expect(calls[1]?.args.slice(1)).toEqual([
       "install-external-skills",
       "--all",
       "--scope",
@@ -293,6 +313,132 @@ describe("Feature: Canonical Python Onboard runtime", () => {
       }),
     ).rejects.toMatchObject<Partial<CanonicalOnboardRuntimeError>>({
       code: "MALFORMED_OUTPUT",
+    });
+  });
+
+  it("Scenario: 写前使用同一 Python 解释器预检依赖，缺 PyYAML 时 fail-closed 且不调用 onboard.py", async () => {
+    const { process, calls } = processFor(
+      { stdout: installJson, code: 0 },
+      { stdout: JSON.stringify({ missingPackages: ["PyYAML"] }), code: 0 },
+    );
+    const runtime = await createCanonicalOnboardRuntime({
+      runtimeRoot,
+      runtimeScriptSha256,
+      process,
+      pythonExecutable: "/opt/venv/bin/python3",
+    });
+
+    await expect(
+      runtime.run({
+        kind: "install-stable-external-skills",
+        cwd: "/project",
+        globalSkillsDirectory: "/skills",
+      }),
+    ).rejects.toMatchObject<Partial<CanonicalOnboardRuntimeError>>({
+      code: "MISSING_DEPENDENCIES",
+      missingPackages: ["PyYAML"],
+    });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.command).toBe("/opt/venv/bin/python3");
+    expect(calls[0]?.args.slice(0, 3)).toEqual(["-I", "-B", "-c"]);
+  });
+
+  it.each([
+    "committed-cleanup-incomplete",
+    "rollback-failed",
+    "outcome-unknown",
+  ] as const)("Scenario: 退出码 1 且 stdout 含合法事务 JSON (%s) 时先解析校验并保留状态与路径", async (txStatus) => {
+    const payload = {
+      mode: "install-external-skills",
+      scope: "global",
+      requestedSource: "auto",
+      targetDir: "/skills",
+      forceOverwriteExisting: true,
+      backupExistingTargets: "temporary-rollback",
+      replaceFlagProvided: false,
+      plan: {},
+      results: [
+        {
+          name: "tdd",
+          repo: "https://github.com/mattpocock/skills.git",
+          target: "/skills/tdd",
+          status:
+            txStatus === "committed-cleanup-incomplete" ? "replaced" : "failed",
+          phase: "commit",
+          sourceUsed: "stable",
+          sourceRevision: "4222b15cc0e101bfe3489f1cebc0e5bfb4d1bddb",
+          stableSet: "2026-11-11.1",
+          fallbackReason: null,
+          ...(txStatus === "committed-cleanup-incomplete"
+            ? { replacedExisting: true }
+            : { error: "commit interrupted" }),
+        },
+      ],
+      transaction: {
+        status: txStatus,
+        rolledBack: false,
+        rollbackErrors:
+          txStatus === "rollback-failed" ? ["restore /skills/tdd failed"] : [],
+        rollbackPath: "/skills/.sbtd-external-rollback-abc",
+        retainedPaths: ["/skills/.sbtd-external-staging-xyz"],
+      },
+      postCheck: {},
+      installationReport: {},
+    };
+    const runtime = await createCanonicalOnboardRuntime({
+      runtimeRoot,
+      runtimeScriptSha256,
+      process: processFor({ stdout: JSON.stringify(payload), code: 1 }).process,
+    });
+
+    await expect(
+      runtime.run({
+        kind: "install-stable-external-skills",
+        cwd: "/project",
+        globalSkillsDirectory: "/skills",
+      }),
+    ).resolves.toMatchObject({
+      mode: "install-external-skills",
+      transaction: {
+        status: txStatus,
+        rollbackPath: "/skills/.sbtd-external-rollback-abc",
+        retainedPaths: ["/skills/.sbtd-external-staging-xyz"],
+      },
+    });
+  });
+
+  it("Scenario: 退出码 1 但 stdout 无合法事务 JSON 或宣称 committed 时仍 fail-closed", async () => {
+    const crashRuntime = await createCanonicalOnboardRuntime({
+      runtimeRoot,
+      runtimeScriptSha256,
+      process: processFor({
+        stdout: "Traceback (most recent call last):",
+        code: 1,
+      }).process,
+    });
+    await expect(
+      crashRuntime.run({
+        kind: "install-stable-external-skills",
+        cwd: "/project",
+        globalSkillsDirectory: "/skills",
+      }),
+    ).rejects.toMatchObject<Partial<CanonicalOnboardRuntimeError>>({
+      code: "PROCESS_FAILED",
+    });
+
+    const contradictoryCommitted = await createCanonicalOnboardRuntime({
+      runtimeRoot,
+      runtimeScriptSha256,
+      process: processFor({ stdout: installJson, code: 1 }).process,
+    });
+    await expect(
+      contradictoryCommitted.run({
+        kind: "install-stable-external-skills",
+        cwd: "/project",
+        globalSkillsDirectory: "/skills",
+      }),
+    ).rejects.toMatchObject<Partial<CanonicalOnboardRuntimeError>>({
+      code: "PROCESS_FAILED",
     });
   });
 });

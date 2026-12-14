@@ -21,7 +21,11 @@ function fillHostEvent(
     session_switch: { type: "session_switch" },
     session_branch: { type: "session_branch", reason: "branch" },
     session_tree: { type: "session_tree", newLeafId: null, oldLeafId: null },
-    before_agent_start: { type: "before_agent_start", systemPrompt: [] },
+    before_agent_start: {
+      type: "before_agent_start",
+      reason: "prompt",
+      systemPrompt: [],
+    },
     "session.compacting": {
       type: "session.compacting",
       sessionId: "session-test",
@@ -649,7 +653,6 @@ describe("Feature: SBTD 运行时工作流与门禁", () => {
       { toolName: "grep", input: { pattern: "TODO", path: "src" } },
       { toolName: "glob", input: { pattern: "src/**/*.ts" } },
       { toolName: "ast_grep", input: { pattern: "console.log($$$)" } },
-      { toolName: "mcp__gitnexus__debug", input: { query: "auth flow" } },
     ])
       await expect(
         events.get("tool_call")?.(fillHostEvent("tool_call", event), context),
@@ -672,30 +675,189 @@ describe("Feature: SBTD 运行时工作流与门禁", () => {
       sessionManager: { getBranch: () => entries },
     };
 
+    for (const blockedEvent of [
+      { toolName: "mcp__unknown__custom", input: { path: "src/app.ts" } },
+      { toolName: "mcp__gitnexus__debug", input: { query: "auth flow" } },
+      { toolName: "mcp__search__find", input: { query: "auth flow" } },
+      { toolName: "find", input: { query: "auth flow" } },
+      { toolName: "read", input: { path: "ssh://deploy-host/app/logs" } },
+    ]) {
+      await expect(
+        events.get("tool_call")?.(
+          fillHostEvent("tool_call", blockedEvent),
+          context,
+        ),
+      ).resolves.toMatchObject({
+        block: true,
+        reason: expect.stringContaining("preflight-only"),
+      });
+    }
+  });
+
+  it("Scenario: 原生 find 在 active 下需外部传输授权，同名 MCP find 不继承原生安全放行", async () => {
+    const makeManagedEntries = (): unknown[] => [
+      {
+        customType: SBTD_STATE_CUSTOM_TYPE,
+        data: {
+          ...defaultSessionState("2026-07-25T00:00:00.000Z"),
+          runtimeMode: "enforced",
+          environmentObservation: {
+            observedAt: "2026-07-25T00:00:00.000Z",
+            mode: "managed",
+            evidence: ["managed"],
+            repairPath: "/sbtd doctor",
+          },
+        },
+      },
+    ];
+    const registerWithTools = (
+      entries: unknown[],
+      registeredTools: readonly Record<string, unknown>[],
+    ) => {
+      const events = new Map<
+        string,
+        (event: unknown, ctx: unknown) => Promise<unknown>
+      >();
+      extension({
+        zod: z,
+        registerCommand() {},
+        registerTool() {},
+        getAllTools: () => registeredTools,
+        on(
+          name: string,
+          handler: (event: unknown, ctx: unknown) => Promise<unknown>,
+        ) {
+          events.set(name, handler);
+        },
+        appendEntry(customType: string, data: unknown) {
+          entries.push({ customType, data });
+        },
+        async exec() {
+          return { code: 0, killed: false, stderr: "", stdout: "" };
+        },
+      } as never);
+      return events;
+    };
+
+    // Active session with native built-in tools: grep allowed, native find requires
+    // explicit external-transfer approval.
+    const activeEntries = makeManagedEntries();
+    const activeEvents = registerWithTools(activeEntries, [
+      {
+        name: "grep",
+        sourceInfo: { source: "builtin", path: "<builtin:grep>" },
+      },
+      {
+        name: "find",
+        sourceInfo: { source: "builtin", path: "<builtin:find>" },
+      },
+    ]);
+    const activeCtx = {
+      cwd: "/project",
+      sessionManager: {
+        getSessionId: () => "find-native-session",
+        getBranch: () => activeEntries,
+      },
+    };
     await expect(
-      events.get("tool_call")?.(
+      activeEvents.get("tool_call")?.(
         fillHostEvent("tool_call", {
-          toolName: "mcp__unknown__custom",
-          input: { path: "src/app.ts" },
+          toolCallId: "grep-call",
+          toolName: "grep",
+          input: { pattern: "auth" },
         }),
-        context,
+        activeCtx,
       ),
-    ).resolves.toMatchObject({
-      block: true,
-      reason: expect.stringContaining("preflight-only"),
+    ).resolves.toBeUndefined();
+
+    const nativeFindEvent = fillHostEvent("tool_call", {
+      toolCallId: "find-call-1",
+      toolName: "find",
+      input: { query: "Locate JWT verification" },
     });
     await expect(
-      events.get("tool_call")?.(
-        fillHostEvent("tool_call", {
-          toolName: "read",
-          input: { path: "ssh://deploy-host/app/logs" },
-        }),
-        context,
-      ),
+      activeEvents.get("tool_call")?.(nativeFindEvent, activeCtx),
     ).resolves.toMatchObject({
       block: true,
-      reason: expect.stringContaining("preflight-only"),
+      reason: expect.stringContaining("external-transfer-requires-approval"),
     });
+
+    await activeEvents.get("tool_approval_resolved")?.(
+      fillHostEvent("tool_approval_resolved", {
+        toolCallId: "find-call-1",
+        toolName: "find",
+        approved: true,
+      }),
+      activeCtx,
+    );
+    await expect(
+      activeEvents.get("tool_call")?.(nativeFindEvent, activeCtx),
+    ).resolves.toBeUndefined();
+    await activeEvents.get("tool_result")?.(
+      fillHostEvent("tool_result", {
+        toolCallId: "find-call-1",
+        toolName: "find",
+      }),
+      activeCtx,
+    );
+    // One-shot approval is consumed after tool_result.
+    await expect(
+      activeEvents.get("tool_call")?.(nativeFindEvent, activeCtx),
+    ).resolves.toMatchObject({
+      block: true,
+      reason: expect.stringContaining("external-transfer-requires-approval"),
+    });
+
+    // Preflight-only session where MCP registers a same-name `find` and `read`:
+    // both fail closed and never inherit native safe pass-through.
+    const preflightEntries: unknown[] = [
+      {
+        customType: SBTD_STATE_CUSTOM_TYPE,
+        data: {
+          ...defaultSessionState("2026-07-25T00:00:00.000Z"),
+          runtimeMode: "enforced",
+        },
+      },
+    ];
+    const mcpEvents = registerWithTools(preflightEntries, [
+      {
+        name: "find",
+        sourceInfo: { source: "mcp", path: "mcp:ext-search" },
+        mcpServerName: "ext-search",
+        mcpToolName: "find",
+      },
+      {
+        name: "read",
+        sourceInfo: { source: "mcp", path: "mcp:ext-search" },
+        mcpServerName: "ext-search",
+        mcpToolName: "read",
+      },
+    ]);
+    const preflightCtx = {
+      cwd: "/project",
+      sessionManager: {
+        getSessionId: () => "find-mcp-session",
+        getBranch: () => preflightEntries,
+      },
+    };
+    for (const mcpEvent of [
+      { toolCallId: "mcp-same-find", toolName: "find", input: { query: "a" } },
+      {
+        toolCallId: "mcp-same-read",
+        toolName: "read",
+        input: { path: "a.ts" },
+      },
+    ]) {
+      await expect(
+        mcpEvents.get("tool_call")?.(
+          fillHostEvent("tool_call", mcpEvent),
+          preflightCtx,
+        ),
+      ).resolves.toMatchObject({
+        block: true,
+        reason: expect.stringContaining("preflight-only"),
+      });
+    }
   });
 
   it("Scenario: 混合公开配置的读取不被误判为秘密访问", async () => {

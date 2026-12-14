@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { resolve } from "node:path";
+import { relative, resolve, sep } from "node:path";
 import { z } from "zod";
 import {
   applyCertifiedLeftoverCleanup,
@@ -17,6 +17,48 @@ import {
   type CanonicalOnboardRuntime,
   CanonicalOnboardRuntimeError,
 } from "./python-runtime.js";
+
+const REDACTED_RETAINED_PATH = "<redacted-retained-path>";
+
+function sanitizeExternalRetainedPath(
+  candidate: string,
+  allowedRoot: string,
+): string {
+  const normalizedRoot = resolve(allowedRoot);
+  const normalizedCandidate = resolve(candidate);
+  const rel = relative(normalizedRoot, normalizedCandidate);
+  const insideAllowedRoot =
+    rel.length > 0 && rel !== ".." && !rel.startsWith(`..${sep}`);
+  const looksLikePrivateVault =
+    /(?:^|[/\\])(?:\.sbtd[/\\])?vault(?:[/\\]|$)/i.test(normalizedCandidate);
+  if (!insideAllowedRoot || looksLikePrivateVault)
+    return REDACTED_RETAINED_PATH;
+  return normalizedCandidate;
+}
+
+function collectSanitizedTransactionResiduals(
+  transaction: {
+    readonly status: string;
+    readonly rollbackPath: string | null;
+    readonly retainedPaths?: readonly string[] | undefined;
+  },
+  allowedRoot: string,
+): string[] {
+  const rawPaths = [
+    ...(transaction.rollbackPath !== null ? [transaction.rollbackPath] : []),
+    ...(transaction.retainedPaths ?? []),
+  ];
+  const seen = new Set<string>();
+  const sanitized: string[] = [];
+  for (const path of rawPaths) {
+    const safe = sanitizeExternalRetainedPath(path, allowedRoot);
+    if (!seen.has(safe)) {
+      seen.add(safe);
+      sanitized.push(safe);
+    }
+  }
+  return sanitized;
+}
 
 const sha256 = (value: string): string =>
   createHash("sha256").update(value).digest("hex");
@@ -743,31 +785,91 @@ export function createCompositeOnboardService(
             const failed = result.results.filter(
               (entry) => "status" in entry && entry.status === "failed",
             );
-            const committed = result.transaction.status === "committed";
-            participants.skills = {
-              status: committed && failed.length === 0 ? "applied" : "failed",
-              detail: committed
-                ? `Replaced ${result.results.length} selected external Skill target(s) from the embedded stable set ${inputs.identity.stableSet}; rollback path: ${result.transaction.rollbackPath ?? "none"}.`
-                : `Skills transaction ended as ${result.transaction.status}; prior targets were restored where possible.`,
-            };
-            if (committed && failed.length === 0) reloadRequired = true;
-            if (result.transaction.rollbackPath !== null && !committed)
-              residuals.push(result.transaction.rollbackPath);
-            if (result.transaction.retainedPaths !== undefined)
-              residuals.push(...result.transaction.retainedPaths);
+            const committedEntries = result.results.filter(
+              (entry) =>
+                "phase" in entry &&
+                entry.phase === "commit" &&
+                (entry.status === "installed" || entry.status === "replaced"),
+            );
+            const tx = result.transaction;
+            const retainedResiduals = collectSanitizedTransactionResiduals(
+              tx,
+              globalSkillsDirectory,
+            );
+            const retainedSummary =
+              retainedResiduals.length > 0
+                ? ` Retained path(s): ${retainedResiduals.join(", ")}.`
+                : "";
+            if (tx.status === "committed" && failed.length === 0) {
+              participants.skills = {
+                status: "applied",
+                detail: `Replaced ${result.results.length} selected external Skill target(s) from the embedded stable set ${inputs.identity.stableSet}; rollback path: ${tx.rollbackPath === null ? "none" : sanitizeExternalRetainedPath(tx.rollbackPath, globalSkillsDirectory)}.`,
+              };
+              reloadRequired = true;
+            } else if (tx.status === "committed-cleanup-incomplete") {
+              participants.skills = {
+                status: "failed",
+                detail: `Skills transaction ended as committed-cleanup-incomplete: ${committedEntries.length} selected external Skill target(s) were committed from ${inputs.identity.stableSet}, but temporary cleanup did not finish; inspect and remove retained paths manually.${retainedSummary}`,
+              };
+              reloadRequired = true;
+              residuals.push(...retainedResiduals);
+            } else if (tx.status === "rollback-failed") {
+              participants.skills = {
+                status: "failed",
+                detail: `Skills transaction ended as rollback-failed: commit failed and automatic rollback encountered ${tx.rollbackErrors.length} error(s); targets may be partially modified and require manual recovery.${retainedSummary}`,
+              };
+              reloadRequired = true;
+              residuals.push(...retainedResiduals);
+            } else if (tx.status === "outcome-unknown") {
+              participants.skills = {
+                status: "failed",
+                detail: `Skills transaction ended as outcome-unknown: commit/rollback state could not be confirmed; inspect Skill targets and retained artifacts before retrying.${retainedSummary}`,
+              };
+              reloadRequired = true;
+              residuals.push(...retainedResiduals);
+            } else if (
+              tx.status === "rolled-back" ||
+              tx.status === "rolled-back-cleanup-incomplete"
+            ) {
+              participants.skills = {
+                status: "failed",
+                detail: `Skills transaction ended as ${tx.status}; prior targets were restored where possible.${retainedSummary}`,
+              };
+              residuals.push(...retainedResiduals);
+            } else {
+              participants.skills = {
+                status: "failed",
+                detail: `Skills transaction ended as ${tx.status}; no target is reported installed.${retainedSummary}`,
+              };
+              residuals.push(...retainedResiduals);
+            }
           } else
             participants.skills = {
               status: "failed",
               detail: "Canonical runtime returned an unexpected result.",
             };
         } catch (error) {
-          participants.skills = {
-            status: "failed",
-            detail:
-              error instanceof CanonicalOnboardRuntimeError
-                ? `Canonical Skills installation failed (${error.code}); no target is reported installed.`
-                : "Canonical Skills installation failed; no target is reported installed.",
-          };
+          if (
+            error instanceof CanonicalOnboardRuntimeError &&
+            error.code === "MISSING_DEPENDENCIES"
+          ) {
+            const missingDetail =
+              error.missingPackages.length > 0
+                ? ` (${error.missingPackages.join(", ")})`
+                : "";
+            participants.skills = {
+              status: "blocked",
+              detail: `Canonical Skills installation blocked before write (MISSING_DEPENDENCIES${missingDetail}); install required Python dependencies manually and rerun Onboard.`,
+            };
+          } else {
+            participants.skills = {
+              status: "failed",
+              detail:
+                error instanceof CanonicalOnboardRuntimeError
+                  ? `Canonical Skills installation failed (${error.code}); no target is reported installed.`
+                  : "Canonical Skills installation failed; no target is reported installed.",
+            };
+          }
         }
       }
 

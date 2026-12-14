@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { lstat, readdir, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { relative, resolve, sep } from "node:path";
+import { isAbsolute, relative, resolve, sep } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@oh-my-pi/pi-coding-agent";
 import { z } from "zod";
 import {
@@ -107,7 +107,11 @@ import {
   deriveEffectiveControlState,
   SBTD_STATE_COMPACTION_KEY,
 } from "./state/index.js";
-import { observeToolRisk, ToolApprovalBook } from "./tool-risk/index.js";
+import {
+  observeToolRisk,
+  ToolApprovalBook,
+  type VerifiedToolMetadata,
+} from "./tool-risk/index.js";
 import { getPluginVersion } from "./version.js";
 import {
   classifyTaskPrompt,
@@ -852,11 +856,50 @@ const bashToolCallSchema = z
 
 const toolCallSchema = z.object({ toolName: z.string() }).passthrough();
 
-function isMutationOrPhaseAdvancingTool(event: unknown): boolean {
-  // Capability registry seam (P1-04/P2-01): safe diagnostics (read/grep/glob/
-  // lsp/ast_grep/debug/recall/web_search/todo/ask) stay available in
-  // preflight-only/blocked; unknown tools and remote locators fail closed.
-  return observeToolRisk(event).mutationOrPhaseAdvancing;
+function readVerifiedToolMetadata(
+  pi: unknown,
+): readonly VerifiedToolMetadata[] | undefined {
+  const getAllTools = (pi as { readonly getAllTools?: unknown } | undefined)
+    ?.getAllTools;
+  if (typeof getAllTools !== "function") return undefined;
+  try {
+    const tools = (getAllTools as () => unknown)();
+    if (!Array.isArray(tools)) return [];
+    const verified: VerifiedToolMetadata[] = [];
+    for (const item of tools) {
+      if (typeof item !== "object" || item === null) continue;
+      const record = item as Record<string, unknown>;
+      if (typeof record.name !== "string" || record.name.length === 0) continue;
+      const rawSourceInfo =
+        typeof record.sourceInfo === "object" && record.sourceInfo !== null
+          ? (record.sourceInfo as Record<string, unknown>)
+          : undefined;
+      verified.push({
+        name: record.name,
+        ...(rawSourceInfo === undefined
+          ? {}
+          : {
+              sourceInfo: {
+                ...(typeof rawSourceInfo.source === "string"
+                  ? { source: rawSourceInfo.source }
+                  : {}),
+                ...(typeof rawSourceInfo.path === "string"
+                  ? { path: rawSourceInfo.path }
+                  : {}),
+              },
+            }),
+        ...(typeof record.mcpServerName === "string"
+          ? { mcpServerName: record.mcpServerName }
+          : {}),
+        ...(typeof record.mcpToolName === "string"
+          ? { mcpToolName: record.mcpToolName }
+          : {}),
+      });
+    }
+    return verified;
+  } catch {
+    return [];
+  }
 }
 
 function isPlanningArtifactTool(
@@ -892,10 +935,6 @@ function isPlanningArtifactTool(
     );
   });
 }
-function commandFromToolEvent(event: unknown): string | undefined {
-  return bashToolCallSchema.safeParse(event).data?.input.command;
-}
-
 function requiredBookGatesPassedForCurrentStage(
   state: SbtdSessionState,
 ): boolean | undefined {
@@ -1279,8 +1318,7 @@ async function observeObjectiveTaskEvidence(
   ]);
   return {
     rootProjectFacts,
-    trellisWorkflow: false,
-    activeTrellisTask: activeSbtdTask,
+    activeSbtdTask,
     persistedBddCoverage,
     testAssetsPresent: testRoot || testsRoot,
     productionSource: sourceRoot || packagesRoot,
@@ -1401,6 +1439,7 @@ interface SessionTransientState {
   activeClassification: SBTDClassification | undefined;
   activeClassificationObservedAt: number | undefined;
   activeAutomaticClassification: SBTDClassification | undefined;
+  revivedPendingBookGateCheck: boolean;
   blockedDeliveryFingerprint: string | undefined;
   readonly pendingEvidenceInvalidation: Set<string>;
 }
@@ -1433,6 +1472,7 @@ export default function extension(
         activeClassification: undefined,
         activeClassificationObservedAt: undefined,
         activeAutomaticClassification: undefined,
+        revivedPendingBookGateCheck: false,
         blockedDeliveryFingerprint: undefined,
         pendingEvidenceInvalidation: new Set<string>(),
       };
@@ -1507,6 +1547,30 @@ export default function extension(
       observedAt: new Date().toISOString(),
     });
   };
+  const resolveHostAgentDirectory = (): string => {
+    const hostGetAgentDir = (
+      pi as { readonly pi?: { readonly getAgentDir?: unknown } }
+    ).pi?.getAgentDir;
+    if (typeof hostGetAgentDir === "function") {
+      try {
+        const resolved = (hostGetAgentDir as () => unknown)();
+        if (
+          typeof resolved === "string" &&
+          resolved.length > 0 &&
+          isAbsolute(resolved)
+        ) {
+          return resolved;
+        }
+      } catch {
+        // Fall through to process-cwd-aligned resolution.
+      }
+    }
+    return resolveActiveOmpAgentDirectory({
+      homedir: homedir(),
+      cwd: process.cwd(),
+      env: process.env,
+    }).agentDirectory;
+  };
   const handleCommand: RuntimeControllerHandlers["handleCommand"] = async (
     args,
     ctx,
@@ -1542,11 +1606,7 @@ export default function extension(
     }
     let agentDirectory: string;
     try {
-      agentDirectory = resolveActiveOmpAgentDirectory({
-        homedir: homedir(),
-        cwd: ctx.cwd,
-        env: process.env,
-      }).agentDirectory;
+      agentDirectory = resolveHostAgentDirectory();
     } catch (error) {
       ctx.ui.notify(
         error instanceof Error
@@ -2560,11 +2620,7 @@ export default function extension(
     });
     try {
       const embedded = await loadEmbeddedKit(kitCacheKeyFor(ctx));
-      const agentDirectory = resolveActiveOmpAgentDirectory({
-        homedir: homedir(),
-        cwd: ctx.cwd,
-        env: process.env,
-      }).agentDirectory;
+      const agentDirectory = resolveHostAgentDirectory();
       const files = createNodeFileAdapter();
       const onboard = createOnboardService({
         projectRoot: ctx.cwd,
@@ -2631,29 +2687,58 @@ export default function extension(
           state.runtimeMode,
           state.environmentObservation.mode,
         );
-        const inferred =
-          effective === "active" && event.reason !== "revive"
-            ? classifyTaskPrompt(
-                event.prompt,
-                await observeObjectiveTaskEvidence(pi, ctx.cwd),
-              )
-            : undefined;
-        const classification =
-          inferred === undefined
-            ? undefined
-            : state.route === "auto"
-              ? inferred
-              : { ...inferred, route: state.route };
-        if (classification !== undefined)
-          state = service.recordWorkflow(
-            classification,
-            createBookGatePlan(classification),
-          );
         const transient = transientFor(ctx);
-        transient.activeClassification = classification;
-        transient.activeClassificationObservedAt =
-          classification === undefined ? undefined : Date.now();
-        transient.activeAutomaticClassification = inferred;
+        if (event.reason === "revive") {
+          // OMP 19.1.0 sends an empty-prompt `revive` after rebuilding a
+          // subagent extension, and the following agent-initiated wake turn
+          // skips the prompt hook. Preserve verified replayed classification
+          // and unpassed required Book Gates instead of clearing them.
+          const replayedClassification =
+            state.classification === undefined
+              ? undefined
+              : state.route === "auto"
+                ? state.classification
+                : { ...state.classification, route: state.route };
+          const preservedClassification =
+            replayedClassification ?? transient.activeClassification;
+          if (preservedClassification !== undefined) {
+            transient.activeClassification = preservedClassification;
+            transient.activeClassificationObservedAt ??= Date.now();
+          }
+          if (
+            transient.activeAutomaticClassification === undefined &&
+            state.route === "auto" &&
+            state.classification !== undefined
+          ) {
+            transient.activeAutomaticClassification = state.classification;
+          }
+          transient.revivedPendingBookGateCheck =
+            requiredBookGatesPassedForCurrentStage(state) === false;
+        } else {
+          const inferred =
+            effective === "active"
+              ? classifyTaskPrompt(
+                  event.prompt,
+                  await observeObjectiveTaskEvidence(pi, ctx.cwd),
+                )
+              : undefined;
+          const classification =
+            inferred === undefined
+              ? undefined
+              : state.route === "auto"
+                ? inferred
+                : { ...inferred, route: state.route };
+          if (classification !== undefined)
+            state = service.recordWorkflow(
+              classification,
+              createBookGatePlan(classification),
+            );
+          transient.activeClassification = classification;
+          transient.activeClassificationObservedAt =
+            classification === undefined ? undefined : Date.now();
+          transient.activeAutomaticClassification = inferred;
+          transient.revivedPendingBookGateCheck = false;
+        }
         const embedded = await loadEmbeddedKit(kitCacheKeyFor(ctx));
         return {
           systemPrompt: [
@@ -2685,15 +2770,19 @@ export default function extension(
         state.runtimeMode,
         state.environmentObservation.mode,
       );
+      const transient = transientFor(ctx);
+      const risk = observeToolRisk(event, transient.approvalBook, {
+        registeredTools: readVerifiedToolMetadata(pi),
+      });
       if (
         (effective === "preflight-only" || effective === "blocked") &&
-        isMutationOrPhaseAdvancingTool(event)
+        risk.mutationOrPhaseAdvancing
       )
         return {
           block: true,
           reason: `SBTD is ${effective}. Run /sbtd doctor to inspect the current environment and use only recovery actions until it is managed.`,
         };
-      const toolCommand = commandFromToolEvent(event);
+      const toolCommand = risk.command;
       if (toolCommand !== undefined && needsIsolatedDependencies(toolCommand)) {
         const embedded = await loadEmbeddedKit(kitCacheKeyFor(ctx));
         if (embedded.onboardRuntime === undefined)
@@ -2721,14 +2810,17 @@ export default function extension(
         );
         if (refusal !== undefined) return refusal;
       }
+      const hasGateClassification =
+        transient.activeClassification !== undefined ||
+        transient.revivedPendingBookGateCheck;
       const gatesPassed =
         effective === "active" &&
-        transientFor(ctx).activeClassification !== undefined &&
-        isMutationOrPhaseAdvancingTool(event) &&
+        hasGateClassification &&
+        risk.mutationOrPhaseAdvancing &&
+        !risk.externalTransfer &&
         !isPlanningArtifactTool(event, ctx.cwd)
           ? requiredBookGatesPassedForCurrentStage(state)
           : undefined;
-      const risk = observeToolRisk(event, transientFor(ctx).approvalBook);
       const decision = evaluateRuleRegistry(ruleRegistry, {
         action: "tool",
         ...(toolCommand === undefined ? {} : { toolCommand }),
@@ -2737,8 +2829,12 @@ export default function extension(
           : { requiredBookGatesPassed: gatesPassed }),
         ...(risk.installingDependency ? { installingDependency: true } : {}),
         ...(risk.secretRead ? { secretRead: true } : {}),
+        ...(risk.externalTransfer ? { externalTransfer: true } : {}),
         ...(risk.installApproved ? { installApproved: true } : {}),
         ...(risk.secretReadApproved ? { secretReadApproved: true } : {}),
+        ...(risk.externalTransferApproved
+          ? { externalTransferApproved: true }
+          : {}),
         policyProfile: state.policyProfile,
       });
       service.recordRuleDecision(decision, "tool", [
@@ -2747,10 +2843,13 @@ export default function extension(
         ...(gatesPassed === false ? ["required-book-gates-pending"] : []),
         ...(risk.installingDependency ? ["dependency-install"] : []),
         ...(risk.secretRead ? ["secret-read-path"] : []),
+        ...(risk.externalTransfer ? ["external-transfer"] : []),
         ...(risk.mixedSecretAccess ? ["mixed-secret-access"] : []),
         ...(risk.remote ? ["remote-locator"] : []),
         ...(risk.capability === "unknown" ? ["unknown-tool-capability"] : []),
-        ...(risk.installApproved || risk.secretReadApproved
+        ...(risk.installApproved ||
+        risk.secretReadApproved ||
+        risk.externalTransferApproved
           ? ["explicit-tool-approval"]
           : []),
       ]);
@@ -2758,12 +2857,13 @@ export default function extension(
         decision.decision === "block-tool" &&
         risk.riskClasses.length > 0 &&
         !risk.installApproved &&
-        !risk.secretReadApproved
+        !risk.secretReadApproved &&
+        !risk.externalTransferApproved
       )
         // Typed one-shot approval: the pending descriptor is recorded only for
         // a risky call that was actually blocked, binding the exact risk
         // classes and input fingerprint at this moment.
-        transientFor(ctx).approvalBook.recordBlocked(
+        transient.approvalBook.recordBlocked(
           event.toolCallId,
           risk.riskClasses,
           risk.fingerprint,
@@ -2772,8 +2872,12 @@ export default function extension(
         const allowedId = z
           .object({ toolCallId: z.string().optional() })
           .safeParse(event).data?.toolCallId;
-        if (allowedId !== undefined && isMutationOrPhaseAdvancingTool(event))
-          transientFor(ctx).pendingEvidenceInvalidation.add(allowedId);
+        if (
+          allowedId !== undefined &&
+          risk.mutationOrPhaseAdvancing &&
+          !risk.externalTransfer
+        )
+          transient.pendingEvidenceInvalidation.add(allowedId);
         return undefined;
       }
       return {

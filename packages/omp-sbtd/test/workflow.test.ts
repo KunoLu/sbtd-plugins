@@ -128,8 +128,7 @@ describe("Feature: SBTD 运行时工作流与门禁", () => {
     expect(
       classifyTaskPrompt("Fix an existing production bug.", {
         rootProjectFacts: true,
-        trellisWorkflow: true,
-        activeTrellisTask: true,
+        activeSbtdTask: true,
         persistedBddCoverage: true,
         testAssetsPresent: true,
         productionSource: true,
@@ -139,8 +138,7 @@ describe("Feature: SBTD 运行时工作流与门禁", () => {
     ).toMatchObject({
       reasons: expect.arrayContaining([
         "root-project-facts-observed",
-        "trellis-workflow-observed",
-        "active-trellis-task-observed",
+        "active-sbtd-task-observed",
         "persisted-bdd-observed",
         "test-assets-observed",
         "production-source-observed",
@@ -149,12 +147,11 @@ describe("Feature: SBTD 运行时工作流与门禁", () => {
     });
   });
 
-  it("Scenario: 观察到的活跃 Trellis Task 选择托管 Route", () => {
+  it("Scenario: 观察到的活跃 SBTD Task 选择托管 Route", () => {
     expect(
       classifyTaskPrompt("Update the project documentation.", {
         rootProjectFacts: true,
-        trellisWorkflow: true,
-        activeTrellisTask: true,
+        activeSbtdTask: true,
         persistedBddCoverage: false,
         testAssetsPresent: false,
         productionSource: false,
@@ -162,8 +159,11 @@ describe("Feature: SBTD 运行时工作流与门禁", () => {
         changedProductionPath: false,
       }),
     ).toMatchObject({
-      route: "trellis-managed-task",
-      reasons: expect.arrayContaining(["active-trellis-task-observed"]),
+      route: "sbtd-managed-task",
+      reasons: expect.arrayContaining([
+        "active-sbtd-task",
+        "active-sbtd-task-observed",
+      ]),
     });
   });
 
@@ -258,7 +258,7 @@ describe("Feature: SBTD 运行时工作流与门禁", () => {
     [
       "跨仓范围",
       { crossRepoScope: true },
-      "trellis-managed-task",
+      "sbtd-managed-task",
       "cross-repo-scope",
     ],
     [
