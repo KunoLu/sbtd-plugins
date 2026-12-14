@@ -37,24 +37,33 @@ rc.3候选仍声明peer `@oh-my-pi/pi-coding-agent` `>=18 <19`，开发pin为`18
 
 > 此前18.11.1证据属于rc.2，包括本地`0375a386…`包的SDK/RPC四命令结果；CLI尝试停在默认模型前置。它们不证明rc.3 Host/CLI/TUI、模型或受信§4通过。历史2026-10-19 D11记录上游最新为18.12.2；omp 17.x仍不支持。
 
-DSH 宿主支持范围：`>=0.2.0-rc.2 <0.4.0-0`（兼容下限 `@deepseek-ai/dsh@0.2.0-rc.2`，开发宿主钉 `@deepseek-ai/dsh@0.3.0-rc.1`）。
+DSH 宿主支持范围（`0.2.0-rc.4` 候选）：`>=0.2.0-rc.2 <0.4.0-0`（兼容下限 `@deepseek-ai/dsh@0.2.0-rc.2`，开发宿主钉 `@deepseek-ai/dsh@0.3.0-rc.1`）。
 
-DSH 插件仓库候选 **0.2.0-rc.4** 处于准备中（尚未发布）：手册对齐 `640-skills v2.2.0`、彻底退役 Graft、`sbtd_lessons` 演进为 `structural-mismatch`（保留历史 `graft-mismatch` 只读兼容），并扩展支持 `@deepseek-ai/dsh@0.3.0-rc.1`。最近已发布版本为 **0.2.0-rc.3**（npm 发布时间 2026-11-18 20:28:55 +08:00，GitHub prerelease [`dsh-sbtd-v0.2.0-rc.3`](https://github.com/KunoLu/sbtd-plugins/releases/tag/dsh-sbtd-v0.2.0-rc.3) 发布时间 2026-11-18 20:41:17 +08:00；2026-11-26 查询 `next` 与 `latest` 均指向 `0.2.0-rc.3`）。更早历史版本 **0.2.0-rc.2** 已于 2026-10-23 17:08:50 +08:00 发布。安装指引保持：使用 `@kunolu/dsh-sbtd@next` 与受支持宿主（`0.2.0-rc.2` / `0.2.1-rc.2` / `0.3.0-rc.1`），不要使用 `@latest` 或 GitHub 路径。
+DSH 插件仓库候选 **0.2.0-rc.4** 处于准备中（尚未发布）：手册对齐 `640-skills v2.2.0`、彻底退役 Graft、`sbtd_lessons` 演进为 `structural-mismatch`（保留历史 `graft-mismatch` 只读兼容），并扩展支持 `@deepseek-ai/dsh@0.3.0-rc.1`。最近已发布版本为 **0.2.0-rc.3**（npm 发布时间 2026-11-18 20:28:55 +08:00，GitHub prerelease [`dsh-sbtd-v0.2.0-rc.3`](https://github.com/KunoLu/sbtd-plugins/releases/tag/dsh-sbtd-v0.2.0-rc.3) 发布时间 2026-11-18 20:41:17 +08:00；2026-11-26 查询 `next` 与 `latest` 均指向 `0.2.0-rc.3`）。更早历史版本 **0.2.0-rc.2** 已于 2026-10-23 17:08:50 +08:00 发布。
+
+在 `0.2.0-rc.4` 正式发布并把 `@next` dist-tag 从 `0.2.0-rc.3` 切换过去之前，当前安装指引保持与已发布 `0.2.0-rc.3` 匹配的 `0.2.x` 宿主组合（`@deepseek-ai/dsh@0.2.0-rc.2` + `@kunolu/dsh-sbtd@next`），不要使用 `@latest` 或 GitHub 路径：
 
 ```bash
-npx @deepseek-ai/dsh@0.3.0-rc.1 plugin --profile web add @kunolu/dsh-sbtd@next
-npx @deepseek-ai/dsh@0.3.0-rc.1 --profile web --dump-config
+npx @deepseek-ai/dsh@0.2.0-rc.2 plugin --profile web add @kunolu/dsh-sbtd@next
+npx @deepseek-ai/dsh@0.2.0-rc.2 --profile web --dump-config
 ```
 
 dump-config 应含 id: sbtd。
 
-可选全局安装：
+可选全局安装（适用于当前 `@next` 指向 `0.2.0-rc.3` 的阶段）：
 
 ```bash
-npm i -g @deepseek-ai/dsh@0.3.0-rc.1
+npm i -g @deepseek-ai/dsh@0.2.0-rc.2
 dsh plugin --profile web add @kunolu/dsh-sbtd@next
 dsh --profile web --dump-config
 dsh web --no-open
+```
+
+待 `0.2.0-rc.4` 发布并切换 `@next` dist-tag 后，可搭配 `@deepseek-ai/dsh@0.3.0-rc.1`（要求 Node `^24.22.3 || >=26.13.1`）安装 `@kunolu/dsh-sbtd@next`：
+
+```bash
+npx @deepseek-ai/dsh@0.3.0-rc.1 plugin --profile web add @kunolu/dsh-sbtd@next
+npx @deepseek-ai/dsh@0.3.0-rc.1 --profile web --dump-config
 ```
 
 可选说明：[docs/assets/omp/sbtd-workflow-onboard-to-omp-plugin-sync.md](docs/assets/omp/sbtd-workflow-onboard-to-omp-plugin-sync.md).

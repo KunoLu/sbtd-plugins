@@ -3,8 +3,8 @@ import { spawnSync } from "node:child_process";
 import {
   cpSync,
   existsSync,
-  mkdtempSync,
   mkdirSync,
+  mkdtempSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -22,30 +22,43 @@ function whitelistFromScript(scriptPath) {
   const body = readFileSync(scriptPath, "utf8");
   const match = body.match(/^WHITELIST=\([\s\S]*?^\)/m);
   assert.ok(match, "WHITELIST assignment missing");
-  const result = spawnSync("bash", ["-c", match[0] + '\nprintf "%s\\n" "${WHITELIST[@]}"'], {
-    encoding: "utf8",
-  });
+  const result = spawnSync(
+    "bash",
+    ["-c", match[0] + '\nprintf "%s\\n" "${WHITELIST[@]}"'],
+    {
+      encoding: "utf8",
+    },
+  );
   assert.equal(result.status, 0, result.stderr || "whitelist parse failed");
   return result.stdout.split("\n").filter(Boolean);
 }
 const WHITELIST = whitelistFromScript(script);
 
 test("sync-manuals exits non-zero on missing source or SHA mismatch", () => {
-  const missing = spawnSync("bash", [script, "/no/such/640-skills"], { encoding: "utf8" });
+  const missing = spawnSync("bash", [script, "/no/such/640-skills"], {
+    encoding: "utf8",
+  });
   assert.notEqual(missing.status, 0);
   assert.match(missing.stderr, /missing source/);
   const repoRoot = join(pkgRoot, "..", "..");
   const mismatch = spawnSync("bash", [script, repoRoot], { encoding: "utf8" });
   assert.notEqual(mismatch.status, 0);
   assert.match(mismatch.stderr, /SHA mismatch: got /);
-  assert.match(mismatch.stderr, /expected 170dc77a44b4064defbe1d220d65bec926960d26/);
+  assert.match(
+    mismatch.stderr,
+    /expected 170dc77a44b4064defbe1d220d65bec926960d26/,
+  );
 });
 
 function git(cwd, args) {
-  const result = spawnSync("git", ["-c", "user.name=t4", "-c", "user.email=t4@test", ...args], {
-    cwd,
-    encoding: "utf8",
-  });
+  const result = spawnSync(
+    "git",
+    ["-c", "user.name=t4", "-c", "user.email=t4@test", ...args],
+    {
+      cwd,
+      encoding: "utf8",
+    },
+  );
   assert.equal(result.status, 0, result.stderr || result.stdout);
   return result.stdout.trim();
 }
@@ -100,10 +113,13 @@ function isolatedPkg(t, pin, corruptRel, { destAbsent = false } = {}) {
       mkdirSync(join(root, "manuals"), { recursive: true });
       writeFileSync(join(root, "manuals", ".keep"), "\n");
     }
-    let body = readFileSync(script, "utf8").replace(`PINNED_REVISION="${PIN}"`, `PINNED_REVISION="${pin}"`);
+    let body = readFileSync(script, "utf8").replace(
+      `PINNED_REVISION="${PIN}"`,
+      `PINNED_REVISION="${pin}"`,
+    );
     if (corruptRel) {
       body = body.replace(
-        "rm -f \"${DEST}/.sync-list\"\nwrite_and_verify_manifest",
+        'rm -f "${DEST}/.sync-list"\nwrite_and_verify_manifest',
         `rm -f "\${DEST}/.sync-list"\nprintf x >> "\${DEST}/${corruptRel}"\nwrite_and_verify_manifest`,
       );
     }
@@ -125,7 +141,9 @@ test("sync-manuals exits non-zero on copy-fail from in-repo fixture", (t) => {
   );
   const pkg = isolatedPkg(t, source.sha);
   try {
-    const result = spawnSync("bash", [pkg.script, source.root], { encoding: "utf8" });
+    const result = spawnSync("bash", [pkg.script, source.root], {
+      encoding: "utf8",
+    });
     assert.notEqual(result.status, 0);
     assert.match(result.stderr, /copy fail:/);
     assert.equal(source.root.includes("/tmp/640-skills"), false);
@@ -139,7 +157,9 @@ test("sync-manuals exits non-zero on checksum-fail from in-repo fixture", (t) =>
   const source = initSourceRepo(t, "checksum-fail");
   const pkg = isolatedPkg(t, source.sha, "grill-me/SKILL.md");
   try {
-    const result = spawnSync("bash", [pkg.script, source.root], { encoding: "utf8" });
+    const result = spawnSync("bash", [pkg.script, source.root], {
+      encoding: "utf8",
+    });
     assert.notEqual(result.status, 0);
     assert.match(result.stderr, /checksum fail:/);
     assert.equal(source.root.includes("/tmp/640-skills"), false);
@@ -151,12 +171,19 @@ test("sync-manuals exits non-zero on checksum-fail from in-repo fixture", (t) =>
 
 test("sync-manuals preserves SKILL.md and non-Markdown schema blob bytes", (t) => {
   const nonewline = join(fixtures, "SKILL.nonewline.md");
-  const schemaPath = "sbtd-workflow-onboard/templates/skills/sbtd-task/references/task-data.schema.json";
+  const schemaPath =
+    "sbtd-workflow-onboard/templates/skills/sbtd-task/references/task-data.schema.json";
   const source = initSourceRepo(
     t,
     "ok-bytes",
     schemaPath,
-    join(pkgRoot, "manuals", "sbtd-task", "references", "task-data.schema.json"),
+    join(
+      pkgRoot,
+      "manuals",
+      "sbtd-task",
+      "references",
+      "task-data.schema.json",
+    ),
     (root) => {
       const sbtdTask = join(
         root,
@@ -171,10 +198,16 @@ test("sync-manuals preserves SKILL.md and non-Markdown schema blob bytes", (t) =
   );
   const pkg = isolatedPkg(t, source.sha);
   try {
-    const result = spawnSync("bash", [pkg.script, source.root], { encoding: "utf8" });
+    const result = spawnSync("bash", [pkg.script, source.root], {
+      encoding: "utf8",
+    });
     assert.equal(result.status, 0, result.stderr);
-    const destSbtdTask = readFileSync(join(pkg.root, "manuals", "sbtd-task", "SKILL.md"));
-    const destBook = readFileSync(join(pkg.root, "manuals", "book-ddd-distilled-modeling", "SKILL.md"));
+    const destSbtdTask = readFileSync(
+      join(pkg.root, "manuals", "sbtd-task", "SKILL.md"),
+    );
+    const destBook = readFileSync(
+      join(pkg.root, "manuals", "book-ddd-distilled-modeling", "SKILL.md"),
+    );
     assert.notEqual(destSbtdTask[destSbtdTask.length - 1], 0x0a);
     assert.equal(destBook[destBook.length - 1], 0x0a);
     for (const rel of ["SKILL.md", "references/task-data.schema.json"]) {
@@ -186,7 +219,10 @@ test("sync-manuals preserves SKILL.md and non-Markdown schema blob bytes", (t) =
         `${source.sha}:sbtd-workflow-onboard/templates/skills/sbtd-task/${rel}`,
       ]);
       assert.equal(blob.status, 0, blob.stderr.toString());
-      assert.deepEqual(readFileSync(join(pkg.root, "manuals", "sbtd-task", rel)), blob.stdout);
+      assert.deepEqual(
+        readFileSync(join(pkg.root, "manuals", "sbtd-task", rel)),
+        blob.stdout,
+      );
     }
     assert.equal(source.root.includes("/tmp/640-skills"), false);
   } finally {
@@ -199,10 +235,15 @@ test("sync-manuals promotes when manuals dest is absent", (t) => {
   const source = initSourceRepo(t, "dest-absent");
   const pkg = isolatedPkg(t, source.sha, undefined, { destAbsent: true });
   try {
-    const result = spawnSync("bash", [pkg.script, source.root], { encoding: "utf8" });
+    const result = spawnSync("bash", [pkg.script, source.root], {
+      encoding: "utf8",
+    });
     assert.equal(result.status, 0, result.stderr);
     assert.equal(existsSync(join(pkg.root, "manuals", "MANIFEST.json")), true);
-    assert.equal(existsSync(join(pkg.root, "manuals", "grill-me", "SKILL.md")), true);
+    assert.equal(
+      existsSync(join(pkg.root, "manuals", "grill-me", "SKILL.md")),
+      true,
+    );
   } finally {
     rmSync(source.root, { recursive: true, force: true });
     rmSync(pkg.root, { recursive: true, force: true });

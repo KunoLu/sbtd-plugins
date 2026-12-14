@@ -361,7 +361,10 @@ test("指针路径逃逸与受限根目录外一律拒绝", () => {
   const linkCwd = makeProject({ pointer: pointerTo(TASK_REL) });
   mkdirSync(join(linkCwd, dirname(TASK_REL)), { recursive: true });
   symlinkSync(outsideTask, join(linkCwd, TASK_REL));
-  const linked = resolveWorkflowMode({ cwd: linkCwd, currentBranch: "feat/t7" });
+  const linked = resolveWorkflowMode({
+    cwd: linkCwd,
+    currentBranch: "feat/t7",
+  });
   assert.equal(linked.mode, "default");
   assert.match(linked.note, /不安全/);
 
@@ -375,7 +378,10 @@ test("指针路径逃逸与受限根目录外一律拒绝", () => {
     ["点段路径", "ai/tasks/../tasks/t7-fixture/task.md"],
   ];
   for (const [label, rel] of restricted) {
-    const cwd = makeProject({ pointer: pointerTo(rel), files: { [rel]: content } });
+    const cwd = makeProject({
+      pointer: pointerTo(rel),
+      files: { [rel]: content },
+    });
     const res = resolveWorkflowMode({ cwd, currentBranch: "feat/t7" });
     assert.equal(res.mode, "default", label);
     assert.equal(res.source, "default", label);
@@ -387,7 +393,10 @@ test("指针路径逃逸与受限根目录外一律拒绝", () => {
     "ai/tasks/t7-fixture/task.md",
     ".sbtd/tasks/t7-fixture/task.md",
   ]) {
-    const cwd = makeProject({ pointer: pointerTo(rel), files: { [rel]: content } });
+    const cwd = makeProject({
+      pointer: pointerTo(rel),
+      files: { [rel]: content },
+    });
     const res = resolveWorkflowMode({ cwd, currentBranch: "feat/t7" });
     assert.deepEqual(res, { mode: "strict", source: "task-file" }, rel);
   }

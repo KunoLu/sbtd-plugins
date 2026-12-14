@@ -58,7 +58,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: 22
+          node-version: "^24.22.3"
           cache: pnpm
 
       - name: Install dependencies (devDep pins @deepseek-ai/dsh@0.3.0-rc.1)
@@ -83,9 +83,15 @@ jobs:
           tarball="$(readlink -f "${tarballs[0]}")"
           echo "tarball=${tarball}" >> "${GITHUB_OUTPUT}"
           echo "packed ${tarball}"
-          if ! tar tzf "${tarball}" | grep -x 'package/dist/index.js' >/dev/null; then
+          entries="$(tar tzf "${tarball}")"
+          if ! printf '%s\n' "${entries}" | grep -Fx 'package/dist/index.js' >/dev/null; then
             echo "T16 pit: pack tarball missing package/dist/index.js" >&2
-            tar tzf "${tarball}" >&2
+            printf '%s\n' "${entries}" >&2
+            exit 1
+          fi
+          if printf '%s\n' "${entries}" | grep -E '^package/dist/backends/graft\.' >/dev/null; then
+            echo "P2-1 pit: pack tarball contains retired dist/backends/graft.* artifacts" >&2
+            printf '%s\n' "${entries}" | grep -E '^package/dist/backends/graft\.' >&2
             exit 1
           fi
 
@@ -107,7 +113,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        dsh: ["0.2.0-rc.2", "0.2.1-rc.2", "0.3.0-rc.1"]
+        include:
+          - dsh: "0.2.0-rc.2"
+            node: "22"
+          - dsh: "0.2.1-rc.2"
+            node: "22"
+          - dsh: "0.3.0-rc.1"
+            node: "^24.22.3"
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -122,7 +134,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: 22
+          node-version: ${{ matrix.node }}
 
       - name: Download packed plugin
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
@@ -199,10 +211,25 @@ jobs:
         with:
           version: 11.17.0
 
+      - name: Select compatible Node version for candidate dsh
+        id: node_spec
+        env:
+          DSH_VERSION: ${{ matrix.dsh }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, re
+          version = (os.environ.get("DSH_VERSION") or "").strip()
+          match = re.match(r"^v?(\d+)\.(\d+)", version)
+          node = "22" if match and (int(match.group(1)), int(match.group(2))) < (0, 3) else "^24.22.3"
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+              fh.write(f"node={node}\n")
+          PY
+
       - name: Setup Node
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: 22
+          node-version: ${{ steps.node_spec.outputs.node }}
 
       - name: Download packed plugin
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4

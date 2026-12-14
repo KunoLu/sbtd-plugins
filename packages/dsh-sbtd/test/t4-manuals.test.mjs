@@ -14,9 +14,13 @@ function whitelistFromScript(scriptPath) {
   const body = readFileSync(scriptPath, "utf8");
   const match = body.match(/^WHITELIST=\([\s\S]*?^\)/m);
   assert.ok(match, "WHITELIST assignment missing");
-  const result = spawnSync("bash", ["-c", match[0] + '\nprintf "%s\\n" "${WHITELIST[@]}"'], {
-    encoding: "utf8",
-  });
+  const result = spawnSync(
+    "bash",
+    ["-c", match[0] + '\nprintf "%s\\n" "${WHITELIST[@]}"'],
+    {
+      encoding: "utf8",
+    },
+  );
   assert.equal(result.status, 0, result.stderr || "whitelist parse failed");
   return result.stdout.split("\n").filter(Boolean);
 }
@@ -31,7 +35,9 @@ function destFromSourcePath(sourcePath) {
 }
 
 test("manuals whitelist and MANIFEST checksums", () => {
-  const manifest = JSON.parse(readFileSync(join(manuals, "MANIFEST.json"), "utf8"));
+  const manifest = JSON.parse(
+    readFileSync(join(manuals, "MANIFEST.json"), "utf8"),
+  );
   assert.equal(manifest.sourceRevision, PIN);
   assert.equal(manifest.source, "KunoLu/640-skills");
   assert.equal(manifest.version, "2.2.0");
@@ -50,7 +56,9 @@ test("manuals whitelist and MANIFEST checksums", () => {
       `MANIFEST must only list SKILL.md or references/: ${file.sourcePath}`,
     );
     assert.equal(statSync(dest).isFile(), true);
-    const digest = createHash("sha256").update(readFileSync(dest)).digest("hex");
+    const digest = createHash("sha256")
+      .update(readFileSync(dest))
+      .digest("hex");
     assert.equal(digest, file.sha256);
     hashedDest.add(dest);
   }
@@ -61,7 +69,11 @@ test("manuals whitelist and MANIFEST checksums", () => {
     const allowed = rootNames.includes("references")
       ? ["SKILL.md", "references"]
       : ["SKILL.md"];
-    assert.deepEqual(rootNames, allowed, `${id} root must be SKILL.md and optional references/`);
+    assert.deepEqual(
+      rootNames,
+      allowed,
+      `${id} root must be SKILL.md and optional references/`,
+    );
     if (allowed.includes("references")) {
       assert.equal(statSync(join(skillDir, "references")).isDirectory(), true);
     }
@@ -85,7 +97,9 @@ test("manuals whitelist and MANIFEST checksums", () => {
   assert.ok(dirs.includes("sbtd-task"));
   assert.ok(!dirs.includes("trellis-workflow"));
   assert.ok(
-    hashedDest.has(join(manuals, "sbtd-task", "references", "task-data.schema.json")),
+    hashedDest.has(
+      join(manuals, "sbtd-task", "references", "task-data.schema.json"),
+    ),
     "task-data.schema.json must be covered by MANIFEST checksum verification",
   );
 });

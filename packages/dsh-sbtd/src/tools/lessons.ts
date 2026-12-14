@@ -1252,9 +1252,9 @@ export function createLessonsTool(
         },
         event: {
           type: "string",
-          enum: [...LESSON_EVENTS],
+          enum: [...LESSON_EVENTS, ...LEGACY_LESSON_EVENTS],
           description:
-            "Lesson event kind (required for record; optional filter for match/read).",
+            "Lesson event kind (required for record: 5 active kinds only; optional filter for match/read, including retired graft-mismatch for legacy read compatibility).",
         },
         summary: {
           type: "string",

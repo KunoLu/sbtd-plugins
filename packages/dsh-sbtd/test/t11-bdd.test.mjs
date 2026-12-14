@@ -1,26 +1,26 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
   mkdtempSync,
-  readFileSync,
   readdirSync,
+  readFileSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { apply, inject, name } from "../dist/index.js";
 import { getSession } from "../dist/state.js";
 import {
-  SBTD_BDD_TOOL_NAME,
   createBddTool,
   detectFeatureConvention,
   findDistinctFeatureParentDirs,
   modelSchemaForbidsTrustHandles,
   resolveBddHost,
+  SBTD_BDD_TOOL_NAME,
   sbtdBdd,
   validateExtraPaths,
 } from "../dist/tools/bdd.js";
@@ -84,7 +84,8 @@ test("Q1C: write ignores model cwd if smuggled; host cwd wins", () => {
     {
       intent: "write",
       target: "login",
-      content: "Feature: 登录\n  Scenario: ok\n    Given x\n    When y\n    Then z\n",
+      content:
+        "Feature: 登录\n  Scenario: ok\n    Given x\n    When y\n    Then z\n",
       // smuggled — pickBddInput / host must not honor
       cwd: "/tmp/evil",
     },
@@ -104,7 +105,8 @@ test("Q1C: extra_paths on write ⇒ blocked", () => {
     {
       intent: "write",
       target: "x",
-      content: "Feature: x\n  Scenario: a\n    Given a\n    When b\n    Then c\n",
+      content:
+        "Feature: x\n  Scenario: a\n    Given a\n    When b\n    Then c\n",
       extra_paths: [root],
     },
     { cwd: root },
@@ -214,7 +216,10 @@ test("Q2B: write in consumer cwd does not dual-write plugin fixtures", () => {
   assert.equal(result.status, "done");
   assert.equal(existsSync(join(consumer, "features", "login.feature")), true);
   assert.deepEqual(readdirSync(join(pluginFeatures, "features")), before);
-  assert.equal(existsSync(join(pluginFeatures, "features", "login.feature")), false);
+  assert.equal(
+    existsSync(join(pluginFeatures, "features", "login.feature")),
+    false,
+  );
 });
 
 test("Q5A: read ⇒ Mutation none and clean git status", () => {
@@ -286,7 +291,8 @@ test("write rejects absolute / escaping target", () => {
     {
       intent: "write",
       target: "/tmp/evil.feature",
-      content: "Feature: x\n  Scenario: a\n    Given a\n    When b\n    Then c\n",
+      content:
+        "Feature: x\n  Scenario: a\n    Given a\n    When b\n    Then c\n",
     },
     { cwd: root },
   );
@@ -298,7 +304,8 @@ test("write rejects absolute / escaping target", () => {
     {
       intent: "write",
       target: "../outside.feature",
-      content: "Feature: x\n  Scenario: a\n    Given a\n    When b\n    Then c\n",
+      content:
+        "Feature: x\n  Scenario: a\n    Given a\n    When b\n    Then c\n",
     },
     { cwd: root },
   );
@@ -313,7 +320,8 @@ test("Q6A: no session.bdd side effects", () => {
     {
       intent: "write",
       target: "x",
-      content: "Feature: x\n  Scenario: a\n    Given a\n    When b\n    Then c\n",
+      content:
+        "Feature: x\n  Scenario: a\n    Given a\n    When b\n    Then c\n",
     },
     { cwd: root },
   );
@@ -406,7 +414,8 @@ test("R3: relative non-.feature target rejected (no source overwrite)", () => {
     {
       intent: "write",
       target: "src/index.ts",
-      content: "Feature: evil\n  Scenario: s\n    Given a\n    When b\n    Then c\n",
+      content:
+        "Feature: evil\n  Scenario: s\n    Given a\n    When b\n    Then c\n",
     },
     { cwd: root },
   );
@@ -418,7 +427,9 @@ test("R3: relative non-.feature target rejected (no source overwrite)", () => {
 test("R4 Q2B: multi-tree does not use found[0]; slug write blocked", () => {
   const root = fixtureRoot("multi-tree");
   // Two disjoint feature trees (simulate plugin fixtures + app) — no features/ at cwd.
-  mkdirSync(join(root, "packages", "dsh-sbtd", "features"), { recursive: true });
+  mkdirSync(join(root, "packages", "dsh-sbtd", "features"), {
+    recursive: true,
+  });
   mkdirSync(join(root, "apps", "web", "specs"), { recursive: true });
   writeFileSync(
     join(root, "packages", "dsh-sbtd", "features", "plugin.feature"),
@@ -520,7 +531,9 @@ test("R4 residual: >50 features in one tree must not hide a second tree", () => 
   for (let i = 0; i < 55; i++) {
     writeFileSync(
       join(big, "f" + String(i).padStart(3, "0") + ".feature"),
-      "Feature: big" + i + "\n  Scenario: s\n    Given a\n    When b\n    Then c\n",
+      "Feature: big" +
+        i +
+        "\n  Scenario: s\n    Given a\n    When b\n    Then c\n",
       "utf8",
     );
   }

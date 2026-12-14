@@ -10,10 +10,9 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { apply, inject, name, SBTD_LESSONS_TOOL_NAME } from "../dist/index.js";
 import { preflight as t12Preflight } from "../dist/backends/maestro.js";
+import { apply, inject, name, SBTD_LESSONS_TOOL_NAME } from "../dist/index.js";
 import {
-  SBTD_E2E_TOOL_NAME,
   createE2eTool,
   defaultRunMaestro,
   defaultRunPlaywright,
@@ -23,6 +22,7 @@ import {
   resolveE2eHost,
   resolveE2eTargetPath,
   resolveReportedMode,
+  SBTD_E2E_TOOL_NAME,
   sbtdE2e,
 } from "../dist/tools/e2e.js";
 
@@ -108,12 +108,20 @@ test("Q4A: pickE2eInput rejects T10 trust keys", () => {
       /forbids trust handle/,
     );
   }
-  assert.deepEqual(pickE2eInput({ surface: "mobile", action: "run", target: "smoke", platform: "ios" }), {
-    surface: "mobile",
-    action: "run",
-    target: "smoke",
-    platform: "ios",
-  });
+  assert.deepEqual(
+    pickE2eInput({
+      surface: "mobile",
+      action: "run",
+      target: "smoke",
+      platform: "ios",
+    }),
+    {
+      surface: "mobile",
+      action: "run",
+      target: "smoke",
+      platform: "ios",
+    },
+  );
 });
 
 test("Q1B: mobile|hybrid generate/run with T12 not-ok ⇒ blocked; no maestro-test spawn", async () => {
@@ -149,7 +157,11 @@ test("Q1B: mobile|hybrid generate/run with T12 not-ok ⇒ blocked; no maestro-te
       assert.equal(result.runnerStarted, false);
       assert.equal(result.calledT12Preflight, true);
       assert.equal(result.blocked.kind, "maestro-preflight-blocked");
-      assert.equal(maestroCalls, 0, "must not spawn maestro test when preflight blocked");
+      assert.equal(
+        maestroCalls,
+        0,
+        "must not spawn maestro test when preflight blocked",
+      );
       assert.equal(preflightCalls, 1, "must re-call T12 preflight");
     }
   }
@@ -237,14 +249,21 @@ test("Q1B: mobile generate/run always re-calls T12 even if session looks ok", as
     runMaestro: async () => ({ ok: true, summary: "ok" }),
   };
   await sbtdE2e("t13-recall-a", { surface: "mobile", action: "run" }, host);
-  await sbtdE2e("t13-recall-b", { surface: "mobile", action: "generate" }, host);
+  await sbtdE2e(
+    "t13-recall-b",
+    { surface: "mobile", action: "generate" },
+    host,
+  );
   assert.equal(calls, 2);
 });
 
 test("Q3A: existing maestro/flow wins over AGENTS default", () => {
   const root = fixtureRoot("conv-flow");
   mkdirSync(join(root, "maestro", "flow"), { recursive: true });
-  writeFileSync(join(root, "maestro", "flow", "smoke.yml"), "appId: x\n---\n- launchApp\n");
+  writeFileSync(
+    join(root, "maestro", "flow", "smoke.yml"),
+    "appId: x\n---\n- launchApp\n",
+  );
   const c = detectE2eConvention(root, "mobile");
   assert.equal(c.kind, "existing-maestro-flow");
   assert.equal(c.flowRoot, join(root, "maestro", "flow"));
@@ -461,7 +480,10 @@ test("R1: generate rejects cwd-relative overwrite outside flow/spec root", async
   );
   assert.equal(web.outcome, "blocked");
   assert.equal(web.blocked.kind, "invalid-target");
-  assert.equal(readFileSync(join(root, "src", "index.ts"), "utf8"), "export {}\n");
+  assert.equal(
+    readFileSync(join(root, "src", "index.ts"), "utf8"),
+    "export {}\n",
+  );
 
   const mobile = await sbtdE2e(
     "t13-ow-mobile",
@@ -474,7 +496,10 @@ test("R1: generate rejects cwd-relative overwrite outside flow/spec root", async
   );
   assert.equal(mobile.outcome, "blocked");
   assert.equal(mobile.blocked.kind, "invalid-target");
-  assert.equal(readFileSync(join(root, "docs", "note.yml"), "utf8"), "keep: me\n");
+  assert.equal(
+    readFileSync(join(root, "docs", "note.yml"), "utf8"),
+    "keep: me\n",
+  );
 });
 
 test("R1: resolveE2eTargetPath allows relative path under flow root + yml", () => {
@@ -496,7 +521,12 @@ test("R1: resolveE2eTargetPath allows relative path under flow root + yml", () =
     convention,
   );
   assert.equal(badExt.ok, false);
-  const badRoot = resolveE2eTargetPath(root, "mobile", "docs/note.yml", convention);
+  const badRoot = resolveE2eTargetPath(
+    root,
+    "mobile",
+    "docs/note.yml",
+    convention,
+  );
   assert.equal(badRoot.ok, false);
 });
 
@@ -582,7 +612,6 @@ test("S2: root e2e/ wins as existing Playwright convention", () => {
   assert.equal(c.kind, "existing-playwright-e2e");
   assert.equal(c.playwrightRoot, join(root, "e2e"));
 });
-
 
 test("R1r2: generate rejects flow symlink that escapes asset root", async () => {
   const root = fixtureRoot("symlink-escape");
@@ -846,11 +875,9 @@ test("R3r2/Q6A: defaultRunMaestro timeout after spawn ⇒ failed (not didNotStar
   const bin = join(root, "bin");
   mkdirSync(bin, { recursive: true });
   const maestroShim = join(bin, "maestro");
-  writeFileSync(
-    maestroShim,
-    "#!/bin/sh\nwhile true; do sleep 1; done\n",
-    { mode: 0o755 },
-  );
+  writeFileSync(maestroShim, "#!/bin/sh\nwhile true; do sleep 1; done\n", {
+    mode: 0o755,
+  });
   const prevPath = process.env.PATH;
   process.env.PATH = `${bin}:${prevPath ?? ""}`;
   try {
@@ -878,7 +905,10 @@ test("R4r2/Q6A: defaultRunPlaywright with no package ⇒ didNotStart (blocked)",
   const root = fixtureRoot("npx-miss");
   mkdirSync(join(root, "tests", "e2e"), { recursive: true });
   const spec = join(root, "tests", "e2e", "smoke.spec.ts");
-  writeFileSync(spec, "import { test } from '@playwright/test';\ntest('x', async () => {});\n");
+  writeFileSync(
+    spec,
+    "import { test } from '@playwright/test';\ntest('x', async () => {});\n",
+  );
   // No node_modules/@playwright — must not spawn npx and claim failed.
   const result = await defaultRunPlaywright(
     {
@@ -894,7 +924,10 @@ test("R4r2/Q6A: defaultRunPlaywright with no package ⇒ didNotStart (blocked)",
   assert.equal(result.ok, false);
   assert.equal(result.didNotStart, true);
   assert.notEqual(result.failed, true);
-  assert.match(String(result.summary), /Playwright package not found|npx --no-install/i);
+  assert.match(
+    String(result.summary),
+    /Playwright package not found|npx --no-install/i,
+  );
 
   const mapped = await sbtdE2e(
     "t13-npx-map",

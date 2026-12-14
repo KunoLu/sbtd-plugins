@@ -37,24 +37,33 @@ The rc.3 candidate retains peer `@oh-my-pi/pi-coding-agent` `>=18 <19` and devel
 
 > Prior 18.11.1 evidence belongs to rc.2, including the local `0375a386…` tarball's SDK/RPC four-command result. Its CLI attempt stopped at the default-model preflight. None of this establishes rc.3 Host/CLI/TUI, model or trusted §4 acceptance. Historical D11 on 2026-10-19 recorded upstream latest 18.12.2; omp 17.x remains unsupported.
 
-DSH host range: `>=0.2.0-rc.2 <0.4.0-0` (floor `@deepseek-ai/dsh@0.2.0-rc.2`, development pin `@deepseek-ai/dsh@0.3.0-rc.1`).
+DSH host range (`0.2.0-rc.4` candidate): `>=0.2.0-rc.2 <0.4.0-0` (floor `@deepseek-ai/dsh@0.2.0-rc.2`, development pin `@deepseek-ai/dsh@0.3.0-rc.1`).
 
-DSH plugin repository candidate **0.2.0-rc.4** is in preparation (unpublished): it aligns manuals to `640-skills v2.2.0`, retires Graft, evolves `sbtd_lessons` to `structural-mismatch` (with read-only legacy `graft-mismatch` compatibility), and expands host compatibility to `@deepseek-ai/dsh@0.3.0-rc.1`. Latest published release: **0.2.0-rc.3** (npm publish on 2026-11-18 20:28:55 +08:00 and GitHub prerelease [`dsh-sbtd-v0.2.0-rc.3`](https://github.com/KunoLu/sbtd-plugins/releases/tag/dsh-sbtd-v0.2.0-rc.3) on 2026-11-18 20:41:17 +08:00; the 2026-11-26 lookup found both `next` and `latest` pointing to `0.2.0-rc.3`). Earlier historical release **0.2.0-rc.2** was published on 2026-10-23 17:08:50 +08:00. The installation guidance remains: use `@kunolu/dsh-sbtd@next` with a supported host (`0.2.0-rc.2` / `0.2.1-rc.2` / `0.3.0-rc.1`), not `@latest` or a GitHub path.
+DSH plugin repository candidate **0.2.0-rc.4** is in preparation (unpublished): it aligns manuals to `640-skills v2.2.0`, retires Graft, evolves `sbtd_lessons` to `structural-mismatch` (with read-only legacy `graft-mismatch` compatibility), and expands host compatibility to `@deepseek-ai/dsh@0.3.0-rc.1`. Latest published release: **0.2.0-rc.3** (npm publish on 2026-11-18 20:28:55 +08:00 and GitHub prerelease [`dsh-sbtd-v0.2.0-rc.3`](https://github.com/KunoLu/sbtd-plugins/releases/tag/dsh-sbtd-v0.2.0-rc.3) on 2026-11-18 20:41:17 +08:00; the 2026-11-26 lookup found both `next` and `latest` pointing to `0.2.0-rc.3`). Earlier historical release **0.2.0-rc.2** was published on 2026-10-23 17:08:50 +08:00.
+
+Until `0.2.0-rc.4` is published and the `@next` dist-tag moves from `0.2.0-rc.3` to `0.2.0-rc.4`, pair `@kunolu/dsh-sbtd@next` with the `0.2.x` host matching published `0.2.0-rc.3` (`@deepseek-ai/dsh@0.2.0-rc.2`), not `@latest` or a GitHub path:
 
 ```bash
-npx @deepseek-ai/dsh@0.3.0-rc.1 plugin --profile web add @kunolu/dsh-sbtd@next
-npx @deepseek-ai/dsh@0.3.0-rc.1 --profile web --dump-config
+npx @deepseek-ai/dsh@0.2.0-rc.2 plugin --profile web add @kunolu/dsh-sbtd@next
+npx @deepseek-ai/dsh@0.2.0-rc.2 --profile web --dump-config
 ```
 
 Expect dump-config id: sbtd.
 
-Optional global install:
+Optional global install (for currently published `0.2.0-rc.3` on `@next`):
 
 ```bash
-npm i -g @deepseek-ai/dsh@0.3.0-rc.1
+npm i -g @deepseek-ai/dsh@0.2.0-rc.2
 dsh plugin --profile web add @kunolu/dsh-sbtd@next
 dsh --profile web --dump-config
 dsh web --no-open
+```
+
+After `0.2.0-rc.4` is published and `@next` moves to `0.2.0-rc.4`, `@kunolu/dsh-sbtd@next` can also be used with `@deepseek-ai/dsh@0.3.0-rc.1` (which requires Node `^24.22.3 || >=26.13.1`):
+
+```bash
+npx @deepseek-ai/dsh@0.3.0-rc.1 plugin --profile web add @kunolu/dsh-sbtd@next
+npx @deepseek-ai/dsh@0.3.0-rc.1 --profile web --dump-config
 ```
 
 Optional notes: [docs/assets/omp/sbtd-workflow-onboard-to-omp-plugin-sync.md](docs/assets/omp/sbtd-workflow-onboard-to-omp-plugin-sync.md).
