@@ -334,9 +334,11 @@ export async function validateEmbeddedKit({
     Object.entries(provenanceRepositories).some(([name, repository]) => {
       const embedded = embeddedRepositories[name];
       return (
-        embedded.url !== repository.url ||
-        embedded.revision !== repository.revision ||
-        embedded.license !== repository.license
+        embedded?.url !== repository.url ||
+        embedded?.revision !== repository.revision ||
+        embedded?.license !== repository.license ||
+        embedded?.upstreamBaseTag !== repository.upstreamBaseTag ||
+        embedded?.syncedAt !== repository.syncedAt
       );
     }) ||
     Object.keys(embeddedSkills).length !==
@@ -348,7 +350,9 @@ export async function validateEmbeddedKit({
         embedded.repository !== skill.repository ||
         embedded.sourceSubpath !== skill.sourceSubpath ||
         embedded.stablePath !== skill.stablePath ||
-        embedded.treeSha256 !== skill.treeSha256
+        embedded.treeSha256 !== skill.treeSha256 ||
+        embedded.upstreamTreeSha256 !== skill.upstreamTreeSha256 ||
+        embedded.overlayId !== skill.overlayId
       );
     })
   ) {

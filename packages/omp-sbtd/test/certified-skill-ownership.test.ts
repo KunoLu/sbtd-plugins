@@ -20,6 +20,7 @@ import {
   inventoryPackagedSkills,
   readCertifiedOrGlobalSkill,
   renderAgentPluginDoctorBlock,
+  retainedBundledNames,
 } from "../src/skills/index.ts";
 
 const files = createNodeFileAdapter();
@@ -61,6 +62,9 @@ describe("Feature: Certified Skill 所有权切交（M3）", () => {
       "skill:sbtd-task",
       "skill:home",
     ]);
+    expect(retainedBundledNames().map((name) => `skill:${name}`)).toEqual(
+      bundled,
+    );
     expect(catalog.entries).toContainEqual(
       expect.objectContaining({
         id: "skill:home",

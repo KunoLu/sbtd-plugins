@@ -102,26 +102,37 @@ describe("Feature: 严格 OMP Plugin 发布视图", () => {
     );
   }, 30_000);
 
-  it("rejects embedded retained provenance with a drifted skill tree digest", async () => {
-    const fixture = await embeddedFixture();
+  it.each([
+    ["repositories", "upstreamBaseTag", "v0.0.0"],
+    ["repositories", "syncedAt", "2020-01-01"],
+    ["skills", "treeSha256", "0".repeat(64)],
+    ["skills", "upstreamTreeSha256", "0".repeat(64)],
+    ["skills", "overlayId", "drifted-overlay"],
+  ] as const)(
+    "rejects embedded retained provenance with drifted %s.%s",
+    async (section, field, value) => {
+      const fixture = await embeddedFixture();
 
-    for (const root of [fixture.source, fixture.destination]) {
-      const manifestPath = join(root, "manifest.json");
-      const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as {
-        retainedProvenance: { skills: Record<string, { treeSha256: string }> };
-      };
-      const skill = Object.keys(manifest.retainedProvenance.skills)[0];
-      if (skill === undefined) throw new Error("fixture skill missing");
-      const entry = manifest.retainedProvenance.skills[skill];
-      if (entry === undefined) throw new Error("fixture skill entry missing");
-      entry.treeSha256 = "0".repeat(64);
-      await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
-    }
+      for (const root of [fixture.source, fixture.destination]) {
+        const manifestPath = join(root, "manifest.json");
+        const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as {
+          retainedProvenance: Record<
+            typeof section,
+            Record<string, Record<string, string>>
+          >;
+        };
+        const [entry] = Object.values(manifest.retainedProvenance[section]);
+        if (entry === undefined) throw new Error(`fixture ${section} missing`);
+        entry[field] = value;
+        await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+      }
 
-    await expect(validateEmbeddedKit(fixture)).rejects.toThrow(
-      /stable provenance drifted from the embedded stable manifest/,
-    );
-  }, 30_000);
+      await expect(validateEmbeddedKit(fixture)).rejects.toThrow(
+        /stable provenance drifted from the embedded stable manifest/,
+      );
+    },
+    30_000,
+  );
 
   it("rejects an embedded kit whose manifest omits the canonical runtime binding", async () => {
     const fixture = await embeddedFixture();

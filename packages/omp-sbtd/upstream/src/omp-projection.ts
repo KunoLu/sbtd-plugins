@@ -16,10 +16,10 @@ import { z } from "zod";
 import { reviewedOmpPayloadDigest } from "../../scripts/embed-kit.mjs";
 import { embeddedStableProvenanceSchema as retainedProvenanceSchema } from "../../src/kit/manifest.js";
 import {
-  type StableManifest,
-  KitError,
   canonicalStableManifestSchema,
+  KitError,
   kitManifestSchema,
+  type StableManifest,
   sha256,
   stableTreeDigest,
 } from "./index.js";

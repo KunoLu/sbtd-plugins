@@ -39,9 +39,7 @@
       "source": {
         "repo": "https://github.com/mattpocock/skills.git",
         "subpath": "skills/engineering/diagnosing-bugs",
-        "aliases": [
-          "diagnosing-bugs"
-        ]
+        "aliases": ["diagnosing-bugs"]
       },
       "targetRole": "external-skill",
       "manualOnly": true,
@@ -53,9 +51,7 @@
       "source": {
         "repo": "https://github.com/mattpocock/skills.git",
         "subpath": "skills/engineering/tdd",
-        "aliases": [
-          "tdd"
-        ]
+        "aliases": ["tdd"]
       },
       "targetRole": "external-skill",
       "manualOnly": false,
@@ -67,9 +63,7 @@
       "source": {
         "repo": "https://github.com/mattpocock/skills.git",
         "subpath": "skills/productivity/grill-me",
-        "aliases": [
-          "grill-me"
-        ]
+        "aliases": ["grill-me"]
       },
       "targetRole": "external-skill",
       "manualOnly": true,
@@ -81,9 +75,7 @@
       "source": {
         "repo": "https://github.com/mattpocock/skills.git",
         "subpath": "skills/engineering/grill-with-docs",
-        "aliases": [
-          "grill-with-docs"
-        ]
+        "aliases": ["grill-with-docs"]
       },
       "targetRole": "external-skill",
       "manualOnly": true,
@@ -95,9 +87,7 @@
       "source": {
         "repo": "https://github.com/mattpocock/skills.git",
         "subpath": "skills/productivity/grilling",
-        "aliases": [
-          "grilling"
-        ]
+        "aliases": ["grilling"]
       },
       "targetRole": "external-skill",
       "manualOnly": false,
@@ -109,9 +99,7 @@
       "source": {
         "repo": "https://github.com/mattpocock/skills.git",
         "subpath": "skills/engineering/domain-modeling",
-        "aliases": [
-          "domain-modeling"
-        ]
+        "aliases": ["domain-modeling"]
       },
       "targetRole": "external-skill",
       "manualOnly": false,
@@ -123,9 +111,7 @@
       "source": {
         "repo": "https://github.com/mattpocock/skills.git",
         "subpath": "skills/engineering/codebase-design",
-        "aliases": [
-          "codebase-design"
-        ]
+        "aliases": ["codebase-design"]
       },
       "targetRole": "external-skill",
       "manualOnly": false,
@@ -137,9 +123,7 @@
       "source": {
         "repo": "https://github.com/mattpocock/skills.git",
         "subpath": "skills/productivity/handoff",
-        "aliases": [
-          "handoff"
-        ]
+        "aliases": ["handoff"]
       },
       "targetRole": "external-skill",
       "manualOnly": true,
@@ -151,9 +135,7 @@
       "source": {
         "repo": "https://github.com/mattpocock/skills.git",
         "subpath": "skills/productivity/writing-for-agents",
-        "aliases": [
-          "writing-for-agents"
-        ]
+        "aliases": ["writing-for-agents"]
       },
       "targetRole": "external-skill",
       "manualOnly": true,
@@ -165,9 +147,7 @@
       "source": {
         "repo": "https://github.com/mattpocock/skills.git",
         "subpath": "skills/engineering/to-spec",
-        "aliases": [
-          "to-spec"
-        ]
+        "aliases": ["to-spec"]
       },
       "targetRole": "external-skill",
       "manualOnly": true,
@@ -179,9 +159,7 @@
       "source": {
         "repo": "https://github.com/mattpocock/skills.git",
         "subpath": "skills/engineering/to-tickets",
-        "aliases": [
-          "to-tickets"
-        ]
+        "aliases": ["to-tickets"]
       },
       "targetRole": "external-skill",
       "manualOnly": true,
@@ -193,9 +171,7 @@
       "source": {
         "repo": "https://github.com/pbakaus/impeccable.git",
         "subpath": "plugin/skills/impeccable",
-        "aliases": [
-          "impeccable"
-        ]
+        "aliases": ["impeccable"]
       },
       "targetRole": "external-skill",
       "manualOnly": false,
@@ -207,9 +183,7 @@
       "source": {
         "repo": "https://github.com/shadcn-ui/ui.git",
         "subpath": "skills/shadcn",
-        "aliases": [
-          "shadcn"
-        ]
+        "aliases": ["shadcn"]
       },
       "targetRole": "external-skill",
       "manualOnly": false,
@@ -221,9 +195,7 @@
       "source": {
         "repo": "https://github.com/DietrichGebert/ponytail.git",
         "subpath": "skills/ponytail-audit",
-        "aliases": [
-          "ponytail-audit"
-        ]
+        "aliases": ["ponytail-audit"]
       },
       "targetRole": "external-skill",
       "manualOnly": true,

@@ -4,12 +4,7 @@
   "title": "SBTD Workflow Onboard Catalog",
   "type": "object",
   "additionalProperties": false,
-  "required": [
-    "$schema",
-    "schemaVersion",
-    "name",
-    "entries"
-  ],
+  "required": ["$schema", "schemaVersion", "name", "entries"],
   "properties": {
     "$schema": {
       "type": "string"
@@ -50,11 +45,7 @@
     "externalSource": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "repo",
-        "subpath",
-        "aliases"
-      ],
+      "required": ["repo", "subpath", "aliases"],
       "properties": {
         "repo": {
           "type": "string",
@@ -77,12 +68,7 @@
     "entry": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "id",
-        "kind",
-        "source",
-        "targetRole"
-      ],
+      "required": ["id", "kind", "source", "targetRole"],
       "properties": {
         "id": {
           "type": "string",
@@ -117,10 +103,7 @@
         },
         "installScope": {
           "type": "string",
-          "enum": [
-            "workspace",
-            "user-global"
-          ]
+          "enum": ["workspace", "user-global"]
         }
       },
       "allOf": [
@@ -131,9 +114,7 @@
                 "const": "agent-template"
               }
             },
-            "required": [
-              "kind"
-            ]
+            "required": ["kind"]
           },
           "then": {
             "properties": {
@@ -144,9 +125,7 @@
                 "$ref": "#/$defs/relativeContainedPath"
               },
               "targetRole": {
-                "enum": [
-                  "project-agents"
-                ]
+                "enum": ["project-agents"]
               }
             }
           }
@@ -158,9 +137,7 @@
                 "const": "project-template"
               }
             },
-            "required": [
-              "kind"
-            ]
+            "required": ["kind"]
           },
           "then": {
             "properties": {
@@ -183,9 +160,7 @@
                 "const": "bundled-skill"
               }
             },
-            "required": [
-              "kind"
-            ]
+            "required": ["kind"]
           },
           "then": {
             "properties": {
@@ -196,10 +171,7 @@
                 "$ref": "#/$defs/relativeContainedPath"
               },
               "targetRole": {
-                "enum": [
-                  "skill",
-                  "skill:sbtd-workflow-onboard"
-                ]
+                "enum": ["skill", "skill:sbtd-workflow-onboard"]
               }
             }
           }
@@ -211,9 +183,7 @@
                 "const": "external-skill"
               }
             },
-            "required": [
-              "kind"
-            ]
+            "required": ["kind"]
           },
           "then": {
             "properties": {
@@ -236,9 +206,7 @@
                 "const": "omp-command"
               }
             },
-            "required": [
-              "kind"
-            ]
+            "required": ["kind"]
           },
           "then": {
             "properties": {

@@ -32,8 +32,7 @@ const stableRoot = "onboard/runtime/assets/external-skills/stable";
 const ledgerPath = `${stableRoot}/MANIFEST.json`;
 const stableNoticePath = `${stableRoot}/THIRD_PARTY_NOTICES.md`;
 const adrPath = `${stableRoot}/skills/domain-modeling/ADR-FORMAT.md`;
-const v230Root =
-  "02f0b8991f8acaa5b7abb0371d6cea90aecffc91b349cae76a3bd4451e566d68";
+const v230Root = reviewedV230ReleaseProfile.rootSha256;
 const v230RawLedger =
   "e72cdfda274ae4246bf7cb1304915e963667c184d486521f9ae4079596449b0d";
 const v230SemanticLedger =
@@ -152,9 +151,6 @@ async function filePaths(root: string, prefix = ""): Promise<string[]> {
 async function actualV230Candidate(): Promise<Candidate> {
   const kitRoot = join(packageRoot, "kit");
   const manifestBytes = await readFile(join(kitRoot, "manifest.json"));
-  expect(sha256(manifestBytes)).toBe(
-    "484394aac052dbc49e9fd056739a44b4148aac93e5b28f02e2e176992d51de4f",
-  );
   const manifest: EmbeddedKitManifestV2 = JSON.parse(
     manifestBytes.toString("utf8"),
   );
@@ -181,11 +177,16 @@ async function actualV230Candidate(): Promise<Candidate> {
     kit.set(path, bytes);
   }
   const report = await readFile(join(kitRoot, "projection-report.json"));
-  expect(sha256(report)).toBe(
-    "fac6063ca868364771ea1c3a616feb2fc045922cd7eebcadee79b8cd3d6c4130",
-  );
-  kit.set("manifest.json", manifestBytes);
-  kit.set("projection-report.json", report);
+  for (const [path, bytes] of [
+    ["manifest.json", manifestBytes],
+    ["projection-report.json", report],
+  ] as const) {
+    const generated = await readFile(
+      join(packageRoot, "upstream/generated-omp", path),
+    );
+    expect(bytes.equals(generated), `embedded ${path}`).toBe(true);
+    kit.set(path, bytes);
+  }
   const candidate = fromKit(kit);
   expect(sha256(required(kit.get(ledgerPath)))).toBe(v230RawLedger);
   expect(semantic(candidate.ledger)).toBe(v230SemanticLedger);

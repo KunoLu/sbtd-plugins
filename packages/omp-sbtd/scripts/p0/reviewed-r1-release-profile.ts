@@ -4,7 +4,7 @@ import { stagedV230LegalProfile } from "./staged-old-legal-profile.ts";
 export const reviewedV230ReleaseProfile = {
   ...{
     rootSha256:
-      "02f0b8991f8acaa5b7abb0371d6cea90aecffc91b349cae76a3bd4451e566d68",
+      "047ccab3bdb01e8024dc49ff87d265c18145bf2dd0dd331fe34d8454ce62d31d",
     rawLedgerSha256:
       "e72cdfda274ae4246bf7cb1304915e963667c184d486521f9ae4079596449b0d",
     semanticLedgerSha256:
@@ -41,9 +41,9 @@ export const reviewedV230ReleaseProfile = {
       "AGENTS.project-root.md":
         "1377279c06fcd33c2351525ec5563160f458d0d65545052a9e5c389f1fe6ba4b",
       "onboard/runtime/catalog.json":
-        "14320cb01efc7f3ad8c4f71d4500179f9382fd0c3a5e963a4ad8382b804c88f7",
+        "1dae78cddd1ffd7f7f193168246140faca686170c5487c9bdb5be5f275f2a502",
       "onboard/runtime/catalog.schema.json":
-        "e5d5c6585b31e992529d60ce40d5c6dcc0cc867b5f2b746d94895e522a41ea1a",
+        "ca8d57681f2a93f9a041c3c426f67c34699d3e2bbecb0fb9876cd9b55fbfb03a",
       "onboard/runtime/SKILL.md":
         "5098f99870b60a60d8c527b1f477bf3a4bc2b2dfc301ebf80dd5abec1b296f5c",
       "onboard/runtime/templates/project/gitignore.template":
