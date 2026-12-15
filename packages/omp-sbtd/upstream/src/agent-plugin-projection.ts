@@ -202,6 +202,7 @@ const SOURCE_FRONTMATTER_FIELDS = new Set([
   "description",
   "license",
   "allowed-tools",
+  "disable-model-invocation",
   "metadata",
   "compatibility",
 ]);
@@ -605,6 +606,10 @@ async function inspectCandidate(
     ).map(({ reason }) => reason);
 
     const frontmatterReasons: string[] = [];
+    const manualOnly = frontmatter.attributes["disable-model-invocation"];
+    if (manualOnly !== undefined && typeof manualOnly !== "boolean") {
+      frontmatterReasons.push("disable-model-invocation must be a boolean");
+    }
     if (frontmatter.attributes.name !== definition.name) {
       frontmatterReasons.push(
         "frontmatter name does not match the candidate directory",
@@ -820,6 +825,9 @@ function renderSkill(
     description: inspection.frontmatter.attributes.description,
     license: "Apache-2.0",
     "allowed-tools": inspection.definition.allowedTools,
+    ...(inspection.frontmatter.attributes["disable-model-invocation"] === undefined
+      ? {}
+      : { "disable-model-invocation": inspection.frontmatter.attributes["disable-model-invocation"] }),
     metadata: {
       "sbtd.category": inspection.definition.category,
       "sbtd.portable": "true",
@@ -880,7 +888,13 @@ async function writeSnapshot(
       );
     }
     const destination = join(stage, "skills", inspection.definition.name);
-    await cp(inspection.root, destination, { recursive: true });
+    await cp(inspection.root, destination, {
+      recursive: true,
+      filter: (source) =>
+        !/(?:^|\/)agents\/openai\.ya?ml$/.test(
+          portablePath(relative(inspection.root, source)),
+        ),
+    });
     await writeFile(
       join(destination, "SKILL.md"),
       renderSkill(inspection, identity.resolvedRevision),

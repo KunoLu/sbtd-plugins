@@ -13,7 +13,16 @@ import {
 import { dirname, join, resolve, sep } from "node:path";
 import { parse as parseYaml } from "yaml";
 import { z } from "zod";
-import { KitError, kitManifestSchema, sha256 } from "./index.js";
+import { embeddedStableProvenanceSchema as retainedProvenanceSchema } from "../../src/kit/manifest.js";
+import {
+  type StableManifest,
+  KitError,
+  canonicalStableManifestSchema,
+  kitManifestSchema,
+  sha256,
+} from "./index.js";
+
+export { retainedProvenanceSchema };
 
 export const OMP_DISTRIBUTION_MAP_PATH = "omp-distribution-map.yaml";
 export const OMP_OVERLAY_ROOT = "omp-overlays";
@@ -28,21 +37,6 @@ const STABLE_SKILLS_PREFIX =
   "onboard/runtime/assets/external-skills/stable/skills/";
 const STABLE_LICENSES_PREFIX =
   "onboard/runtime/assets/external-skills/stable/licenses/";
-const EXTERNAL_NOTICES_PREFIX =
-  "onboard/runtime/assets/external-skills/notices/";
-const PHOSPHOR_METADATA_PATH = `${STABLE_SKILLS_PREFIX}ui-ux-pro-max/data/phosphor-icons-upstream.json`;
-const PHOSPHOR_NOTICE_PATH = `${EXTERNAL_NOTICES_PREFIX}phosphor-core-NOTICE`;
-const PHOSPHOR_LICENSE_PATH = `${EXTERNAL_NOTICES_PREFIX}phosphor-core-LICENSE`;
-const phosphorMetadataSchema = z
-  .object({
-    iconCount: z.number().int().positive(),
-    icons: z.array(z.unknown()).min(1),
-  })
-  .passthrough()
-  .refine(
-    (metadata) => metadata.icons.length === metadata.iconCount,
-    "iconCount must match icons length",
-  );
 const AGENTS_TARGETS = [
   "AGENTS.global.md",
   "AGENTS.project-root.md",
@@ -111,29 +105,6 @@ export const ompDistributionMapSchema = z
 export type OmpDistributionMap = z.infer<typeof ompDistributionMapSchema>;
 export type OmpDistributionDecision = OmpDistributionMap["decisions"][number];
 
-const retainedProvenanceRepositorySchema = z
-  .object({
-    url: z.url(),
-    revision: z.string().regex(/^[0-9a-f]{40}$/),
-    license: z.string().min(1),
-  })
-  .strict();
-const retainedProvenanceSkillSchema = z
-  .object({
-    repository: z.string().min(1),
-    sourceSubpath: z.string().min(1),
-    stablePath: z.string().min(1),
-    treeSha256: sha256HexSchema,
-  })
-  .strict();
-export const retainedProvenanceSchema = z
-  .object({
-    stableSet: z.string().min(1),
-    manifestSha256: sha256HexSchema,
-    repositories: z.record(z.string(), retainedProvenanceRepositorySchema),
-    skills: z.record(z.string(), retainedProvenanceSkillSchema),
-  })
-  .strict();
 export type RetainedProvenance = z.infer<typeof retainedProvenanceSchema>;
 
 export const ompProjectionManifestSchema = z
@@ -215,62 +186,8 @@ export interface GenerateOmpProjectionOptions {
   readonly outputDirectory: string;
 }
 
-interface CanonicalStableSkill {
-  readonly repository: string;
-  readonly sourceSubpath: string;
-  readonly stablePath: string;
-  readonly treeSha256: string;
-}
-interface CanonicalStableRepository {
-  readonly url: string;
-  readonly revision: string;
-  readonly license: string;
-  readonly licenseFiles: readonly {
-    readonly source: string;
-    readonly stablePath: string;
-  }[];
-}
-interface CanonicalStableManifest {
-  readonly schemaVersion: 1;
-  readonly stableSet: string;
-  readonly promotedAt: string;
-  readonly repositories: Readonly<Record<string, CanonicalStableRepository>>;
-  readonly skills: Readonly<Record<string, CanonicalStableSkill>>;
-}
-
-const canonicalStableRepositorySchema = z
-  .object({
-    url: z.url(),
-    revision: z.string().regex(/^[0-9a-f]{40}$/),
-    license: z.string().min(1),
-    licenseFiles: z
-      .array(
-        z
-          .object({ source: z.string().min(1), stablePath: z.string().min(1) })
-          .strict(),
-      )
-      .min(1),
-  })
-  .strict();
-const canonicalStableManifestSchema = z
-  .object({
-    schemaVersion: z.literal(1),
-    stableSet: z.string().min(1),
-    promotedAt: z.string().min(1),
-    repositories: z.record(z.string(), canonicalStableRepositorySchema),
-    skills: z.record(
-      z.string(),
-      z
-        .object({
-          repository: z.string().min(1),
-          sourceSubpath: z.string().min(1),
-          stablePath: z.string().min(1),
-          treeSha256: sha256HexSchema,
-        })
-        .strict(),
-    ),
-  })
-  .strict();
+type CanonicalStableRepository = StableManifest["repositories"][string];
+type CanonicalStableSkill = StableManifest["skills"][string];
 
 function projectionError(
   code:
@@ -566,7 +483,7 @@ export async function readOmpDistributionMap(
 }
 
 function retainedStableSelection(
-  stable: CanonicalStableManifest,
+  stable: StableManifest,
   outputPaths: ReadonlySet<string>,
 ): {
   repositories: Readonly<Record<string, CanonicalStableRepository>>;
@@ -660,7 +577,7 @@ async function writeSnapshot(
       { path: EMBEDDED_STABLE_MANIFEST_PATH },
     );
   }
-  let canonicalStable: CanonicalStableManifest;
+  let canonicalStable: StableManifest;
   try {
     canonicalStable = canonicalStableManifestSchema.parse(
       JSON.parse(canonicalStableBytes.toString("utf8")),
@@ -744,8 +661,8 @@ async function writeSnapshot(
   }
 
   // Derived KPi-owned outputs bind the retained decision set.
-  const retainedStableManifest: CanonicalStableManifest = {
-    schemaVersion: 1,
+  const retainedStableManifest: StableManifest = {
+    schemaVersion: canonicalStable.schemaVersion,
     stableSet: canonicalStable.stableSet,
     promotedAt: canonicalStable.promotedAt,
     repositories: retainedRepositories,
@@ -755,7 +672,7 @@ async function writeSnapshot(
     `${JSON.stringify(retainedStableManifest, null, 2)}\n`,
     "utf8",
   );
-  let retainedStableNotices = renderRetainedStableNotices(retainedRepositories);
+  const retainedStableNotices = renderRetainedStableNotices(retainedRepositories);
   const stableNoticeEntries = Object.entries(retainedRepositories)
     .map(([name, repository]) =>
       [
@@ -770,7 +687,7 @@ async function writeSnapshot(
       ].join("\n"),
     )
     .join("\n\n");
-  let topLevelNotices = [
+  const topLevelNotices = [
     "# Third-Party Notices",
     "",
     "## SBTD Workflow Onboard",
@@ -785,62 +702,6 @@ async function writeSnapshot(
     stableNoticeEntries,
     "",
   ].join("\n");
-  const phosphorMetadata = retainedAssets.get(PHOSPHOR_METADATA_PATH);
-  if (phosphorMetadata !== undefined) {
-    let parsedMetadata: z.infer<typeof phosphorMetadataSchema>;
-    try {
-      parsedMetadata = phosphorMetadataSchema.parse(
-        JSON.parse(phosphorMetadata.toString("utf8")),
-      );
-    } catch {
-      throw projectionError(
-        "PROJECTION_LEGAL_INVENTORY",
-        "retained Phosphor metadata is not a valid upstream icon catalog",
-        {
-          path: PHOSPHOR_METADATA_PATH,
-        },
-      );
-    }
-    const phosphorNotice = retainedAssets.get(PHOSPHOR_NOTICE_PATH);
-    const phosphorLicense = retainedAssets.get(PHOSPHOR_LICENSE_PATH);
-    const missingNotices = [
-      ...(phosphorNotice === undefined ? [PHOSPHOR_NOTICE_PATH] : []),
-      ...(phosphorLicense === undefined ? [PHOSPHOR_LICENSE_PATH] : []),
-    ];
-    if (
-      missingNotices.length > 0 ||
-      phosphorNotice === undefined ||
-      phosphorLicense === undefined ||
-      phosphorNotice.toString("utf8").trim().length === 0 ||
-      phosphorLicense.toString("utf8").trim().length === 0
-    ) {
-      throw projectionError(
-        "PROJECTION_LEGAL_INVENTORY",
-        "retained Phosphor metadata requires upstream phosphor-core notice and license files",
-        {
-          path: PHOSPHOR_METADATA_PATH,
-          missingNotices,
-        },
-      );
-    }
-    const phosphorAttribution = [
-      "",
-      "## Retained metadata attribution",
-      "",
-      "### @phosphor-icons/core@2.1.1",
-      "",
-      `- Applies to npm package member (relative to package root): kit/${PHOSPHOR_METADATA_PATH}`,
-      `- Scope: ${parsedMetadata.iconCount} metadata records; no SVG assets.`,
-      `- Retained notice: ${PHOSPHOR_NOTICE_PATH}`,
-      `- Retained license: ${PHOSPHOR_LICENSE_PATH}`,
-      "",
-      phosphorNotice.toString("utf8").trimEnd(),
-      "",
-      phosphorLicense.toString("utf8"),
-    ].join("\n");
-    topLevelNotices += phosphorAttribution;
-    retainedStableNotices += phosphorAttribution;
-  }
   retainedAssets.set(
     EMBEDDED_STABLE_MANIFEST_PATH,
     retainedStableManifestBytes,
@@ -889,26 +750,14 @@ async function writeSnapshot(
     stableSet: canonicalStable.stableSet,
     manifestSha256: sha256(retainedStableManifestBytes),
     repositories: Object.fromEntries(
-      Object.entries(retainedRepositories).map(([name, repository]) => [
-        name,
-        {
-          url: repository.url,
-          revision: repository.revision,
-          license: repository.license,
-        },
-      ]),
+      Object.entries(retainedRepositories).map(
+        ([name, { licenseFiles: _licenseFiles, ...repository }]) => [
+          name,
+          repository,
+        ],
+      ),
     ),
-    skills: Object.fromEntries(
-      Object.entries(retainedSkills).map(([name, skill]) => [
-        name,
-        {
-          repository: skill.repository,
-          sourceSubpath: skill.sourceSubpath,
-          stablePath: skill.stablePath,
-          treeSha256: skill.treeSha256,
-        },
-      ]),
-    ),
+    skills: retainedSkills,
   };
   const targets = Object.fromEntries(
     AGENTS_TARGETS.map((target) => {

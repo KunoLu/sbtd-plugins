@@ -11,6 +11,10 @@ import {
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { parse as parseYaml } from "yaml";
 import { z } from "zod";
+import {
+  stableProvenanceRepositorySchema,
+  stableProvenanceSkillSchema,
+} from "../../src/kit/manifest.js";
 
 const SOURCE_ROOT = "vendor/sbtd-workflow-kit-upstream";
 const STABLE_MANIFEST_SOURCE_PATH =
@@ -25,11 +29,8 @@ const TARGETS = [
   "AGENTS.project-omp.md",
 ] as const;
 
-const stableRepositorySchema = z
-  .object({
-    url: z.url(),
-    revision: z.string().regex(/^[0-9a-f]{40}$/),
-    license: z.string().min(1),
+export const canonicalStableRepositorySchema = stableProvenanceRepositorySchema
+  .extend({
     licenseFiles: z
       .array(
         z
@@ -42,21 +43,13 @@ const stableRepositorySchema = z
       .min(1),
   })
   .strict();
-const stableSkillSchema = z
+export const canonicalStableManifestSchema = z
   .object({
-    repository: z.string().min(1),
-    sourceSubpath: z.string().min(1),
-    stablePath: z.string().min(1),
-    treeSha256: z.string().regex(/^[0-9a-f]{64}$/),
-  })
-  .strict();
-const stableManifestSchema = z
-  .object({
-    schemaVersion: z.literal(1),
+    schemaVersion: z.union([z.literal(1), z.literal(2)]),
     stableSet: z.string().regex(/^\d{4}-\d{2}-\d{2}\.\d+$/),
     promotedAt: z.string().min(1),
-    repositories: z.record(z.string(), stableRepositorySchema),
-    skills: z.record(z.string(), stableSkillSchema),
+    repositories: z.record(z.string(), canonicalStableRepositorySchema),
+    skills: z.record(z.string(), stableProvenanceSkillSchema),
   })
   .strict()
   .superRefine((manifest, context) => {
@@ -70,13 +63,6 @@ const stableManifestSchema = z
     }
   });
 
-const stableProvenanceRepositorySchema = z
-  .object({
-    url: z.url(),
-    revision: z.string().regex(/^[0-9a-f]{40}$/),
-    license: z.string().min(1),
-  })
-  .strict();
 const stableProvenanceSchema = z
   .object({
     stableSet: z.string().regex(/^\d{4}-\d{2}-\d{2}\.\d+$/),
@@ -159,7 +145,7 @@ const sectionMapSchema = z
 
 export type TargetRole = z.infer<typeof targetRoleSchema>;
 export type UpstreamLockV1 = z.infer<typeof upstreamLockSchema>;
-export type StableManifest = z.infer<typeof stableManifestSchema>;
+export type StableManifest = z.infer<typeof canonicalStableManifestSchema>;
 export type StableProvenance = z.infer<typeof stableProvenanceSchema>;
 
 export interface StableManifestSnapshot {
@@ -483,7 +469,7 @@ export async function readStableManifest(
   }
   let manifest: StableManifest;
   try {
-    manifest = stableManifestSchema.parse(JSON.parse(bytes.toString("utf8")));
+    manifest = canonicalStableManifestSchema.parse(JSON.parse(bytes.toString("utf8")));
   } catch (cause) {
     throw new KitError(
       "STABLE_MANIFEST_INVALID",
@@ -540,13 +526,9 @@ function deriveStableProvenance(
     manifestSha256: snapshot.manifestSha256,
     repositories: Object.fromEntries(
       Object.entries(snapshot.manifest.repositories).map(
-        ([name, repository]) => [
+        ([name, { licenseFiles: _licenseFiles, ...repository }]) => [
           name,
-          {
-            url: repository.url,
-            revision: repository.revision,
-            license: repository.license,
-          },
+          repository,
         ],
       ),
     ),

@@ -9,23 +9,30 @@ const sha256 = (value: string | Uint8Array): string =>
 
 const sha256Schema = z.string().regex(/^[0-9a-f]{64}$/);
 
-const stableProvenanceRepositorySchema = z
+export const stableProvenanceRepositorySchema = z
   .object({
     url: z.url(),
     revision: z.string().regex(/^[0-9a-f]{40}$/),
     license: z.string().min(1),
+    upstreamBaseTag: z
+      .string()
+      .regex(/^[A-Za-z0-9][A-Za-z0-9._/@+-]*$/)
+      .optional(),
+    syncedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   })
   .strict();
 
 const stableManifestRepositorySchema =
   stableProvenanceRepositorySchema.passthrough();
 
-const stableProvenanceSkillSchema = z
+export const stableProvenanceSkillSchema = z
   .object({
     repository: z.string().min(1),
     sourceSubpath: z.string().min(1),
     stablePath: z.string().min(1),
     treeSha256: sha256Schema,
+    upstreamTreeSha256: sha256Schema.optional(),
+    overlayId: z.string().min(1).nullable().optional(),
   })
   .strict();
 
@@ -161,7 +168,9 @@ function assertStableProvenance(
       return (
         embedded?.url !== repository.url ||
         embedded?.revision !== repository.revision ||
-        embedded?.license !== repository.license
+        embedded?.license !== repository.license ||
+        embedded?.upstreamBaseTag !== repository.upstreamBaseTag ||
+        embedded?.syncedAt !== repository.syncedAt
       );
     }) ||
     provenanceSkills.length !== embeddedSkills.length ||
@@ -171,7 +180,9 @@ function assertStableProvenance(
         embedded?.repository !== skill.repository ||
         embedded?.sourceSubpath !== skill.sourceSubpath ||
         embedded?.stablePath !== skill.stablePath ||
-        embedded?.treeSha256 !== skill.treeSha256
+        embedded?.treeSha256 !== skill.treeSha256 ||
+        embedded?.upstreamTreeSha256 !== skill.upstreamTreeSha256 ||
+        embedded?.overlayId !== skill.overlayId
       );
     })
   )

@@ -348,6 +348,43 @@ describe("Feature: Agent Plugin 可移植 Skill 投影", () => {
     expect(result.catalog.candidateCount).toBe(12);
     expect(result.catalog.certifiedCount).toBe(result.audit.certifiedCount);
   });
+  it("preserves manual invocation and excludes host-specific descriptors", async () => {
+    const root = await fixture();
+    const canonicalDirectory = join(root, "generated");
+    const outputDirectory = join(root, "generated-agent-plugin");
+    await generateKit({ packageRoot: root, outputDirectory: canonicalDirectory });
+    const source = join(
+      canonicalDirectory,
+      "onboard/runtime/templates/skills/project-validation",
+    );
+    const path = join(source, "SKILL.md");
+    const markdown = await readFile(path, "utf8");
+    await writeFile(
+      path,
+      markdown.replace(/^---\n/, "---\ndisable-model-invocation: true\n"),
+    );
+    await mkdir(join(source, "agents"), { recursive: true });
+    await writeFile(join(source, "agents/openai.yaml"), "interface: {}\n");
+
+    const generate = () =>
+      generateAgentPluginProjection({ packageRoot: root, canonicalDirectory, outputDirectory });
+    const result = await generate();
+    expect(result.manifest.certified).toContain("project-validation");
+    const output = join(outputDirectory, "skills/project-validation");
+    expect(await readFile(join(output, "SKILL.md"), "utf8")).toMatch(
+      /^disable-model-invocation: true$/m,
+    );
+    await expect(readFile(join(output, "agents/openai.yaml"))).rejects.toMatchObject({
+      code: "ENOENT",
+    });
+
+    await writeFile(
+      path,
+      markdown.replace(/^---\n/, '---\ndisable-model-invocation: "true"\n'),
+    );
+    expect((await generate()).manifest.certified).not.toContain("project-validation");
+  });
+
   it("Scenario: 上游已删除的 Skill 不进入候选集合", async () => {
     const root = await fixture();
     const canonicalDirectory = join(root, "generated");
