@@ -355,7 +355,7 @@ async function runPackedHostSmoke(
       "--cwd",
       input.project,
       "--no-session",
-      "--no-tools",
+      "--no-extensions",
       "--no-skills",
       "--no-rules",
       "--no-pty",

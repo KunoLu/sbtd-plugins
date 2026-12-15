@@ -5,7 +5,7 @@ follows Keep a Changelog; versions are release candidates until promotion.
 
 Full Chinese mirror: [CHANGELOG.zh.md](CHANGELOG.zh.md).
 
-## [0.2.0-rc.5] - Unreleased candidate
+## [0.2.0-rc.5]
 
 ### Changed
 
@@ -14,11 +14,20 @@ Full Chinese mirror: [CHANGELOG.zh.md](CHANGELOG.zh.md).
   Refreshed distribution manifests, SBOM, and license notices.
 - The `ui` capability now requires both `impeccable` and `shadcn`.
   Retired `ui-ux-pro-max` and other removed upstream skills are no longer bundled.
-- Onboard delivers `home` as a manual skill. Invoke it with `/skill:home <args>`;
+- Onboard delivers `home` as a manual skill (option 1A). Invoke it with native `/skill:home <args>`;
   it is not an auto-suggested skill or a generated OMP command.
 - Pinned development and the Linux/§4 host probes to OMP `19.6.1`.
   The host peer range remains `>=19.1.0 <20`. Local probe evidence does not
   confer compatibility certification.
+
+### Release verification
+
+- Changes merged in [PR #138](https://github.com/KunoLu/sbtd-plugins/pull/138) (`6014829`).
+  The [Linux Host Event probe](https://github.com/KunoLu/sbtd-plugins/actions/runs/49614284421)
+  passed on the PR; it does not replace trusted §4 acceptance.
+- Check the [npm version](https://www.npmjs.com/package/@kunolu/omp-sbtd/v/0.2.0-rc.5)
+  and [GitHub Pre-release](https://github.com/KunoLu/sbtd-plugins/releases/tag/omp-sbtd-v0.2.0-rc.5)
+  for publication and artifact metadata.
 
 ## [0.2.0-rc.4] - 2026-12-15
 

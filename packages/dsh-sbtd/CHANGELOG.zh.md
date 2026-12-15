@@ -4,7 +4,7 @@
 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，最新在前。
 英文对照：[CHANGELOG.md](CHANGELOG.md)。
 
-## [0.2.0-rc.5] - 候选，未发布
+## [0.2.0-rc.5]
 
 ### Changed（变更）
 
@@ -13,6 +13,21 @@
   更新 10 份文件，其余 9 份字节不变。
 - 开发宿主升至 `@deepseek-ai/dsh@0.3.0-rc.2`，并纳入 REQUIRED 兼容矩阵；
   保留既有矩阵行，两处宿主范围声明仍为 `>=0.2.0-rc.2 <0.4.0-0`。
+
+### 安装提示
+
+- npm 默认 peer 解析可能对跨 patch 或 minor 的预发布宿主报 `ERESOLVE`，
+  例如 `@deepseek-ai/dsh@0.2.1-rc.2` 和 `@deepseek-ai/dsh@0.3.0-rc.2`。
+  遇到该错误时，请使用 DSH 插件管理器或 pnpm。
+
+### 发布核验
+
+- 变更经 [PR #137](https://github.com/KunoLu/sbtd-plugins/pull/137) 合入（`ffda1df`）。
+  PR 的[手册锁定 CI](https://github.com/KunoLu/sbtd-plugins/actions/runs/49578444706)已通过，
+  不等同于发布宿主兼容门禁。
+- 通过 [npm 版本页](https://www.npmjs.com/package/@kunolu/dsh-sbtd/v/0.2.0-rc.5)
+  与 [GitHub Pre-release](https://github.com/KunoLu/sbtd-plugins/releases/tag/dsh-sbtd-v0.2.0-rc.5)
+  核验发布情况和产物元数据。
 
 ## [0.2.0-rc.4] - 2026-12-15
 

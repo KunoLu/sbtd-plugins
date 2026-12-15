@@ -3,48 +3,37 @@
   ·
   <a href="./README.zh.md">中文</a>
   <br />
-  Release snapshot at tag <code>dsh-sbtd-v0.2.0-rc.4</code> (retains pre-publish preparation wording):
-  <a href="https://github.com/KunoLu/sbtd-plugins/blob/dsh-sbtd-v0.2.0-rc.4/packages/dsh-sbtd/README.md">EN</a>
-  ·
-  <a href="https://github.com/KunoLu/sbtd-plugins/blob/dsh-sbtd-v0.2.0-rc.4/packages/dsh-sbtd/README.zh.md">中文</a>
+  Verify release: <a href="https://github.com/KunoLu/sbtd-plugins/releases/tag/dsh-sbtd-v0.2.0-rc.5">dsh-sbtd-v0.2.0-rc.5</a>
 </p>
 
 # @kunolu/dsh-sbtd
 
 DSH-hosted SBTD workflow adapter with a short Chinese sbtd section, hooks, nine model tools, read-only manuals, and the human `/sbtd` command.
 
-## Release status
+## Version
 
-| Plugin version | Release state |
-| --- | --- |
-| `0.2.0-rc.5` | Repository candidate, not published |
-| `0.2.0-rc.4` | Published on 2026-12-15 |
-| `0.2.0-rc.3` | Published on 2026-11-18 (historical) |
-| `0.2.0-rc.2` | Published on 2026-10-23 (historical) |
-
-The top language switcher links directly between the current corrected `./README.md` and `./README.zh.md`. The separate snapshot links point to the published annotated tag `dsh-sbtd-v0.2.0-rc.4` (`194132b5 -> be099ddb`, from [PR #135](https://github.com/KunoLu/sbtd-plugins/pull/135) on `main` `be099ddb5d0a8bb7e18fe736eb4c0f2eb6fa72ce`, which retains the pre-publish preparation wording) and its GitHub prerelease [`dsh-sbtd-v0.2.0-rc.4`](https://github.com/KunoLu/sbtd-plugins/releases/tag/dsh-sbtd-v0.2.0-rc.4).
+`0.2.0-rc.5` bundles `640-skills v2.3.0` manuals and pins development to
+`@deepseek-ai/dsh@0.3.0-rc.2`. See [Publishing an RC release](#publishing-an-rc-release)
+for artifact verification and release history.
 
 ## Requirements
 
-- Supported host range: `peerDependencies["@deepseek-ai/dsh"]` and `engines.dsh` both declare `>=0.2.0-rc.2 <0.4.0-0` (floor host `@deepseek-ai/dsh@0.2.0-rc.2`). The candidate's development host pin is `@deepseek-ai/dsh@0.3.0-rc.2`; its REQUIRED host-compat matrix covers `0.2.0-rc.2`, `0.2.1-rc.2`, `0.3.0-rc.1`, and `0.3.0-rc.2`.
+- Supported host range: `peerDependencies["@deepseek-ai/dsh"]` and `engines.dsh` both declare `>=0.2.0-rc.2 <0.4.0-0` (floor host `@deepseek-ai/dsh@0.2.0-rc.2`). The REQUIRED host-compat matrix covers `0.2.0-rc.2`, `0.2.1-rc.2`, `0.3.0-rc.1`, and the development pin `0.3.0-rc.2`.
 - No Graft backend or MCP graph launcher is required: Graft integration was retired in `0.2.0-rc.4` to align with `640-skills v2.2.0`. Structural evidence prefers actual source, LSP, and contracts, with optional local `ast-grep` or `rg` when already available.
 
-With `@deepseek-ai/dsh@0.2.1-rc.2` or `@deepseek-ai/dsh@0.3.0-rc.2`, npm can report `ERESOLVE` because its default peer resolution does not include cross-patch/cross-minor prereleases. Prefer pnpm or the dsh plugin manager; see the [deployment boundary in CHANGELOG.md](CHANGELOG.md#deployment-boundary).
+npm may report `ERESOLVE` with cross-patch or cross-minor prerelease hosts.
+See the [rc.5 installation note](CHANGELOG.md#installation-note) for alternatives.
 
 ## Install
 
-Install from dist-tag `next`.
-
-Current release: `0.2.0-rc.4` was published on 2026-12-15 to npm (`dist.shasum`: `54126b63c79f2c7d31aae78d81e25fa5125e86b2`; dist-tags `next` and `latest` both point to `0.2.0-rc.4`) and as GitHub prerelease [`dsh-sbtd-v0.2.0-rc.4`](https://github.com/KunoLu/sbtd-plugins/releases/tag/dsh-sbtd-v0.2.0-rc.4) (`194132b5 -> be099ddb`, merged via [PR #135](https://github.com/KunoLu/sbtd-plugins/pull/135) at `be099ddb5d0a8bb7e18fe736eb4c0f2eb6fa72ce`). Cloud CI: [`dsh-host-compat`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464982214) PASSED (`main@be099ddb` `workflow_dispatch`); [`dsh-manuals-pin`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464682067) PASSED (PR #135 `pull_request`, head `33101f05`, tree-identical to `be099ddb`).
-Historical releases:
-- `0.2.0-rc.3` was published to npm on 2026-11-18 20:28:55 +08:00; GitHub prerelease [`dsh-sbtd-v0.2.0-rc.3`](https://github.com/KunoLu/sbtd-plugins/releases/tag/dsh-sbtd-v0.2.0-rc.3) was published on 2026-11-18 20:41:17 +08:00.
-- `0.2.0-rc.2` was published to npm on 2026-10-23 17:08:50 +08:00; GitHub prerelease [`dsh-sbtd-v0.2.0-rc.2`](https://github.com/KunoLu/sbtd-plugins/releases/tag/dsh-sbtd-v0.2.0-rc.2) was published on 2026-10-23 17:55:13 +08:00.
-
-Use `@next`, not the bare package name, `@latest`, or a GitHub path:
+Use the exact version once it is available on npm.
 
 ```bash
-dsh plugin --profile web add @kunolu/dsh-sbtd@next
+dsh plugin --profile web add @kunolu/dsh-sbtd@0.2.0-rc.5
 ```
+
+If `next` points to `0.2.0-rc.5`, `dsh plugin --profile web add @kunolu/dsh-sbtd@next`
+also works. Do not substitute the bare package name, `@latest`, or a GitHub path.
 
 On load, `apply()` registers the short Chinese sbtd section (name `sbtd`, order 50), hooks, all nine tools listed below, and `/sbtd`. Registration does not write user files or `AGENTS.md`. The plugin does not modify the `640-skills` source repository, run `trellis init`, silently install an app/JDK/Maestro, or modify any existing host Graft configuration.
 
@@ -119,11 +108,16 @@ The package declares no `os` or `cpu` restriction. Runtime support depends on th
 
 ## Publishing an RC release
 
-`@kunolu/dsh-sbtd@0.2.0-rc.4` is published (2026-12-15): annotated tag [`dsh-sbtd-v0.2.0-rc.4`](https://github.com/KunoLu/sbtd-plugins/releases/tag/dsh-sbtd-v0.2.0-rc.4) (`194132b5 -> be099ddb`, from [PR #135](https://github.com/KunoLu/sbtd-plugins/pull/135) squash-merged on `main` at `be099ddb5d0a8bb7e18fe736eb4c0f2eb6fa72ce`), GitHub prerelease published, npm published with dist-tags `next = 0.2.0-rc.4` and `latest = 0.2.0-rc.4` (`dist.shasum`: `54126b63c79f2c7d31aae78d81e25fa5125e86b2`), and cloud CI passed ([`dsh-host-compat`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464982214) on `main@be099ddb` `workflow_dispatch`; [`dsh-manuals-pin`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464682067) on PR #135 `pull_request`, head `33101f05`, tree-identical to `be099ddb`). The direct language switcher above targets the current corrected `./README.md` and `./README.zh.md`, while the labeled snapshot links remain bound to tag `dsh-sbtd-v0.2.0-rc.4`. For a future RC, after separate merge and publication approvals, the release owner must verify the final commit, tag-bound links, and bilingual release notes.
+Verify artifacts against the [npm version](https://www.npmjs.com/package/@kunolu/dsh-sbtd/v/0.2.0-rc.5)
+and [GitHub Pre-release](https://github.com/KunoLu/sbtd-plugins/releases/tag/dsh-sbtd-v0.2.0-rc.5)
+for `0.2.0-rc.5`. The merged source is [PR #137](https://github.com/KunoLu/sbtd-plugins/pull/137)
+(`ffda1df`); its [manuals pin CI](https://github.com/KunoLu/sbtd-plugins/actions/runs/49578444706)
+does not establish publication or replace the release host-compat gate.
 
 Run package tests, lint, typecheck, `npm pack --dry-run`, and actual-tarball checks before any separately approved publication. The same tarball must pass every REQUIRED host cell listed above; a top-level advisory success cannot hide a failed cell. The shared smoke mounts the host's native registry (`dsh-tool-registry-native` on `0.3.x`) or native executor (`dsh-tool-executor-native` on `0.2.2+`) where required. Any future tag, GitHub release, npm publish, or `next`/`latest` change requires its own authorization. See [CHANGELOG.md](CHANGELOG.md) and [CHANGELOG.zh.md](CHANGELOG.zh.md).
 
 Historical publication records:
+- `0.2.0-rc.4`: published on 2026-12-15. See the [changelog record](CHANGELOG.md#020-rc4---2026-12-15).
 - `0.2.0-rc.3`: annotated tag `dsh-sbtd-v0.2.0-rc.3`, GitHub prerelease published 2026-11-18 20:41:17 +08:00, npm publish 2026-11-18 20:28:55 +08:00; the 2026-11-26 lookup found `next` and `latest` pointing to `0.2.0-rc.3`.
 - `0.2.0-rc.2` (2026-10-23; lookup at 22:10 +08:00): annotated tag `dsh-sbtd-v0.2.0-rc.2` (object `43798d6518d6c7fd2a8bfdbe8b7e1a3839ae983e`, target commit `548a0bf125e3b3fe1407de11094409e55c2e779e`) created 2026-10-23 17:55:10 +08:00; GitHub prerelease published 2026-10-23 17:55:13 +08:00; npm publish 2026-10-23 17:08:50.745 +08:00.
 

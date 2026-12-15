@@ -62,6 +62,7 @@
 - [omp-sbtd-session-compact-code](omp-sbtd-session-compact-code/task.md)
 - [omp-sbtd-session-compact-decisions](omp-sbtd-session-compact-decisions/task.md)
 - [omp-sbtd-session-compact-prd](omp-sbtd-session-compact-prd/task.md)
+- [release-0-2-0-rc-5-readmes](release-0-2-0-rc-5-readmes/task.md)
 - [sbtd-changelog-backfill](sbtd-changelog-backfill/task.md)
 - [sbtd-rc2-closeout](sbtd-rc2-closeout/task.md)
 <!-- sbtd-task-index:end -->
