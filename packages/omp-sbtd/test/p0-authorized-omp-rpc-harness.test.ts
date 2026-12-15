@@ -302,7 +302,7 @@ async function localOmpExecutable(): Promise<string> {
   );
   const metadata = z
     .object({
-      version: z.literal("19.1.0"),
+      version: z.literal("19.6.1"),
       bin: z.object({ omp: z.literal("dist/cli.js") }),
     })
     .parse(
@@ -1716,7 +1716,7 @@ describe("authorized OMP public-RPC harness", () => {
       blocker: { code: "OMP_HARNESS_TOOL_POLICY_VIOLATION" },
     });
   });
-  it("smoke-only: exact local OMP 19.1.0 blocks a dependency-resolved packed host before RPC without a provider", async (context) => {
+  it("smoke-only: exact local OMP 19.6.1 blocks a dependency-resolved packed host before RPC without a provider", async (context) => {
     const root = await temporaryRoot();
     const candidate = await extractPackedPlugin(root);
     const installation = await installPackedPlugin(root, candidate.tarball);
@@ -1780,7 +1780,7 @@ describe("authorized OMP public-RPC harness", () => {
     expect(after[3]).toBe(before[3]);
     await expect(readdir(agent)).resolves.toContain("agent.db");
     console.info(
-      "[packed-host smoke] OMP 19.1.0 exited 1 before any RPC output without a provider; directory assertions passed",
+      "[packed-host smoke] OMP 19.6.1 exited 1 before any RPC output without a provider; directory assertions passed",
     );
     // A cold OMP process can cross the one-minute startup boundary under a full serial suite.
   }, 90_000);

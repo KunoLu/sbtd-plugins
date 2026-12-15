@@ -111,7 +111,7 @@ describe("Feature: Hybrid Plugin M2 组包", () => {
     expect(dependencySpec(packedPackage, "peerDependencies")).toBe(
       ">=19.1.0 <20",
     );
-    expect(dependencySpec(packedPackage, "devDependencies")).toBe("19.1.0");
+    expect(dependencySpec(packedPackage, "devDependencies")).toBe("19.6.1");
     expect(() =>
       validatePluginManifest(manifest, {
         expectedVersion: packedVersion as string,
@@ -148,7 +148,7 @@ describe("Feature: Hybrid Plugin M2 组包", () => {
     expect(policy).toMatchObject({
       schemaVersion: 2,
       peerRange: ">=19.1.0 <20",
-      developmentRuntimeVersion: "19.1.0",
+      developmentRuntimeVersion: "19.6.1",
     });
     expect(policy).not.toHaveProperty("currentRuntimeVersion");
     expect(policy).not.toHaveProperty("latestRuntimeVersion");

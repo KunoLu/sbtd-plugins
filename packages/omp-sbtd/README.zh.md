@@ -8,6 +8,9 @@
 
 运行于 OMP 宿主的 SBTD workflow 插件。提供 `/sbtd` 命令与固定、只读的 SBTD Kit 快照；安装插件时不会静默安装全局工具或修改项目。
 
+**仓库候选：`0.2.0-rc.5`，未发布。** 内嵌 Kit 对齐 `640-skills v2.3.0`，
+开发宿主钉为 OMP `19.6.1`。下方 npm 安装命令仍使用已发布的 `0.2.0-rc.4`。
+
 **已发布预发布版本：`0.2.0-rc.4`（2026-12-15）。** 经 [PR #135](https://github.com/KunoLu/sbtd-plugins/pull/135)
 合入 `main`（`be099ddb5d0a8bb7e18fe736eb4c0f2eb6fa72ce`），已打标并发布 GitHub
 prerelease [`omp-sbtd-v0.2.0-rc.4`](https://github.com/KunoLu/sbtd-plugins/releases/tag/omp-sbtd-v0.2.0-rc.4)
@@ -21,8 +24,8 @@ prerelease [`omp-sbtd-v0.2.0-rc.4`](https://github.com/KunoLu/sbtd-plugins/relea
 
 ## 环境要求
 
-- `0.2.0-rc.4` 声明宿主 peer `@oh-my-pi/pi-coding-agent`
-  为 `>=19.1.0 <20`；开发依赖精确钉为 **19.1.0**（不再支持 OMP 18.x）。
+- `0.2.0-rc.5` 候选保留 `@oh-my-pi/pi-coding-agent` 的 peer 范围
+  `>=19.1.0 <20`，开发宿主精确钉为 **19.6.1**。OMP 18.x 仍不在支持范围。
 - 官方 OMP **19.1.0+** 的 `dist/cli.js` 使用 **Bun >=1.4.4** 及对应平台
   native 依赖。Node.js/npm 安装工具与 Host 解释器分开，不能用 Node 启动该 CLI。
 - 需要 provider 的命令要求对应已配置的 profile；即使运行本地命令，
@@ -80,16 +83,18 @@ SDK/RPC 验收；[`omp-runtime-linux-probe`](https://github.com/KunoLu/sbtd-plug
 
 ## 内嵌工作流
 
-Canonical vendor/lock 基底已全量升级至 **640-skills v2.2.0**
-（`170dc77a44b4064defbe1d220d65bec926960d26`），`stableSet` 为 `2026-11-11.1`，
-transform 为 `p0-v4`。临时局部樱桃摘取机制 `r1-manuals` 已退役。
+`0.2.0-rc.5` 候选的内嵌 Kit 和 Agent Plugin 对齐 **640-skills v2.3.0**
+（`29c001ada4f97d0bdc90dbbc6824543b325efd49`，稳定集 `2026-12-11.1`）。
+只有同时检测到 `impeccable` 与 `shadcn` 时，`ui` 能力才可用。
+Onboard 将 `home` 作为手动技能交付，安装后通过原生 `/skill:home <args>` 调用；
+不自动提示，也不生成命令包装器。
+
 精确来源与许可归属继续保存在 Kit provenance 与上游
 `assets/external-skills/notices/*` 中。同步、投影与生成位于本包，供应链
 source ID `sbtd-workflow-kit-upstream` 保持不变。
 
-随包内容涵盖完整 `v2.2.0` 上游 Python runtime（移除已退役的 5 个 Graft 脚本与
-3 个 Graft 资产，新增 12 个退役/部署/语言工具/外部通知/任务同步脚本）、
-`onboard-contracts.schema.json`、`upgrade.schema.json` 与 `sbtd-task` 模板树
+随包内容涵盖上游 Python runtime、`onboard-contracts.schema.json`、
+`upgrade.schema.json` 与 `sbtd-task` 模板树
 （另含 LICENSE 与 NOTICE）。可识别且需要依赖的 SBTD Python 命令（包括
 upgrade、migration、recovery、cleanup、deployment、retirement 与 language tooling）
 执行前均对 `kit/onboard/runtime/requirements.txt` 中的五个钉版依赖进行隔离预检：
@@ -109,13 +114,9 @@ overlays 与 `/sbtd` 命令面（`/sbtd onboard bootstrap`、`--trellis-user`、
 **Handoff 与宿主契约证据：** `omp-extension-v2` 契约与 `omp-host-events-v2`
 profile 要求 `session_compact`（13 个必需事件加 1 个可选事件），并已适配 OMP
 `19.1.0+` 事件载荷（含 `before_agent_start.reason`、`tool_call`/`tool_result`
-可选 `parentToolCallId` 及 `credential_disabled` 可选元数据键）。本机针对
-`19.1.0` 与 `19.6.1` 的 smoke 验证不等于模型端到端测试或完整兼容性认证；
-`0.2.0-rc.4` 云端 CI 通过记录见
-[`omp-section4-publish-gate`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464987146)
-（`main@be099ddb` `workflow_dispatch`，覆盖四命令 SDK/RPC 验收）与
-[`omp-runtime-linux-probe`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464682029)
-（PR #135 `pull_request`，head `33101f05`，与 `be099ddb` 树一致）。
+可选 `parentToolCallId` 及 `credential_disabled` 可选元数据键）。即使
+`19.6.1` 本地 Host Event 探针与离线四命令检查通过，也不替代受信发布门禁、
+模型端到端测试或兼容性认证。
 
 ## 平台支持
 

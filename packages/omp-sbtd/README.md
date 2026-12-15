@@ -8,6 +8,10 @@
 
 OMP-hosted SBTD workflow plugin. It provides `/sbtd` commands and a fixed, read-only SBTD Kit snapshot; it does not silently install global tools or modify a project during plugin installation.
 
+**Repository candidate: `0.2.0-rc.5`, not published.** It aligns the embedded Kit
+with `640-skills v2.3.0` and pins development to OMP `19.6.1`. The npm install
+instructions below still use the published `0.2.0-rc.4`.
+
 **Published prerelease: `0.2.0-rc.4` (2026-12-15).** Merged via
 [PR #135](https://github.com/KunoLu/sbtd-plugins/pull/135) on `main`
 (`be099ddb5d0a8bb7e18fe736eb4c0f2eb6fa72ce`), tagged and released as GitHub
@@ -23,9 +27,8 @@ Compatibility certification remains decoupled from publication.
 
 ## Requirements
 
-- `0.2.0-rc.4` declares peer `@oh-my-pi/pi-coding-agent`
-  `>=19.1.0 <20`; the development dependency is pinned to **19.1.0** (dropping
-  OMP 18.x).
+- The `0.2.0-rc.5` candidate keeps the `@oh-my-pi/pi-coding-agent` peer range
+  `>=19.1.0 <20` and pins development to **19.6.1**. OMP 18.x stays out of range.
 - Official OMP **19.1.0+** runs `dist/cli.js` with **Bun >=1.4.4** and its
   platform-native dependencies. Node.js/npm installation tooling is separate
   from the Host interpreter; do not launch this CLI with Node.
@@ -87,17 +90,19 @@ certification. Historical **rc.2** evidence (local tarball SHA256
 
 ## Embedded workflow
 
-The canonical vendor/lock base is **640-skills v2.2.0**
-(`170dc77a44b4064defbe1d220d65bec926960d26`), with `stableSet` `2026-11-11.1`
-and transform version `p0-v4`. The temporary `r1-manuals` partial cherry-pick
-mechanism has been retired. Exact source/license identities remain in the Kit
+The `0.2.0-rc.5` candidate aligns the embedded Kit and Agent Plugin with
+**640-skills v2.3.0** (`29c001ada4f97d0bdc90dbbc6824543b325efd49`),
+stable set `2026-12-11.1`. The `ui` capability is available only when both
+`impeccable` and `shadcn` are detected. Onboard delivers `home` as a manual
+skill; after installation, invoke it with `/skill:home <args>`. It is not
+automatically suggested and has no generated command wrapper.
+
+Exact source/license identities remain in the Kit
 provenance and upstream `assets/external-skills/notices/*`. Sync, projection
 and generation live in this package; supply-chain source ID
 `sbtd-workflow-kit-upstream` is unchanged.
 
-The bundle includes the complete `v2.2.0` upstream Python runtime (removing the
-five retired Graft scripts and three Graft assets, and adding the 12 new
-retirement/deployment/language-tooling/external-notice/task-sync scripts),
+The bundle includes the upstream Python runtime,
 `onboard-contracts.schema.json`, `upgrade.schema.json`, and the `sbtd-task`
 template tree (plus LICENSE and NOTICE). Recognized dependency-requiring SBTD
 Python commands—including upgrade, migration, recovery, cleanup, deployment,
@@ -123,13 +128,9 @@ installing LSP binaries.
 `omp-host-events-v2` profile require `session_compact` (13 required events plus
 1 optional event) and validate OMP `19.1.0+` event payloads (including
 `before_agent_start.reason`, optional `parentToolCallId` on `tool_call` /
-`tool_result`, and optional `credential_disabled` metadata keys). Local host
-smoke checks against `19.1.0` and `19.6.1` are not model end-to-end testing or
-full compatibility certification; `0.2.0-rc.4` cloud CI passes are recorded in
-[`omp-section4-publish-gate`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464987146)
-(`main@be099ddb` `workflow_dispatch`, four-command SDK/RPC acceptance) and
-[`omp-runtime-linux-probe`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464682029)
-(PR #135 `pull_request`, head `33101f05`, tree-identical to `be099ddb`).
+`tool_result`, and optional `credential_disabled` metadata keys). Even when the
+local `19.6.1` Host Event probe and offline four-command checks pass, they do
+not replace the trusted publication gate, model end-to-end testing, or certification.
 
 ## Platform support
 

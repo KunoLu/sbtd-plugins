@@ -565,7 +565,7 @@ describe("Feature: P0 一致性研究与不可变证据 — publication/certific
     // Unchecked cast: presence asserted immediately above; the call shape
     // is the Slice 2 contract documented in the file header.
     const check = assertInRange as (policy: unknown, runtime: string) => void;
-    // The exact development pin (19.1.0) and newer 19.x (19.6.1) are in range;
+    // The peer floor (19.1.0) and exact development pin (19.6.1) are in range;
     // OMP 18.11.1 and 17.3.5 are rejected as out-of-range.
     expect(() => check(packedPolicy, "19.1.0")).not.toThrow();
     expect(() => check(packedPolicy, "19.6.1")).not.toThrow();

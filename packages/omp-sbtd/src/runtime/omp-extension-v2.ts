@@ -9,7 +9,7 @@
 //   Rule: Host Contract 决定 /sbtd 注册的完整性与降级边界
 //   Rule: 宿主事件不被伪造解释且跨边界不复用
 //
-// The event schemas mirror the pinned @oh-my-pi/pi-coding-agent 19.1.0 public
+// The event schemas follow the @oh-my-pi/pi-coding-agent 19.x public
 // event types (extensibility/shared-events.ts, extensibility/extensions/
 // types.ts), including before_agent_start reason (prompt/revive), optional
 // parentToolCallId on tool_call/tool_result, optional credential metadata keys
@@ -327,7 +327,7 @@ const ompExtensionV2EventSchemas: Readonly<
 };
 
 /**
- * Keys the pinned 19.1.0 Host types declare as required but whose schema type
+ * Keys the OMP 19.1.0 baseline Host types declare as required but whose schema type
  * is `z.unknown()` — which accepts `undefined`, so the schema alone cannot
  * require the key's *presence* (tool_result.details may hold `undefined`,
  * but the key itself must exist on the payload). `validateOmpExtensionV2Event`

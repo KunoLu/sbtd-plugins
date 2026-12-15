@@ -5,6 +5,21 @@ follows Keep a Changelog; versions are release candidates until promotion.
 
 Full Chinese mirror: [CHANGELOG.zh.md](CHANGELOG.zh.md).
 
+## [0.2.0-rc.5] - Unreleased candidate
+
+### Changed
+
+- Aligned the embedded Kit and Agent Plugin with `640-skills v2.3.0`
+  (`29c001ada4f97d0bdc90dbbc6824543b325efd49`, stable set `2026-12-11.1`).
+  Refreshed distribution manifests, SBOM, and license notices.
+- The `ui` capability now requires both `impeccable` and `shadcn`.
+  Retired `ui-ux-pro-max` and other removed upstream skills are no longer bundled.
+- Onboard delivers `home` as a manual skill. Invoke it with `/skill:home <args>`;
+  it is not an auto-suggested skill or a generated OMP command.
+- Pinned development and the Linux/§4 host probes to OMP `19.6.1`.
+  The host peer range remains `>=19.1.0 <20`. Local probe evidence does not
+  confer compatibility certification.
+
 ## [0.2.0-rc.4] - 2026-12-15
 
 ### Breaking

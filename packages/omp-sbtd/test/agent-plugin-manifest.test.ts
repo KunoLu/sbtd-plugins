@@ -68,7 +68,7 @@ describe("Feature: Hybrid Plugin M2 组包", () => {
     expect(dependencySpec(packageManifest, "peerDependencies")).toBe(
       ">=19.1.0 <20",
     );
-    expect(dependencySpec(packageManifest, "devDependencies")).toBe("19.1.0");
+    expect(dependencySpec(packageManifest, "devDependencies")).toBe("19.6.1");
     expect(() =>
       validatePluginManifest(manifest, {
         expectedVersion: packageVersion as string,

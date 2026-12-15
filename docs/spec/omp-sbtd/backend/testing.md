@@ -97,7 +97,7 @@ require the same test discipline as `src/`.
 registration seam or command dispatch.
 
 `node scripts/p0/host-event/row-c-install-smoke.mjs <packed.tgz>` is the install/discovery
-gate. Build and `pnpm pack` first. It uses only the worktree's `19.1.0` `.bin/omp`, verifies
+gate. Build and `pnpm pack` first. It uses only the worktree's `19.6.1` `.bin/omp`, verifies
 `--version`, installs the tarball via `omp plugin install @kunolu/omp-sbtd@file:<absolute-tarball>`,
 and starts the host with isolated HOME/XDG/agent directories and no credentials. Discovery must come
 from the installed package's own `omp.extensions`: no wrapper or `--extension`.
@@ -121,7 +121,7 @@ after successful RPC yields hard `HANDOFF_EVENT_UNOBSERVABLE`.
 The driver performs one handoff between observer-owned baseline/completion
 commands. Both snapshot all compaction entry identity digests through the
 Host session manager and synchronously append to the observer's sequence.
-The completion follows the awaited handoff emit in pinned `19.1.0` and an idle
+The completion follows the awaited handoff emit in the baseline host and an idle
 barrier. Validation requires exactly one new entry and only observations of
 that entry inside the window, including observations before RPC response.
 Competing entries/events fail; duplicates do not add coverage. No wall clock
@@ -136,9 +136,13 @@ competing compaction from the entry snapshots.
 `HANDOFF_NOT_ATTEMPTED`; these remain diagnostics, not handoff acceptance.
 The live cell stays env-gated in default tests; the frozen-tarball CI job and
 the same locally invoked cell supply actual host-event delivery evidence,
-using the isolated lockfile-pinned `19.1.0` CLI (and local `omp/19.6.1` smoke checks
-are reported separately from CI certification).
+using the isolated lockfile-pinned `19.6.1` CLI. Local observations and probe CI
+do not constitute compatibility certification.
 Historical v1 certification evidence remains immutable and is not v2 proof.
+
+The four-command cell uses an explicitly typed loopback OpenAI-compatible
+provider fixture so OMP does not fingerprint its endpoint during startup.
+Any request to that endpoint still fails the zero-Provider-request check.
 
 Route tests exercise real `ai/tasks/**/task.md` and `.sbtd/tasks/**/task.md`
 frontmatter. `in-progress`/`checking` feed the SBTD managed-task route; index, archive,
