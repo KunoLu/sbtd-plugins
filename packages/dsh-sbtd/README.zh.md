@@ -17,6 +17,7 @@ DSH 宿主上的 SBTD workflow 适配器，提供短中文 sbtd section、hooks�
 
 | 插件版本 | 发布状态 |
 | --- | --- |
+| `0.2.0-rc.5` | 仓库候选，未发布 |
 | `0.2.0-rc.4` | 已于 2026-12-15 发布 |
 | `0.2.0-rc.3` | 已于 2026-11-18 发布（历史） |
 | `0.2.0-rc.2` | 已于 2026-10-23 发布（历史） |
@@ -25,10 +26,10 @@ DSH 宿主上的 SBTD workflow 适配器，提供短中文 sbtd section、hooks�
 
 ## 环境要求
 
-- 支持宿主范围：`peerDependencies["@deepseek-ai/dsh"]` 与 `engines.dsh` 均声明 `>=0.2.0-rc.2 <0.4.0-0`（兼容下限 `@deepseek-ai/dsh@0.2.0-rc.2`，开发宿主钉 `@deepseek-ai/dsh@0.3.0-rc.1`；REQUIRED 宿主兼容矩阵覆盖 `0.2.0-rc.2`、`0.2.1-rc.2` 与 `0.3.0-rc.1`）。
+- 支持宿主范围：`peerDependencies["@deepseek-ai/dsh"]` 与 `engines.dsh` 均声明 `>=0.2.0-rc.2 <0.4.0-0`（兼容下限 `@deepseek-ai/dsh@0.2.0-rc.2`）。候选的开发宿主钉为 `@deepseek-ai/dsh@0.3.0-rc.2`；REQUIRED 宿主兼容矩阵涵盖 `0.2.0-rc.2`、`0.2.1-rc.2`、`0.3.0-rc.1` 和 `0.3.0-rc.2`。
 - 不需要 Graft 后端或 MCP 图启动器：`0.2.0-rc.4` 已按 `640-skills v2.2.0` 退役 Graft 集成。结构证据优先基于实际源码、LSP 与 contract，按需使用本机已装的 `ast-grep` 或 `rg`。
 
-搭配 `@deepseek-ai/dsh@0.2.1-rc.2` 或 `@deepseek-ai/dsh@0.3.0-rc.1` 时，npm 默认 peer 解析不包含跨 patch/minor 预发布版本，可能报 `ERESOLVE`。推荐 pnpm 或 dsh 插件管理器；详见 [CHANGELOG.zh.md 的部署边界](CHANGELOG.zh.md#部署边界)。
+搭配 `@deepseek-ai/dsh@0.2.1-rc.2` 或 `@deepseek-ai/dsh@0.3.0-rc.2` 时，npm 默认 peer 解析不包含跨 patch/minor 预发布版本，可能报 `ERESOLVE`。推荐 pnpm 或 dsh 插件管理器；详见 [CHANGELOG.zh.md 的部署边界](CHANGELOG.zh.md#部署边界)。
 
 ## 安装
 
@@ -102,7 +103,7 @@ await sbtd_review({
 
 ### 手册
 
-`manuals/` 是从 `KunoLu/640-skills` **v2.2.0**（sourceRevision `170dc77a44b4064defbe1d220d65bec926960d26`）只读同步的 skill 正文。本版本保留十二项白名单与十九个文件；相对 `v2.1.0`，正文变更位于 `book-ddd-distilled-modeling/SKILL.md`、`sbtd-task/SKILL.md`、`sbtd-task/references/methods.md` 与 `sbtd-task/references/tooling.md`。每个 skill 只拷贝 `SKILL.md` 与该 skill 自己的 `references/`。不要手改 manuals 正文。
+`manuals/` 是从 `KunoLu/640-skills` **v2.3.0**（sourceRevision `29c001ada4f97d0bdc90dbbc6824543b325efd49`）只读同步的 skill 正文。白名单仍涵盖十二个技能、十九份文件；相对 `v2.2.0` 更新十份，其余九份字节不变。每个 skill 只拷贝 `SKILL.md` 与该 skill 自己的 `references/`。不要手改 manuals 正文。
 
 将来另行获准更新手册时，可提供 HEAD 等于 pin 的 SOURCE 目录，或省略参数让脚本 clone 到该 pin：
 
@@ -120,7 +121,7 @@ packages/dsh-sbtd/scripts/sync-manuals.sh /path/to/640-skills
 
 `@kunolu/dsh-sbtd@0.2.0-rc.4` 已于 2026-12-15 发布：annotated tag [`dsh-sbtd-v0.2.0-rc.4`](https://github.com/KunoLu/sbtd-plugins/releases/tag/dsh-sbtd-v0.2.0-rc.4)（`194132b5 -> be099ddb`，来自 [PR #135](https://github.com/KunoLu/sbtd-plugins/pull/135) squash-merge 到 `main` 的 `be099ddb5d0a8bb7e18fe736eb4c0f2eb6fa72ce`），GitHub prerelease 已发布，npm 已发布且 dist-tag `next = 0.2.0-rc.4`、`latest = 0.2.0-rc.4`（`dist.shasum`：`54126b63c79f2c7d31aae78d81e25fa5125e86b2`），云端 CI 全部通过（[`dsh-host-compat`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464982214)，`main@be099ddb` `workflow_dispatch`；[`dsh-manuals-pin`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464682067)，PR #135 `pull_request`，head `33101f05`，与 `be099ddb` 树一致）。顶部直接语言切换指向当前修正版 `./README.md` 与 `./README.zh.md`，另附的发布时快照链接仍绑定 `dsh-sbtd-v0.2.0-rc.4` tag。后续 RC 在另行获准合入与发布前，负责人仍须核对最终提交、tag 绑定链接及双语发布说明。
 
-任何另行获准的发布之前，都要运行包测试、lint、typecheck、`npm pack --dry-run` 与真实 tarball 校验。同一 tarball 必须分别通过三个 REQUIRED 宿主（`0.2.0-rc.2`、`0.2.1-rc.2`、`0.3.0-rc.1`）；advisory 顶层 success 不能掩盖失败的 cell。共享 smoke 在需要时自动挂载宿主提供的 native registry（`0.3.x` 的 `dsh-tool-registry-native`）或 native executor（`0.2.2+` 的 `dsh-tool-executor-native`）。任何后续 tag、GitHub release、npm publish 或 `next`/`latest` 变更须各自另行授权。双语说明见 [CHANGELOG.md](CHANGELOG.md) 与 [CHANGELOG.zh.md](CHANGELOG.zh.md)。
+任何另行获准的发布之前，都要运行包测试、lint、typecheck、`npm pack --dry-run` 与真实 tarball 校验。同一 tarball 必须通过上文所列的全部 REQUIRED 宿主；advisory 顶层 success 不能掩盖失败的 cell。共享 smoke 在需要时自动挂载宿主提供的 native registry（`0.3.x` 的 `dsh-tool-registry-native`）或 native executor（`0.2.2+` 的 `dsh-tool-executor-native`）。任何后续 tag、GitHub release、npm publish 或 `next`/`latest` 变更须各自另行授权。双语说明见 [CHANGELOG.md](CHANGELOG.md) 与 [CHANGELOG.zh.md](CHANGELOG.zh.md)。
 
 历史发布记录：
 - `0.2.0-rc.3`：annotated tag `dsh-sbtd-v0.2.0-rc.3`，GitHub prerelease 发布时间 2026-11-18 20:41:17 +08:00，npm 发布时间 2026-11-18 20:28:55 +08:00；2026-11-26 查询 `next` 与 `latest` 均指向 `0.2.0-rc.3`。

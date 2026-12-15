@@ -1,6 +1,6 @@
 {
   "name": "@kunolu/dsh-sbtd",
-  "version": "0.2.0-rc.4",
+  "version": "0.2.0-rc.5",
   "private": false,
   "license": "Apache-2.0",
   "type": "module",
@@ -27,7 +27,7 @@
     "dsh": ">=0.2.0-rc.2 <0.4.0-0"
   },
   "devDependencies": {
-    "@deepseek-ai/dsh": "0.3.0-rc.1"
+    "@deepseek-ai/dsh": "0.3.0-rc.2"
   },
   "dsh": {
     "bundle": {

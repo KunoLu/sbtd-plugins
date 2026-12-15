@@ -18,13 +18,13 @@ The host-facing surface of `@kunolu/dsh-sbtd`:
 | Shared packed-tarball registration smoke | `.github/workflows/scripts/dsh-host-register-smoke.mjs` |
 | Pinned dev-host schema and pre-step test | `packages/dsh-sbtd/test/fu4-host-schema.test.mjs` |
 
-Supported host range: `>=0.2.0-rc.2 <0.4.0-0` (REQUIRED host-compat matrix: `0.2.0-rc.2`, `0.2.1-rc.2`, `0.3.0-rc.1`; dev pin: `@deepseek-ai/dsh@0.3.0-rc.1`).
+Supported host range: `>=0.2.0-rc.2 <0.4.0-0` (REQUIRED host-compat matrix: `0.2.0-rc.2`, `0.2.1-rc.2`, `0.3.0-rc.1`, `0.3.0-rc.2`; dev pin: `@deepseek-ai/dsh@0.3.0-rc.2`).
 
 ## Guidelines Index
 
 | Guide | Description |
 |-------|-------------|
-| [Host Contract](./host-contract.md) | Cordis plugin shape, patch rules, and 0.2.x / 0.3.0-rc.1 host wiring |
+| [Host Contract](./host-contract.md) | Cordis plugin shape, patch rules, and host wiring for the REQUIRED matrix |
 
 ---
 
@@ -37,7 +37,7 @@ Supported host range: `>=0.2.0-rc.2 <0.4.0-0` (REQUIRED host-compat matrix: `0.2
 ## Quality Check
 
 - [ ] `pnpm --filter @kunolu/dsh-sbtd lint`, `typecheck`, `build`, and `test` pass (including `fu4-host-schema.test.mjs`).
-- [ ] Packed tarball contains `package/dist/index.js` and passes `.github/workflows/scripts/dsh-host-register-smoke.mjs` against `@deepseek-ai/dsh@0.3.0-rc.1`.
+- [ ] Packed tarball contains `package/dist/index.js` and passes `.github/workflows/scripts/dsh-host-register-smoke.mjs` against every REQUIRED host.
 
 ---
 

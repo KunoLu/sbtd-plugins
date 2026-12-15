@@ -4,6 +4,16 @@
 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，最新在前。
 英文对照：[CHANGELOG.md](CHANGELOG.md)。
 
+## [0.2.0-rc.5] - 候选，未发布
+
+### Changed（变更）
+
+- 内嵌手册对齐 `640-skills v2.3.0`
+  （`29c001ada4f97d0bdc90dbbc6824543b325efd49`）：12 个技能的白名单不变，
+  更新 10 份文件，其余 9 份字节不变。
+- 开发宿主升至 `@deepseek-ai/dsh@0.3.0-rc.2`，并纳入 REQUIRED 兼容矩阵；
+  保留既有矩阵行，两处宿主范围声明仍为 `>=0.2.0-rc.2 <0.4.0-0`。
+
 ## [0.2.0-rc.4] - 2026-12-15
 
 ### Changed（变更）

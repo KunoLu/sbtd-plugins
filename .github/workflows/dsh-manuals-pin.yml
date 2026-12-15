@@ -1,6 +1,6 @@
 # Independent dsh manuals pin gate (not omp-*).
 # MANIFEST SHA + scripts/sync-manuals.sh must fail red.
-# Pin is 640-skills 2.2.0 / 170dc77a44b4064defbe1d220d65bec926960d26
+# Pin is 640-skills 2.3.0 / 29c001ada4f97d0bdc90dbbc6824543b325efd49
 # (not a local 640-skills tip). Does not install @deepseek-ai/dsh.
 name: dsh-manuals-pin
 
@@ -45,8 +45,8 @@ jobs:
           python3 - <<'PY'
           import json
           from pathlib import Path
-          pin_rev = "170dc77a44b4064defbe1d220d65bec926960d26"
-          pin_ver = "2.2.0"
+          pin_rev = "29c001ada4f97d0bdc90dbbc6824543b325efd49"
+          pin_ver = "2.3.0"
           manifest = json.loads(Path("packages/dsh-sbtd/manuals/MANIFEST.json").read_text(encoding="utf-8"))
           script = Path("packages/dsh-sbtd/scripts/sync-manuals.sh").read_text(encoding="utf-8")
           assert manifest["source"] == "KunoLu/640-skills", manifest["source"]
@@ -63,7 +63,7 @@ jobs:
       - name: sync-manuals.sh against cloned pin (fail red)
         run: |
           set -euo pipefail
-          pin="170dc77a44b4064defbe1d220d65bec926960d26"
+          pin="29c001ada4f97d0bdc90dbbc6824543b325efd49"
           clone="${RUNNER_TEMP}/640-skills"
           git clone --filter=blob:none --no-checkout https://github.com/KunoLu/640-skills.git "${clone}"
           git -C "${clone}" fetch --depth=1 origin "${pin}"

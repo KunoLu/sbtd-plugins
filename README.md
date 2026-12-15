@@ -37,15 +37,15 @@ Prefer the exact RC over a moving dist-tag such as `@latest` for reproducibility
 
 > Prior 18.11.1 evidence belongs to rc.2 and does not transfer to `0.2.0-rc.4`; omp 17.x and 18.x are unsupported by `0.2.0-rc.4`. For `0.2.0-rc.4`, trusted cloud CI `omp-section4-publish-gate` (`49464987146`, `main@be099ddb` `workflow_dispatch`) passed—covering four-command SDK/RPC acceptance without a Provider request—and `omp-runtime-linux-probe` (`49464682029`, PR #135 `pull_request`, head `33101f05`, tree-identical to `be099ddb`) passed; neither constitutes interactive CLI/TUI, model, or full-Host certification.
 
-DSH host range (`0.2.0-rc.4`): `>=0.2.0-rc.2 <0.4.0-0` (floor `@deepseek-ai/dsh@0.2.0-rc.2`, development pin `@deepseek-ai/dsh@0.3.0-rc.1`).
+DSH host range: `>=0.2.0-rc.2 <0.4.0-0` (floor `@deepseek-ai/dsh@0.2.0-rc.2`). The [unpublished `0.2.0-rc.5` candidate](docs/prd/dsh-sbtd-0.2.0-rc.5.md) keeps that range, pins development to `@deepseek-ai/dsh@0.3.0-rc.2`, and bundles `640-skills v2.3.0` manuals.
 
 **DSH `0.2.0-rc.4`** was published on 2026-12-15 from [PR #135](https://github.com/KunoLu/sbtd-plugins/pull/135) (`main` `be099ddb5d0a8bb7e18fe736eb4c0f2eb6fa72ce`): GitHub prerelease [`dsh-sbtd-v0.2.0-rc.4`](https://github.com/KunoLu/sbtd-plugins/releases/tag/dsh-sbtd-v0.2.0-rc.4) (`194132b5 -> be099ddb`), npm `dist.shasum` `54126b63c79f2c7d31aae78d81e25fa5125e86b2`, with both `next` and `latest` pointing to `0.2.0-rc.4`, and cloud CI passing: [`dsh-host-compat`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464982214) (`main@be099ddb` `workflow_dispatch`) and [`dsh-manuals-pin`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464682067) (PR #135 `pull_request`, head `33101f05`, tree-identical to `be099ddb`). It aligns manuals to `640-skills v2.2.0`, retires Graft, evolves `sbtd_lessons` to `structural-mismatch` (with read-only legacy `graft-mismatch` compatibility), and expands host compatibility to `@deepseek-ai/dsh@0.3.0-rc.1`. Earlier historical releases: **0.2.0-rc.3** (2026-11-18) and **0.2.0-rc.2** (2026-10-23).
 
-Install `@kunolu/dsh-sbtd@next` (not `@latest` or a GitHub path) with `@deepseek-ai/dsh@0.3.0-rc.1` (which requires Node `^24.22.3 || >=26.13.1`):
+Install the published `@kunolu/dsh-sbtd@next` (not `@latest` or a GitHub path) with `@deepseek-ai/dsh@0.3.0-rc.2` (which requires Node `^24.22.3 || >=26.13.1`):
 
 ```bash
-npx @deepseek-ai/dsh@0.3.0-rc.1 plugin --profile web add @kunolu/dsh-sbtd@next
-npx @deepseek-ai/dsh@0.3.0-rc.1 --profile web --dump-config
+npx @deepseek-ai/dsh@0.3.0-rc.2 plugin --profile web add @kunolu/dsh-sbtd@next
+npx @deepseek-ai/dsh@0.3.0-rc.2 --profile web --dump-config
 ```
 
 Expect dump-config id: sbtd.
@@ -57,10 +57,10 @@ npx @deepseek-ai/dsh@0.2.0-rc.2 plugin --profile web add @kunolu/dsh-sbtd@next
 npx @deepseek-ai/dsh@0.2.0-rc.2 --profile web --dump-config
 ```
 
-Optional global install (for `@deepseek-ai/dsh@0.3.0-rc.1` or compatible `0.2.x` host):
+Optional global install (for `@deepseek-ai/dsh@0.3.0-rc.2` or compatible `0.2.x` host):
 
 ```bash
-npm i -g @deepseek-ai/dsh@0.3.0-rc.1
+npm i -g @deepseek-ai/dsh@0.3.0-rc.2
 dsh plugin --profile web add @kunolu/dsh-sbtd@next
 dsh --profile web --dump-config
 dsh web --no-open

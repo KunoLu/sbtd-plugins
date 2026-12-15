@@ -37,15 +37,15 @@ omp plugin install @kunolu/omp-sbtd@0.2.0-rc.4
 
 > 此前 18.11.1 证据属于 rc.2，不能转借给 `0.2.0-rc.4`；`0.2.0-rc.4` 不支持 omp 17.x 与 18.x。`0.2.0-rc.4` 的受信云端 CI `omp-section4-publish-gate`（`49464987146`，`main@be099ddb` `workflow_dispatch`）已通过，覆盖无 Provider 请求的四命令 SDK/RPC 验收；`omp-runtime-linux-probe`（`49464682029`，PR #135 `pull_request`，head `33101f05`，与 `be099ddb` 树一致）亦已通过；两者均不代表交互式 CLI/TUI、模型或完整宿主认证。
 
-DSH 宿主支持范围（`0.2.0-rc.4`）：`>=0.2.0-rc.2 <0.4.0-0`（兼容下限 `@deepseek-ai/dsh@0.2.0-rc.2`，开发宿主钉 `@deepseek-ai/dsh@0.3.0-rc.1`）。
+DSH 宿主支持范围：`>=0.2.0-rc.2 <0.4.0-0`（兼容下限 `@deepseek-ai/dsh@0.2.0-rc.2`）。[未发布的 `0.2.0-rc.5` 候选](docs/prd/dsh-sbtd-0.2.0-rc.5.md)保留该范围，开发宿主钉为 `@deepseek-ai/dsh@0.3.0-rc.2`，内嵌 `640-skills v2.3.0` 手册。
 
 **DSH `0.2.0-rc.4`** 已于 2026-12-15 发布，源自 [PR #135](https://github.com/KunoLu/sbtd-plugins/pull/135)（`main` `be099ddb5d0a8bb7e18fe736eb4c0f2eb6fa72ce`）：GitHub prerelease [`dsh-sbtd-v0.2.0-rc.4`](https://github.com/KunoLu/sbtd-plugins/releases/tag/dsh-sbtd-v0.2.0-rc.4)（`194132b5 -> be099ddb`），npm `dist.shasum` `54126b63c79f2c7d31aae78d81e25fa5125e86b2`，dist-tag `next` 与 `latest` 均指向 `0.2.0-rc.4`，且云端 CI 均已通过：[`dsh-host-compat`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464982214)（`main@be099ddb` `workflow_dispatch`）与 [`dsh-manuals-pin`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464682067)（PR #135 `pull_request`，head `33101f05`，与 `be099ddb` 树一致）。手册已对齐 `640-skills v2.2.0`、彻底退役 Graft、`sbtd_lessons` 演进为 `structural-mismatch`（保留历史 `graft-mismatch` 只读兼容），并扩展支持 `@deepseek-ai/dsh@0.3.0-rc.1`。更早历史发布为 **0.2.0-rc.3**（2026-11-18）与 **0.2.0-rc.2**（2026-10-23）。
 
-搭配 `@deepseek-ai/dsh@0.3.0-rc.1`（要求 Node `^24.22.3 || >=26.13.1`）安装 `@kunolu/dsh-sbtd@next`（不要使用 `@latest` 或 GitHub 路径）：
+搭配 `@deepseek-ai/dsh@0.3.0-rc.2`（要求 Node `^24.22.3 || >=26.13.1`）安装已发布的 `@kunolu/dsh-sbtd@next`（不要使用 `@latest` 或 GitHub 路径）：
 
 ```bash
-npx @deepseek-ai/dsh@0.3.0-rc.1 plugin --profile web add @kunolu/dsh-sbtd@next
-npx @deepseek-ai/dsh@0.3.0-rc.1 --profile web --dump-config
+npx @deepseek-ai/dsh@0.3.0-rc.2 plugin --profile web add @kunolu/dsh-sbtd@next
+npx @deepseek-ai/dsh@0.3.0-rc.2 --profile web --dump-config
 ```
 
 dump-config 应含 id: sbtd。
@@ -57,10 +57,10 @@ npx @deepseek-ai/dsh@0.2.0-rc.2 plugin --profile web add @kunolu/dsh-sbtd@next
 npx @deepseek-ai/dsh@0.2.0-rc.2 --profile web --dump-config
 ```
 
-可选全局安装（适用于 `@deepseek-ai/dsh@0.3.0-rc.1` 或兼容 `0.2.x` 宿主）：
+可选全局安装（适用于 `@deepseek-ai/dsh@0.3.0-rc.2` 或兼容 `0.2.x` 宿主）：
 
 ```bash
-npm i -g @deepseek-ai/dsh@0.3.0-rc.1
+npm i -g @deepseek-ai/dsh@0.3.0-rc.2
 dsh plugin --profile web add @kunolu/dsh-sbtd@next
 dsh --profile web --dump-config
 dsh web --no-open

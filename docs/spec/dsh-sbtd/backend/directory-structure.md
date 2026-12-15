@@ -1,6 +1,6 @@
 # dsh-sbtd Directory Structure
 
-> Real layout of `packages/dsh-sbtd/` for `0.2.0-rc.4` (`640-skills v2.2.0`, Graft retired, `@deepseek-ai/dsh` `>=0.2.0-rc.2 <0.4.0-0`).
+> Real layout of `packages/dsh-sbtd/` for the `0.2.0-rc.5` candidate (`640-skills v2.3.0`, Graft retired, `@deepseek-ai/dsh` `>=0.2.0-rc.2 <0.4.0-0`).
 
 ---
 
@@ -17,9 +17,9 @@ packages/dsh-sbtd/
 ├── README.zh.md            # Chinese mirror README (tag-bound language switcher)
 ├── tsconfig.json
 ├── features/               # Gherkin BDD scenarios mirroring runtime contracts
-├── manuals/                # Read-only 640-skills v2.2.0 SKILL.md + references/ + MANIFEST.json
+├── manuals/                # Read-only 640-skills v2.3.0 SKILL.md + references/ + MANIFEST.json
 ├── scripts/
-│   └── sync-manuals.sh     # Pinned to 640-skills 2.2.0 / 170dc77a44b4064defbe1d220d65bec926960d26
+│   └── sync-manuals.sh     # Pinned to 640-skills 2.3.0 / 29c001ada4f97d0bdc90dbbc6824543b325efd49
 ├── src/
 │   ├── index.ts            # name / inject / apply; registers section, 9 tools, hooks, /sbtd
 │   ├── host-context.ts     # Safe Cordis host-bag / cwd helpers
@@ -87,5 +87,5 @@ Do not claim `cordis.patch.yml` operations beyond `insert { id, name }` without 
 - `"type": "module"`, `"main": "./dist/index.js"`, `"types": "./dist/index.d.ts"` — tests import `dist/` after `tsc`.
 - `"private": false`, `"keywords"` includes `"dsh-plugin"`, `"files"` ships `dist/`, `cordis.patch.yml`, `manuals/`, `CHANGELOG.md`, `CHANGELOG.zh.md`.
 - `peerDependencies["@deepseek-ai/dsh"]` and `engines.dsh` both declare `>=0.2.0-rc.2 <0.4.0-0`.
-- `devDependencies["@deepseek-ai/dsh"]` is pinned to `0.3.0-rc.1`.
-- Version `0.2.0-rc.4` (unpublished repository candidate until separately approved for publication).
+- `devDependencies["@deepseek-ai/dsh"]` is pinned to `0.3.0-rc.2`.
+- Version `0.2.0-rc.5` (unpublished repository candidate until separately approved for publication).

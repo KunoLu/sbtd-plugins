@@ -4,17 +4,18 @@
 # REQUIRED unit-pack:
 #   pnpm --filter @kunolu/dsh-sbtd test (tsc + node --test, includes fu4-host-schema)
 #   pack tarball must contain package/dist/ (T16)
-# REQUIRED pin-smoke matrix (R2 Q1 A / R3 Q3 A / 0.2.0-rc.4), one row per supported host:
+# REQUIRED pin-smoke matrix (0.2.0-rc.5), one row per pinned host:
 #   install that tarball with @deepseek-ai/dsh@0.2.0-rc.2 in a temp cell
 #   install that tarball with @deepseek-ai/dsh@0.2.1-rc.2 in a temp cell
 #   install that tarball with @deepseek-ai/dsh@0.3.0-rc.1 in a temp cell
+#   install that tarball with @deepseek-ai/dsh@0.3.0-rc.2 in a temp cell
 #   and run the register smoke (version pins + V4 pre-step checks) per row.
 #   All rows are REQUIRED: red stops the gate; a single green row is not enough.
 #
 # Advisory matrix: same packed tarball × candidate dsh in a fresh temp cell.
 # Smoke checks clarify/spec/tickets output.schema plus the pre-step notice —
 # it does NOT run the repo test suite (fu4-host-schema.test.mjs hard-asserts
-# the devDep pin 0.3.0-rc.1).
+# the devDep pin 0.3.0-rc.2).
 # continue-on-error; green for a while before promoting to REQUIRED.
 # Matrix green is not the only merge gate.
 #
@@ -61,7 +62,7 @@ jobs:
           node-version: "^24.22.3"
           cache: pnpm
 
-      - name: Install dependencies (devDep pins @deepseek-ai/dsh@0.3.0-rc.1)
+      - name: Install dependencies (devDep pins @deepseek-ai/dsh@0.3.0-rc.2)
         run: pnpm install --frozen-lockfile
 
       - name: Unit tests (tsc + node --test, includes fu4-host-schema)
@@ -119,6 +120,8 @@ jobs:
           - dsh: "0.2.1-rc.2"
             node: "22"
           - dsh: "0.3.0-rc.1"
+            node: "^24.22.3"
+          - dsh: "0.3.0-rc.2"
             node: "^24.22.3"
     steps:
       - name: Checkout

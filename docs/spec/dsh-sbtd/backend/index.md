@@ -1,18 +1,18 @@
 # dsh-sbtd Backend Guidelines
 
 > Conventions for `@kunolu/dsh-sbtd` (`packages/dsh-sbtd/`): the DSH host adapter.
-> Aligned to `KunoLu/640-skills v2.2.0` (`170dc77a44b4064defbe1d220d65bec926960d26`), Graft backend retired, host range `>=0.2.0-rc.2 <0.4.0-0` (dev pin `@deepseek-ai/dsh@0.3.0-rc.1`).
+> Manuals aligned to `KunoLu/640-skills v2.3.0` (`29c001ada4f97d0bdc90dbbc6824543b325efd49`), Graft backend retired, host range `>=0.2.0-rc.2 <0.4.0-0` (dev pin `@deepseek-ai/dsh@0.3.0-rc.2`).
 
 ---
 
-## Current State (`0.2.0-rc.4` candidate)
+## Current State (`0.2.0-rc.5` candidate)
 
 Per `packages/dsh-sbtd/README.md`: the DSH SBTD adapter registers a short Chinese `sbtd` section,
 in-process session state, nine tools on `apply()` (`sbtd_plan`, `sbtd_review`, `sbtd_clarify`,
 `sbtd_spec`, `sbtd_tickets`, `sbtd_validate`, `sbtd_bdd`, `sbtd_e2e`, `sbtd_lessons`), hooks,
 read-only `manuals/`, and one human command `/sbtd` via `ctx.commands.register` (bare `/sbtd`,
 `/sbtd plan`, `/sbtd maestro`).
-Supported host range: `>=0.2.0-rc.2 <0.4.0-0` (`peerDependencies["@deepseek-ai/dsh"]` and `engines.dsh` stay equal). Development host pin: `@deepseek-ai/dsh@0.3.0-rc.1`.
+Supported host range: `>=0.2.0-rc.2 <0.4.0-0` (`peerDependencies["@deepseek-ai/dsh"]` and `engines.dsh` stay equal). Development host pin: `@deepseek-ai/dsh@0.3.0-rc.2`.
 `apply()` does not write `AGENTS.md`, task files, or user disk.
 
 Source files:
@@ -33,7 +33,7 @@ Source files:
 - `src/tools/e2e.ts` — `sbtd_e2e` Web/Mobile E2E test generation and execution within host-provided trust boundaries
 - `src/tools/lessons.ts` — `sbtd_lessons` record/match/read durable lessons (lessons v2). Write enum has five kinds: `bug-fix`, `rollback`, `tool-misjudge`, `validation-fail`, `structural-mismatch` (retired `graft-mismatch` is refused on record and kept read-only compatible for match/read of historical records). Identity comes from `<cwd>/.sbtd/developer` (`name=<name>`, `^[a-z0-9]+$`; read-only main-worktree probe for linked worktrees). Record chain: existing `docs/lessons/index.md` layered store → existing `docs/spec/lessons.md` short entry (never created) → legacy flat `docs/lessons.md` or `.trellis/lessons` returns `migration-skip` (still readable) → otherwise creates `docs/lessons/` layered
 - `src/hooks.ts` — `ctx.on("tools/pre-execute")` and `ctx.on("agent/pre-step")`; emits V4 source kind `"dsh-sbtd"`, recognizes legacy `"plugin:dsh-sbtd"`, preserves `startsRequestSeries`
-- `scripts/sync-manuals.sh` + `manuals/**` — read-only `KunoLu/640-skills` `v2.2.0` (`170dc77a44b4064defbe1d220d65bec926960d26`) 12-skill whitelist (`SKILL.md` + each skill's `references/` only); `MANIFEST.json` stores per-file `sourcePath`, `sha256`, and `sourceRevision`
+- `scripts/sync-manuals.sh` + `manuals/**` — read-only `KunoLu/640-skills` `v2.3.0` (`29c001ada4f97d0bdc90dbbc6824543b325efd49`) 12-skill whitelist (`SKILL.md` + each skill's `references/` only); `MANIFEST.json` stores per-file `sourcePath`, `sha256`, and `sourceRevision`
 
 Do not import `@deepseek-ai/dsh` types in `src/`. Use local structural host types only.
 
@@ -46,7 +46,7 @@ Do not import `@deepseek-ai/dsh` types in `src/`. Use local structural host type
 
 ## Pre-Development Checklist
 
-- [ ] Confirm host range `>=0.2.0-rc.2 <0.4.0-0` (`peerDependencies` and `engines.dsh` identical) and dev pin `@deepseek-ai/dsh@0.3.0-rc.1`.
+- [ ] Confirm host range `>=0.2.0-rc.2 <0.4.0-0` (`peerDependencies` and `engines.dsh` identical) and dev pin `@deepseek-ai/dsh@0.3.0-rc.2`.
 - [ ] Check the DSH host contract first: `cordis.patch.yml` + `package.json#dsh.bundle.patch` + `name` / `inject` / `apply` exports in `src/index.ts`.
 - [ ] Do not reintroduce retired Trellis, GitNexus, or Graft backends or MCP bridges.
 - [ ] Tests use `node:test` against `dist/` after `tsc`, with BDD scenarios under `features/`.
@@ -55,7 +55,7 @@ Do not import `@deepseek-ai/dsh` types in `src/`. Use local structural host type
 
 - [ ] `pnpm --filter @kunolu/dsh-sbtd lint`, `typecheck`, `build`, and `test` pass.
 - [ ] `pnpm exec biome check .` passes from the repository root.
-- [ ] `manuals/MANIFEST.json` matches `sync-manuals.sh` (`v2.2.0` / `170dc77a44b4064defbe1d220d65bec926960d26`) byte-for-byte.
+- [ ] `manuals/MANIFEST.json` matches `sync-manuals.sh` (`v2.3.0` / `29c001ada4f97d0bdc90dbbc6824543b325efd49`) byte-for-byte.
 - [ ] `apply()` does not write `AGENTS.md`, task records, or user disk.
 
 ---
