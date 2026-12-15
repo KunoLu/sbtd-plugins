@@ -3,7 +3,7 @@
 `@kunolu/omp-sbtd` 所有重要变更的完整中文对照，最新在前。
 完整英文镜像：[CHANGELOG.md](CHANGELOG.md)。
 
-## [0.2.0-rc.4] - 2026-12-14（未发布候选）
+## [0.2.0-rc.4] - 2026-12-15
 
 ### Breaking（破坏性变更）
 
@@ -55,8 +55,22 @@
   `resolveDevelopmentRuntimeVersionFromLockfile` 以兼容 pnpm 11 peer 依赖后缀
   （如 `19.1.0(yauzl@3.4.0)`）。
 
-本候选**尚未发布到 npm**；不声明已完成 Registry 发布、git tag、GitHub Release
-或受信云端 §4 门禁。
+### 发布
+
+- 2026-12-15 正式发布，源自 [PR #135](https://github.com/KunoLu/sbtd-plugins/pull/135)
+  squash-merge 至 `main`（`be099ddb5d0a8bb7e18fe736eb4c0f2eb6fa72ce`），上游基线
+  `KunoLu/640-skills` `v2.2.0`（`170dc77a44b4064defbe1d220d65bec926960d26`）。
+- Annotated tag 与 GitHub prerelease：
+  [`omp-sbtd-v0.2.0-rc.4`](https://github.com/KunoLu/sbtd-plugins/releases/tag/omp-sbtd-v0.2.0-rc.4)
+  （`8e9db52a -> be099ddb`）。
+- npm：`@kunolu/omp-sbtd@0.2.0-rc.4` 已发布（`dist.shasum`：
+  `5321d5d4a36895c9ff725dec4ae7e5393353c98e`；dist-tag `next = 0.2.0-rc.4`、
+  `latest = 0.2.0-rc.4`）。
+- `main` 云端 CI：
+  [`omp-section4-publish-gate`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464987146)
+  通过；
+  [`omp-runtime-linux-probe`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464682029)
+  通过。
 
 ## [0.2.0-rc.3] - 2026-11-26
 
@@ -85,16 +99,14 @@
 - 包/plugin metadata准备为`0.2.0-rc.3`，双语运行指引对齐官方18.11.1的
   Bun要求及受信同digest §4发布门。
 
-该候选已通过 [#132](https://github.com/KunoLu/sbtd-plugins/pull/132) 合入，
-合并提交为 `1f188641c594bb51e701c51b6d2692be65218214`（`1f18864`），
-但仍是尚未发布的部分源候选，不是整套上游升级或冻结产物验收记录。
-Peer `>=18 <19`、开发pin `18.11.1`及依赖锁保持不变。此前本地rc.2包/SDK
-证据不能转借给新rc.3产物。2026-11-26 15:47 那次 pack tarball 已被授权的
-afterEach 删除，该次运行没有留下可发布的包身份；
-`91f8ecf51ce89152874b0427f99ac7b9214bbb8b9fa8039f26be87c6b781158c`
-（或某次 CI probe pack 哈希）不得当作发布身份。不声明rc.3 Registry、
-tag/release、受信§4或完整宿主已通过；以后发布须新的可核对 pack
-及另行授权（第 5 项）。
+已通过 [#132](https://github.com/KunoLu/sbtd-plugins/pull/132) 合入（合并提交
+`1f188641c594bb51e701c51b6d2692be65218214`，`1f18864`）并打标
+`omp-sbtd-v0.2.0-rc.3`；`@kunolu/omp-sbtd@0.2.0-rc.3` 已存在于 npm 历史版本中
+（后续由 `0.2.0-rc.4` 取代）。其范围为部分源 R1 选择（非整套上游升级），Peer
+`>=18 <19`、开发 pin `18.11.1` 及依赖锁保持不变。此前本地 rc.2 包/SDK 证据不转借
+给 rc.3。2026-11-26 15:47 那次被 `afterEach` 删除的临时本地 pack 哈希
+（`91f8ecf51ce89152874b0427f99ac7b9214bbb8b9fa8039f26be87c6b781158c`）以及 CI
+probe pack 哈希均不是发布身份。
 
 ## [0.2.0-rc.2] - 2026-10-23
 

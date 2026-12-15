@@ -8,8 +8,9 @@ import { SBTD_SECTION_TEXT } from "../dist/section.js";
 
 const pkgRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 const releaseVersion = "0.2.0-rc.4";
+const releaseDate = "2026-12-15";
 
-function isCurrentReleasePrepared(readme, version) {
+function isCurrentReleasePublished(readme, version, date) {
   const rows = readme
     .split(/\r?\n/)
     .map((line) => line.trim())
@@ -24,16 +25,29 @@ function isCurrentReleasePrepared(readme, version) {
   if (rows.length !== 1 || rows[0].length !== 2) return false;
   const state = rows[0][1];
   const preparationLabels =
-    /\b(?:preparation|prepared|unpublished|unreleased)\b|\bnot(?: yet)? (?:published|released)\b|准备中|(?:尚)?未发布/gi;
-  const withoutLabels = state.replace(preparationLabels, "");
-  // A current-version status cell may only contain preparation labels and punctuation.
-  return (
-    withoutLabels !== state &&
-    withoutLabels.replace(/[\s()（）/—–.,，;；:-]/g, "") === ""
-  );
+    /\b(?:preparation|prepared|unpublished|unreleased)\b|\bnot(?: yet)? (?:published|released)\b|准备中|(?:尚)?未发布/i;
+  if (preparationLabels.test(state)) return false;
+  return state === `Published on ${date}` || state === `已于 ${date} 发布`;
 }
 
-test("发布状态校验：当前版本准备态通过", () => {
+test("发布状态校验：当前版本已发布态通过", () => {
+  for (const state of [
+    `Published on ${releaseDate}`,
+    `已于 ${releaseDate} 发布`,
+  ]) {
+    assert.equal(
+      isCurrentReleasePublished(
+        `| ${releaseVersion} | ${state} |`,
+        releaseVersion,
+        releaseDate,
+      ),
+      true,
+      state,
+    );
+  }
+});
+
+test("发布状态校验：当前版本残留准备态、缺日期或冲突状态被拒绝", () => {
   for (const state of [
     "Preparation",
     "Not yet published",
@@ -41,70 +55,69 @@ test("发布状态校验：当前版本准备态通过", () => {
     "准备中",
     "尚未发布",
     "准备中（尚未发布）",
-  ]) {
-    assert.equal(
-      isCurrentReleasePrepared(
-        `| ${releaseVersion} | ${state} |`,
-        releaseVersion,
-      ),
-      true,
-      state,
-    );
-  }
-});
-
-test("发布状态校验：当前版本误称已发布被拒绝", () => {
-  for (const state of [
     "Published",
-    "Released",
-    "Preparation; published",
     "已发布",
-    "已经发布",
-    "准备中；已发布",
-    "准备中；已于 2026-12-14 发布",
-    "Not not yet published",
+    "Published on 2026-12-14",
+    "已于 2026-12-14 发布",
+    `准备中；已于 ${releaseDate} 发布`,
+    `Preparation; Published on ${releaseDate}`,
   ]) {
     assert.equal(
-      isCurrentReleasePrepared(
+      isCurrentReleasePublished(
         `| ${releaseVersion} | ${state} |`,
         releaseVersion,
+        releaseDate,
       ),
       false,
       state,
     );
   }
   assert.equal(
-    isCurrentReleasePrepared("| 0.2.0-rc.3 | Published |", releaseVersion),
+    isCurrentReleasePublished(
+      "| 0.2.0-rc.3 | Published on 2026-11-18 |",
+      releaseVersion,
+      releaseDate,
+    ),
     false,
   );
   assert.equal(
-    isCurrentReleasePrepared(
-      `| ${releaseVersion} | Preparation |\n| ${releaseVersion} | Published |`,
+    isCurrentReleasePublished(
+      `| ${releaseVersion} | Published on ${releaseDate} |\n| ${releaseVersion} | Preparation |`,
       releaseVersion,
+      releaseDate,
     ),
     false,
   );
 });
 
 test("发布状态校验：旧版发布史不误伤", () => {
-  for (const [prepared, historical] of [
-    ["Preparation — not yet published", "Published on 2026-11-18"],
-    ["准备中（尚未发布）", "已于 2026-11-18 发布"],
+  for (const [published, historical] of [
+    [`Published on ${releaseDate}`, "Published on 2026-11-18 (historical)"],
+    [`已于 ${releaseDate} 发布`, "已于 2026-11-18 发布（历史）"],
   ]) {
-    const current = `| ${releaseVersion} | ${prepared} |`;
+    const current = `| ${releaseVersion} | ${published} |`;
     const history = `| 0.2.0-rc.3 | ${historical} |`;
     assert.equal(
-      isCurrentReleasePrepared(`${current}\n${history}`, releaseVersion),
-      true,
-    );
-    assert.equal(
-      isCurrentReleasePrepared(`${history}\n${current}`, releaseVersion),
-      true,
-    );
-    assert.equal(
-      isCurrentReleasePrepared(
-        `${history}\n| ${releaseVersion} | Published / 已发布 |`,
+      isCurrentReleasePublished(
+        `${current}\n${history}`,
         releaseVersion,
+        releaseDate,
+      ),
+      true,
+    );
+    assert.equal(
+      isCurrentReleasePublished(
+        `${history}\n${current}`,
+        releaseVersion,
+        releaseDate,
+      ),
+      true,
+    );
+    assert.equal(
+      isCurrentReleasePublished(
+        `${history}\n| ${releaseVersion} | Preparation — not yet published |`,
+        releaseVersion,
+        releaseDate,
       ),
       false,
     );
@@ -161,10 +174,13 @@ for (const filename of ["README.md", "README.zh.md"]) {
     assert.doesNotMatch(readme, /0\.1\.0-rc\.7|0\.1\.2-alpha/);
   });
 
-  test(`${filename} 当前插件版本保持准确准备态`, () => {
+  test(`${filename} 当前插件版本保持准确已发布态`, () => {
     const readme = readFileSync(join(pkgRoot, filename), "utf8");
 
-    assert.equal(isCurrentReleasePrepared(readme, releaseVersion), true);
+    assert.equal(
+      isCurrentReleasePublished(readme, releaseVersion, releaseDate),
+      true,
+    );
   });
 
   test(`${filename} 顶部语言切换钉 release tag`, () => {

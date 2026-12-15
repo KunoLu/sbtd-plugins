@@ -4,7 +4,7 @@
 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，最新在前。
 英文对照：[CHANGELOG.md](CHANGELOG.md)。
 
-## [Unreleased]（0.2.0-rc.4 候选）
+## [0.2.0-rc.4] - 2026-12-15
 
 ### Changed（变更）
 
@@ -46,7 +46,23 @@
 - **npm 跨预发布 peer 解析：** 搭配 `@deepseek-ai/dsh@0.2.1-rc.2` 或 `@deepseek-ai/dsh@0.3.0-rc.1`
   使用 `npm install` 可能报 `ERESOLVE`（npm 默认 peer 解析不包含跨 patch/minor 预发布版本），
   推荐优先使用 pnpm 或 `dsh` 插件管理器路径安装。
-- **未发布候选：** `0.2.0-rc.4` 尚未打 tag、发布到 npm 或创建 GitHub Release。
+
+### 发布
+
+- 2026-12-15 正式发布，源自 [PR #135](https://github.com/KunoLu/sbtd-plugins/pull/135)
+  squash-merge 至 `main`（`be099ddb5d0a8bb7e18fe736eb4c0f2eb6fa72ce`），上游基线
+  `KunoLu/640-skills` `v2.2.0`（`170dc77a44b4064defbe1d220d65bec926960d26`）。
+- Annotated tag 与 GitHub prerelease：
+  [`dsh-sbtd-v0.2.0-rc.4`](https://github.com/KunoLu/sbtd-plugins/releases/tag/dsh-sbtd-v0.2.0-rc.4)
+  （`194132b5 -> be099ddb`）。
+- npm：`@kunolu/dsh-sbtd@0.2.0-rc.4` 已发布（`dist.shasum`：
+  `54126b63c79f2c7d31aae78d81e25fa5125e86b2`；dist-tag `next = 0.2.0-rc.4`、
+  `latest = 0.2.0-rc.4`）。
+- `main` 云端 CI：
+  [`dsh-host-compat`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464982214)
+  通过；
+  [`dsh-manuals-pin`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464682067)
+  通过。
 
 ## [0.2.0-rc.3] - 2026-11-18
 
