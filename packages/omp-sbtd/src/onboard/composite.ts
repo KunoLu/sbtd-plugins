@@ -16,8 +16,10 @@ import {
   type CanonicalOnboardProcess,
   type CanonicalOnboardRuntime,
   CanonicalOnboardRuntimeError,
+  isVerifiedPreflightTokenForRuntime,
   REDACTED_RETAINED_PATH,
   sanitizeExternalRetainedPath,
+  type TempWorkspacePathOptions,
   type VerifiedPreflightToken,
 } from "./python-runtime.js";
 
@@ -29,6 +31,7 @@ function collectSanitizedTransactionResiduals(
     readonly retained_evidence_id?: string | undefined;
   },
   allowedRoot: string,
+  tempOptions?: TempWorkspacePathOptions,
 ): {
   readonly residuals: string[];
   readonly hasRedacted: boolean;
@@ -42,7 +45,7 @@ function collectSanitizedTransactionResiduals(
   const sanitized: string[] = [];
   let hasRedacted = false;
   for (const path of rawPaths) {
-    const safe = sanitizeExternalRetainedPath(path, allowedRoot);
+    const safe = sanitizeExternalRetainedPath(path, allowedRoot, tempOptions);
     if (safe === REDACTED_RETAINED_PATH) hasRedacted = true;
     if (!seen.has(safe)) {
       seen.add(safe);
@@ -688,9 +691,12 @@ export function createCompositeOnboardService(
 
       // Pre-write fail-closed gate: for global Apply when managed-files is
       // approved, verify BOTH canonical Python runtime availability AND a
-      // single isolated dependency preflight BEFORE any write to AGENTS,
-      // global Skill leftovers, MCP config, or composite operation records.
+      // single isolated dependency preflight returning a valid single-use
+      // token bound to this exact runtime instance and projectRoot BEFORE any
+      // write to AGENTS, global Skill leftovers, MCP config, or composite
+      // operation records.
       let verifiedPreflightToken: VerifiedPreflightToken | undefined;
+      let tempWorkspaceOptions: TempWorkspacePathOptions = { cwd: projectRoot };
       if (
         acceptedPlan.skills.action === "replace-from-embedded-stable" &&
         acceptedApprovals["managed-files"]
@@ -712,39 +718,91 @@ export function createCompositeOnboardService(
             residuals: [],
           };
         }
-        if (inputs.runtime.preflightDependencies !== undefined) {
-          let preflightOk = false;
-          let missingPackages: readonly string[] = [];
-          try {
-            const preflight =
-              await inputs.runtime.preflightDependencies(projectRoot);
-            preflightOk = preflight.ok;
-            missingPackages = preflight.missingPackages;
-            if (preflight.ok) verifiedPreflightToken = preflight.preflightToken;
-          } catch {
-            preflightOk = false;
-            missingPackages = [];
-          }
-          if (!preflightOk) {
-            const missingDetail =
-              missingPackages.length > 0
-                ? ` (${missingPackages.join(", ")})`
-                : "";
-            return {
-              ...base,
-              kind: "blocked",
-              message: `Composite Onboard blocked before write (MISSING_DEPENDENCIES${missingDetail}); no AGENTS target, global Skill, MCP configuration, or operation record was modified.`,
-              reloadRequired: false,
-              participants: {
-                skills: {
-                  status: "blocked",
-                  detail: `Canonical Skills installation blocked before write (MISSING_DEPENDENCIES${missingDetail}); install required Python dependencies manually and rerun Onboard.`,
-                },
+        if (typeof inputs.runtime.preflightDependencies !== "function") {
+          return {
+            ...base,
+            kind: "blocked",
+            message:
+              "Composite Onboard blocked before write (PREFLIGHT_UNAVAILABLE); the canonical Python Onboard runtime does not implement isolated dependency preflight. No AGENTS target, global Skill, MCP configuration, or operation record was modified.",
+            reloadRequired: false,
+            participants: {
+              skills: {
+                status: "blocked",
+                detail:
+                  "Canonical Skills installation blocked before write (PREFLIGHT_UNAVAILABLE); runtime adapter is missing required preflightDependencies().",
               },
-              residuals: [],
-            };
-          }
+            },
+            residuals: [],
+          };
         }
+        let preflightOk = false;
+        let missingPackages: readonly string[] = [];
+        let candidateToken: VerifiedPreflightToken | undefined;
+        let probedPythonTempDir: string | undefined;
+        try {
+          const preflight =
+            await inputs.runtime.preflightDependencies(projectRoot);
+          preflightOk = preflight.ok === true;
+          missingPackages = Array.isArray(preflight.missingPackages)
+            ? preflight.missingPackages
+            : [];
+          if (preflightOk) {
+            candidateToken = preflight.preflightToken;
+            probedPythonTempDir = preflight.pythonTempDir;
+          }
+        } catch {
+          preflightOk = false;
+          missingPackages = [];
+        }
+        if (!preflightOk) {
+          const missingDetail =
+            missingPackages.length > 0
+              ? ` (${missingPackages.join(", ")})`
+              : "";
+          return {
+            ...base,
+            kind: "blocked",
+            message: `Composite Onboard blocked before write (MISSING_DEPENDENCIES${missingDetail}); no AGENTS target, global Skill, MCP configuration, or operation record was modified.`,
+            reloadRequired: false,
+            participants: {
+              skills: {
+                status: "blocked",
+                detail: `Canonical Skills installation blocked before write (MISSING_DEPENDENCIES${missingDetail}); install required Python dependencies manually and rerun Onboard.`,
+              },
+            },
+            residuals: [],
+          };
+        }
+        if (
+          !isVerifiedPreflightTokenForRuntime(
+            inputs.runtime,
+            candidateToken,
+            projectRoot,
+          )
+        ) {
+          return {
+            ...base,
+            kind: "blocked",
+            message:
+              "Composite Onboard blocked before write (PREFLIGHT_TOKEN_INVALID); dependency preflight did not return a valid single-use token bound to this runtime instance and workspace cwd. No AGENTS target, global Skill, MCP configuration, or operation record was modified.",
+            reloadRequired: false,
+            participants: {
+              skills: {
+                status: "blocked",
+                detail:
+                  "Canonical Skills installation blocked before write (PREFLIGHT_TOKEN_INVALID); preflight token was missing, forged, or bound to a different runtime or cwd.",
+              },
+            },
+            residuals: [],
+          };
+        }
+        verifiedPreflightToken = candidateToken;
+        tempWorkspaceOptions = {
+          cwd: projectRoot,
+          ...(probedPythonTempDir === undefined
+            ? {}
+            : { pythonTempDir: probedPythonTempDir }),
+        };
       }
 
       const participants: Record<string, CompositeParticipantResult> = {};
@@ -864,7 +922,11 @@ export function createCompositeOnboardService(
               residuals: retainedResiduals,
               hasRedacted,
               retainedEvidenceId: txRetainedEvidenceId,
-            } = collectSanitizedTransactionResiduals(tx, globalSkillsDirectory);
+            } = collectSanitizedTransactionResiduals(
+              tx,
+              globalSkillsDirectory,
+              tempWorkspaceOptions,
+            );
             if (hasRedacted) hasRedactedResiduals = true;
             if (txRetainedEvidenceId !== undefined)
               retainedEvidenceId = txRetainedEvidenceId;
@@ -882,7 +944,7 @@ export function createCompositeOnboardService(
             if (tx.status === "committed" && failed.length === 0) {
               participants.skills = {
                 status: "applied",
-                detail: `Replaced ${result.results.length} selected external Skill target(s) from the embedded stable set ${inputs.identity.stableSet}; rollback path: ${tx.rollbackPath === null ? "none" : sanitizeExternalRetainedPath(tx.rollbackPath, globalSkillsDirectory)}.`,
+                detail: `Replaced ${result.results.length} selected external Skill target(s) from the embedded stable set ${inputs.identity.stableSet}; rollback path: ${tx.rollbackPath === null ? "none" : sanitizeExternalRetainedPath(tx.rollbackPath, globalSkillsDirectory, tempWorkspaceOptions)}.`,
               };
               reloadRequired = true;
             } else if (tx.status === "committed-cleanup-incomplete") {

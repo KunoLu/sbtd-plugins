@@ -1,6 +1,8 @@
-import { mkdir, mkdtemp, rm, symlink } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { mkdir, mkdtemp, realpath, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
+import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
 import {
   type CanonicalOnboardProcess,
@@ -9,9 +11,12 @@ import {
   externalInstallResultSchema,
   isPathWithin,
   isProtocolTempSourceWorkspace,
+  isVerifiedPreflightTokenForRuntime,
   REDACTED_RETAINED_PATH,
   sanitizeExternalRetainedPath,
 } from "../src/onboard/python-runtime.ts";
+
+const execFileAsync = promisify(execFile);
 
 const runtimeRoot = resolve(
   "upstream/vendor/sbtd-workflow-kit-upstream/sbtd-workflow-onboard",
@@ -655,6 +660,210 @@ describe("Feature: Canonical Python Onboard runtime", () => {
       expect(sanitizeExternalRetainedPath(skillsSymlink, fakeSkills)).toBe(
         REDACTED_RETAINED_PATH,
       );
+
+      // Symlinked temp root pointing to a vault must be rejected even if the
+      // candidate inside it has already been deleted (non-existent).
+      const vaultLinkedTempRoot = resolve(root, "vault-tmp-link");
+      await symlink(fakeVault, vaultLinkedTempRoot);
+      const phantomInVaultLink = resolve(
+        vaultLinkedTempRoot,
+        "sbtd-onboard-external-sources-phantom",
+      );
+      expect(
+        isProtocolTempSourceWorkspace(phantomInVaultLink, {
+          pythonTempDir: vaultLinkedTempRoot,
+        }),
+      ).toBe(false);
+      expect(
+        sanitizeExternalRetainedPath(phantomInVaultLink, fakeSkills, {
+          pythonTempDir: vaultLinkedTempRoot,
+        }),
+      ).toBe(REDACTED_RETAINED_PATH);
+    } finally {
+      await rm(root, { force: true, recursive: true });
+    }
+  });
+
+  it("Scenario: 相对 TMPDIR/TEMP 以 projectRoot（非 process.cwd）解析并优先采信同环境 Python tempfile.gettempdir()，兼容 Windows 后备与 cwd 后备", async () => {
+    const root = await mkdtemp(resolve(tmpdir(), "sbtd-rel-tmpdir-"));
+    try {
+      const projectRoot = resolve(root, "nested-project");
+      const relTmpDir = resolve(projectRoot, "rel-py-tmp");
+      const skillsDir = resolve(root, "skills");
+      const validRetained = resolve(
+        relTmpDir,
+        "sbtd-onboard-external-sources-rel1",
+      );
+      const vaultUnderRelTmp = resolve(
+        relTmpDir,
+        ".sbtd",
+        "vault",
+        "sbtd-onboard-external-sources-secret",
+      );
+      const symlinkInRelTmp = resolve(
+        relTmpDir,
+        "sbtd-onboard-external-sources-link",
+      );
+      const realVault = resolve(root, ".sbtd", "vault");
+      await mkdir(validRetained, { recursive: true });
+      await mkdir(skillsDir, { recursive: true });
+      await mkdir(realVault, { recursive: true });
+      await symlink(realVault, symlinkInRelTmp);
+
+      expect(projectRoot).not.toBe(process.cwd());
+
+      // 1. Real isolated Python subprocess with cwd=projectRoot and relative TMPDIR.
+      const realPythonEnv = {
+        ...process.env,
+        TMPDIR: "./rel-py-tmp",
+        TEMP: "./rel-py-tmp",
+      };
+      const pythonProcess: CanonicalOnboardProcess = {
+        async exec(command, args, options) {
+          try {
+            const out = await execFileAsync(command, [...args], {
+              cwd: options.cwd,
+              timeout: options.timeout,
+              env: realPythonEnv,
+            });
+            return {
+              stdout: out.stdout,
+              stderr: out.stderr,
+              code: 0,
+              killed: false,
+            };
+          } catch (error) {
+            const err = error as {
+              stdout?: string;
+              stderr?: string;
+              code?: number | null;
+              killed?: boolean;
+            };
+            return {
+              stdout: err.stdout ?? "",
+              stderr: err.stderr ?? "",
+              code: typeof err.code === "number" ? err.code : 1,
+              killed: err.killed === true,
+            };
+          }
+        },
+      };
+      const runtime = await createCanonicalOnboardRuntime({
+        runtimeRoot,
+        runtimeScriptSha256,
+        process: pythonProcess,
+      });
+      const preflight = await runtime.preflightDependencies(projectRoot);
+      expect(preflight.pythonTempDir).toBeDefined();
+      expect(await realpath(preflight.pythonTempDir as string)).toBe(
+        await realpath(relTmpDir),
+      );
+      if (preflight.ok) {
+        expect(
+          isVerifiedPreflightTokenForRuntime(
+            runtime,
+            preflight.preflightToken,
+            projectRoot,
+          ),
+        ).toBe(true);
+        expect(
+          isVerifiedPreflightTokenForRuntime(
+            runtime,
+            preflight.preflightToken,
+            root,
+          ),
+        ).toBe(false);
+      }
+
+      const pythonOptions = {
+        cwd: projectRoot,
+        pythonTempDir: preflight.pythonTempDir,
+      };
+      expect(
+        sanitizeExternalRetainedPath(validRetained, skillsDir, pythonOptions),
+      ).toBe(validRetained);
+      expect(
+        sanitizeExternalRetainedPath(symlinkInRelTmp, skillsDir, pythonOptions),
+      ).toBe(REDACTED_RETAINED_PATH);
+      expect(
+        sanitizeExternalRetainedPath(
+          vaultUnderRelTmp,
+          skillsDir,
+          pythonOptions,
+        ),
+      ).toBe(REDACTED_RETAINED_PATH);
+      expect(
+        sanitizeExternalRetainedPath(
+          resolve(root, "unrelated", "sbtd-onboard-external-sources-escape"),
+          skillsDir,
+          pythonOptions,
+        ),
+      ).toBe(REDACTED_RETAINED_PATH);
+
+      // 2. Candidate fallback without pythonTempDir still resolves relative
+      //    TMPDIR/TEMP against projectRoot (not process.cwd()).
+      const fallbackOptions = {
+        cwd: projectRoot,
+        env: { TMPDIR: "./rel-py-tmp" },
+        osTmpdir: "/nonexistent-os-tmp",
+      };
+      expect(
+        sanitizeExternalRetainedPath(validRetained, skillsDir, fallbackOptions),
+      ).toBe(validRetained);
+      // Python final fallback: cwd (projectRoot) itself.
+      const cwdFallbackRetained = resolve(
+        projectRoot,
+        "sbtd-onboard-external-sources-cwdfallback",
+      );
+      await mkdir(cwdFallbackRetained, { recursive: true });
+      expect(
+        sanitizeExternalRetainedPath(cwdFallbackRetained, skillsDir, {
+          cwd: projectRoot,
+          env: {},
+          osTmpdir: "/nonexistent-os-tmp",
+        }),
+      ).toBe(cwdFallbackRetained);
+
+      // 3. Windows fixed fallbacks (C:\temp, C:\tmp, %SYSTEMROOT%\Temp, ~\AppData\Local\Temp)
+      //    and cwd fallback work while cross-drive/UNC remain fail-closed.
+      const winFallbackOptions = {
+        platform: "win32" as const,
+        cwd: "C:\\work\\project",
+        env: {
+          USERPROFILE: "C:\\Users\\dev",
+          SYSTEMROOT: "C:\\Windows",
+          TEMP: ".\\rel-win-tmp",
+        },
+        osTmpdir: "C:\\Users\\dev\\AppData\\Local\\Temp",
+      };
+      for (const allowedWin of [
+        "C:\\work\\project\\rel-win-tmp\\sbtd-onboard-external-sources-rel",
+        "C:\\temp\\sbtd-onboard-external-sources-ctemp",
+        "C:\\tmp\\sbtd-onboard-external-sources-ctmp",
+        "C:\\Windows\\Temp\\sbtd-onboard-external-sources-sys",
+        "C:\\work\\project\\sbtd-onboard-external-sources-cwd",
+      ]) {
+        expect(
+          sanitizeExternalRetainedPath(
+            allowedWin,
+            "C:\\skills",
+            winFallbackOptions,
+          ),
+        ).toBe(allowedWin);
+      }
+      for (const deniedWin of [
+        "D:\\temp\\sbtd-onboard-external-sources-crossdrive",
+        "\\\\server\\share\\sbtd-onboard-external-sources-unc",
+        "C:\\work\\project\\.sbtd\\vault\\sbtd-onboard-external-sources-vault",
+      ]) {
+        expect(
+          sanitizeExternalRetainedPath(
+            deniedWin,
+            "C:\\skills",
+            winFallbackOptions,
+          ),
+        ).toBe(REDACTED_RETAINED_PATH);
+      }
     } finally {
       await rm(root, { force: true, recursive: true });
     }

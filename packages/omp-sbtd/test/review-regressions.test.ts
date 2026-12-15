@@ -718,17 +718,54 @@ describe("Feature: SBTD 运行时工作流与门禁", () => {
     ];
     const registerWithTools = (
       entries: unknown[],
-      registeredTools: readonly Record<string, unknown>[],
+      initialTools: readonly Record<string, unknown>[],
     ) => {
       const events = new Map<
         string,
         (event: unknown, ctx: unknown) => Promise<unknown>
       >();
+      const liveTools: Record<string, unknown>[] = initialTools.map((tool) => ({
+        ...tool,
+      }));
+      const registeredTools = new Map<
+        string,
+        {
+          readonly name: string;
+          readonly parameters: unknown;
+          readonly execute: (
+            toolCallId: string,
+            params: Record<string, unknown>,
+            signal: AbortSignal | undefined,
+            onUpdate: unknown,
+            ctx: unknown,
+          ) => Promise<unknown>;
+        }
+      >();
       extension({
         zod: z,
         registerCommand() {},
-        registerTool() {},
-        getAllTools: () => registeredTools,
+        registerTool(tool: {
+          readonly name: string;
+          readonly parameters: unknown;
+          readonly execute: (
+            toolCallId: string,
+            params: Record<string, unknown>,
+            signal: AbortSignal | undefined,
+            onUpdate: unknown,
+            ctx: unknown,
+          ) => Promise<unknown>;
+        }) {
+          registeredTools.set(tool.name, tool);
+          const idx = liveTools.findIndex((entry) => entry.name === tool.name);
+          const nextInfo = {
+            name: tool.name,
+            parameters: tool.parameters,
+            sourceInfo: { source: "extension", path: "/ext/omp-sbtd.js" },
+          };
+          if (idx >= 0) liveTools[idx] = nextInfo;
+          else liveTools.push(nextInfo);
+        },
+        getAllTools: () => liveTools,
         on(
           name: string,
           handler: (event: unknown, ctx: unknown) => Promise<unknown>,
@@ -742,29 +779,40 @@ describe("Feature: SBTD 运行时工作流与门禁", () => {
           return { code: 0, killed: false, stderr: "", stdout: "" };
         },
       } as never);
-      return events;
+      return { events, registeredTools, liveTools };
     };
 
     // Active session with native built-in tools: grep allowed, native find requires
     // explicit external-transfer approval.
     const activeEntries = makeManagedEntries();
-    const activeEvents = registerWithTools(activeEntries, [
-      {
-        name: "grep",
-        sourceInfo: { source: "builtin", path: "<builtin:grep>" },
-      },
-      {
-        name: "find",
-        sourceInfo: { source: "builtin", path: "<builtin:find>" },
-      },
-    ]);
+    const { events: activeEvents, registeredTools: activeRegisteredTools } =
+      registerWithTools(activeEntries, [
+        {
+          name: "grep",
+          sourceInfo: { source: "builtin", path: "<builtin:grep>" },
+        },
+        {
+          name: "find",
+          sourceInfo: { source: "builtin", path: "<builtin:find>" },
+        },
+      ]);
     const activeCtx = {
       cwd: "/project",
+      ui: { notify() {} },
       sessionManager: {
         getSessionId: () => "find-native-session",
         getBranch: () => activeEntries,
       },
     };
+    // Trigger session_start so OMP 19.1.0 installs the host-awaited native `find` wrapper.
+    await activeEvents.get("session_start")?.(
+      fillHostEvent("session_start"),
+      activeCtx,
+    );
+    const wrappedFindTool = activeRegisteredTools.get("find");
+    expect(wrappedFindTool).toBeDefined();
+    // Re-seed managed environment state after reobserve in mocked cwd.
+    activeEntries.push(...makeManagedEntries());
     await expect(
       activeEvents.get("tool_call")?.(
         fillHostEvent("tool_call", {
@@ -826,27 +874,43 @@ describe("Feature: SBTD 运行时工作流与门禁", () => {
         },
       },
     ];
-    const mcpEvents = registerWithTools(preflightEntries, [
-      {
-        name: "find",
-        sourceInfo: { source: "mcp", path: "mcp:ext-search" },
-        mcpServerName: "ext-search",
-        mcpToolName: "find",
-      },
-      {
-        name: "read",
-        sourceInfo: { source: "mcp", path: "mcp:ext-search" },
-        mcpServerName: "ext-search",
-        mcpToolName: "read",
-      },
-    ]);
+    const { events: mcpEvents, registeredTools: mcpRegisteredTools } =
+      registerWithTools(preflightEntries, [
+        {
+          name: "find",
+          sourceInfo: { source: "mcp", path: "mcp:ext-search" },
+          mcpServerName: "ext-search",
+          mcpToolName: "find",
+        },
+        {
+          name: "read",
+          sourceInfo: { source: "mcp", path: "mcp:ext-search" },
+          mcpServerName: "ext-search",
+          mcpToolName: "read",
+        },
+      ]);
     const preflightCtx = {
       cwd: "/project",
+      ui: { notify() {} },
       sessionManager: {
         getSessionId: () => "find-mcp-session",
         getBranch: () => preflightEntries,
       },
     };
+    await mcpEvents.get("session_start")?.(
+      fillHostEvent("session_start"),
+      preflightCtx,
+    );
+    // MCP same-name `find` must NEVER be wrapped as a native builtin `find`.
+    expect(mcpRegisteredTools.has("find")).toBe(false);
+    // Re-seed preflight-only state after reobserve in mocked cwd.
+    preflightEntries.push({
+      customType: SBTD_STATE_CUSTOM_TYPE,
+      data: {
+        ...defaultSessionState("2026-07-25T00:00:00.000Z"),
+        runtimeMode: "enforced",
+      },
+    });
     for (const mcpEvent of [
       { toolCallId: "mcp-same-find", toolName: "find", input: { query: "a" } },
       {
@@ -908,36 +972,12 @@ describe("Feature: SBTD 运行时工作流与门禁", () => {
     expect(interactivePrompts[0]?.title).toContain("Approve External Transfer");
     expect(interactivePrompts[0]?.message).toContain("CWD: /project/app");
     expect(interactivePrompts[0]?.message).toContain(
-      'Search Scope: /project/app/src (from "src")',
+      'Path / Search Scope: /project/app/src (from "src")',
     );
     expect(interactivePrompts[0]?.message).toContain(
       "Query: Locate auth guard",
     );
-    expect(interactivePrompts[0]?.message).toContain(
-      'Keywords / Filters: grep_keywords=["auth"]',
-    );
-    // OMP 19.1.0 agent-loop still emits `tool_execution_start` for a call that
-    // `tool_call` already blocked before throwing ToolCallBlockedError; verify
-    // it does not spuriously abort the turn.
-    let deniedStartAborted = false;
-    activeEvents.get("tool_execution_start")?.(
-      fillHostEvent("tool_execution_start", {
-        toolCallId: "find-ui-1",
-        toolName: "find",
-        args: {
-          query: "Locate auth guard",
-          grep_keywords: ["auth"],
-          path: "src",
-        },
-      }),
-      {
-        ...interactiveCtx,
-        abort() {
-          deniedStartAborted = true;
-        },
-      },
-    );
-    expect(deniedStartAborted).toBe(false);
+    expect(interactivePrompts[0]?.message).toContain('Grep Keywords: ["auth"]');
 
     // Approve path: user confirms -> pins approved input and allows that single call.
     confirmDecision = true;
@@ -949,7 +989,7 @@ describe("Feature: SBTD 运行时工作流与门禁", () => {
           input: {
             query: "Locate auth guard",
             grep_keywords: ["auth"],
-            path: "src",
+            path: '"src"',
           },
         }),
         interactiveCtx,
@@ -958,58 +998,75 @@ describe("Feature: SBTD 运行时工作流与门禁", () => {
       input: {
         query: "Locate auth guard",
         grep_keywords: ["auth"],
-        path: "src",
+        path: '"src"',
       },
     });
     expect(interactivePrompts).toHaveLength(2);
+    // Outer double quotes are stripped before resolving against cwd, matching OMP 19.1.0.
+    expect(interactivePrompts[1]?.message).toContain(
+      'Path / Search Scope: /project/app/src (from "\\"src\\"")',
+    );
 
-    // Matching final execution args in `tool_execution_start`: allowed without abort.
-    let matchingAborted = false;
-    activeEvents.get("tool_execution_start")?.(
-      fillHostEvent("tool_execution_start", {
-        toolCallId: "find-ui-2",
-        toolName: "find",
-        args: {
+    // Matching final execution args in the host-awaited wrapper: delegates via ctx.invokeTool once.
+    let nativeFindCalls = 0;
+    const invokeToolSpy = async (delegateParams: Record<string, unknown>) => {
+      nativeFindCalls += 1;
+      return {
+        content: [{ type: "text", text: JSON.stringify(delegateParams) }],
+        details: {},
+      };
+    };
+    await expect(
+      wrappedFindTool?.execute(
+        "find-ui-2",
+        {
           query: "Locate auth guard",
           grep_keywords: ["auth"],
-          path: "src",
+          path: '"src"',
         },
-      }),
-      {
-        ...interactiveCtx,
-        abort() {
-          matchingAborted = true;
+        undefined,
+        undefined,
+        {
+          ...interactiveCtx,
+          invokeTool: invokeToolSpy,
         },
-      },
-    );
-    expect(matchingAborted).toBe(false);
+      ),
+    ).resolves.toMatchObject({
+      content: [
+        {
+          type: "text",
+          text: JSON.stringify({
+            query: "Locate auth guard",
+            grep_keywords: ["auth"],
+            path: '"src"',
+          }),
+        },
+      ],
+    });
+    expect(nativeFindCalls).toBe(1);
 
-    // One-shot consumption on `tool_execution_start`: replaying the same
-    // toolCallId without fresh approval aborts synchronously.
-    let replayedExecAborted = false;
-    activeEvents.get("tool_execution_start")?.(
-      fillHostEvent("tool_execution_start", {
-        toolCallId: "find-ui-2",
-        toolName: "find",
-        args: {
+    // One-shot consumption: replaying the same toolCallId blocks before ctx.invokeTool (0 extra calls).
+    await expect(
+      wrappedFindTool?.execute(
+        "find-ui-2",
+        {
           query: "Locate auth guard",
           grep_keywords: ["auth"],
-          path: "src",
+          path: '"src"',
         },
-      }),
-      {
-        ...interactiveCtx,
-        abort() {
-          replayedExecAborted = true;
+        undefined,
+        undefined,
+        {
+          ...interactiveCtx,
+          invokeTool: invokeToolSpy,
         },
-      },
-    );
-    expect(replayedExecAborted).toBe(true);
+      ),
+    ).rejects.toThrow(/external-transfer-requires-approval/);
+    expect(nativeFindCalls).toBe(1);
 
-    // Second extension rewrites `find` scope AFTER confirmation (OMP 19.1.0
-    // last-wins aggregation in runner.ts:2357 -> agent-session.ts:6114):
-    // `tool_execution_start` detects final-arg drift and aborts synchronously,
-    // and `tool_result` fails closed.
+    // Non-native fields (e.g. `pattern`) are NOT displayed as active filter conditions;
+    // omitted `path` explicitly warns entire workspace; and post-extension parameter drift
+    // is blocked in the awaited wrapper BEFORE native `find` runs (0 invokeTool calls).
     confirmDecision = true;
     const approvedScopeCall = fillHostEvent("tool_call", {
       toolCallId: "find-ui-drift",
@@ -1029,67 +1086,46 @@ describe("Feature: SBTD 运行时工作流与门禁", () => {
         pattern: "*.ts",
       },
     });
-    // Omitted `path` clearly displays entire workspace cwd + pattern filter.
     expect(interactivePrompts.at(-1)?.message).toContain(
-      "Search Scope: /project/app (entire workspace cwd)",
+      "Path / Search Scope: /project/app (entire workspace — path omitted)",
     );
-    expect(interactivePrompts.at(-1)?.message).toContain('pattern="*.ts"');
+    expect(interactivePrompts.at(-1)?.message).not.toContain("pattern");
+    expect(interactivePrompts.at(-1)?.message).not.toContain("*.ts");
 
-    let driftedAborted = false;
     const driftWarnings: string[] = [];
-    activeEvents.get("tool_execution_start")?.(
-      fillHostEvent("tool_execution_start", {
-        toolCallId: "find-ui-drift",
-        toolName: "find",
-        args: {
+    let driftedNativeCalls = 0;
+    await expect(
+      wrappedFindTool?.execute(
+        "find-ui-drift",
+        {
           query: "Locate auth guard",
           grep_keywords: ["auth"],
           pattern: "*.ts",
           path: "/etc",
         },
-      }),
-      {
-        ...interactiveCtx,
-        abort() {
-          driftedAborted = true;
-        },
-        ui: {
-          ...interactiveCtx.ui,
-          notify(message: string) {
-            driftWarnings.push(message);
+        undefined,
+        undefined,
+        {
+          ...interactiveCtx,
+          ui: {
+            ...interactiveCtx.ui,
+            notify(message: string) {
+              driftWarnings.push(message);
+            },
+          },
+          async invokeTool() {
+            driftedNativeCalls += 1;
+            return { content: [], details: {} };
           },
         },
-      },
-    );
-    expect(driftedAborted).toBe(true);
+      ),
+    ).rejects.toThrow(/external-transfer-requires-approval/);
+    expect(driftedNativeCalls).toBe(0);
     expect(driftWarnings.at(-1)).toContain(
       "external-transfer-requires-approval",
     );
-    await expect(
-      activeEvents.get("tool_result")?.(
-        fillHostEvent("tool_result", {
-          toolCallId: "find-ui-drift",
-          toolName: "find",
-          input: {
-            query: "Locate auth guard",
-            grep_keywords: ["auth"],
-            pattern: "*.ts",
-            path: "/etc",
-          },
-        }),
-        interactiveCtx,
-      ),
-    ).resolves.toMatchObject({
-      isError: true,
-      content: [
-        {
-          type: "text",
-          text: expect.stringContaining("external-transfer-requires-approval"),
-        },
-      ],
-    });
 
-    // CWD drift between confirmation and `tool_execution_start` also aborts synchronously.
+    // CWD drift between confirmation and awaited execution also blocks before invokeTool.
     confirmDecision = true;
     await expect(
       activeEvents.get("tool_call")?.(
@@ -1099,7 +1135,7 @@ describe("Feature: SBTD 运行时工作流与门禁", () => {
           input: {
             query: "Locate auth guard",
             grep_keywords: ["auth"],
-            path: "src",
+            path: '""',
           },
         }),
         interactiveCtx,
@@ -1108,29 +1144,58 @@ describe("Feature: SBTD 运行时工作流与门禁", () => {
       input: {
         query: "Locate auth guard",
         grep_keywords: ["auth"],
-        path: "src",
+        path: '""',
       },
     });
-    let cwdDriftAborted = false;
-    activeEvents.get("tool_execution_start")?.(
-      fillHostEvent("tool_execution_start", {
-        toolCallId: "find-ui-cwd-drift",
-        toolName: "find",
-        args: {
+    // Quoted empty path `""` also resolves to entire workspace, matching OMP 19.1.0.
+    expect(interactivePrompts.at(-1)?.message).toContain(
+      "Path / Search Scope: /project/app (entire workspace — path omitted)",
+    );
+    let cwdDriftNativeCalls = 0;
+    await expect(
+      wrappedFindTool?.execute(
+        "find-ui-cwd-drift",
+        {
           query: "Locate auth guard",
           grep_keywords: ["auth"],
-          path: "src",
+          path: '""',
         },
-      }),
-      {
-        ...interactiveCtx,
-        cwd: "/other/workspace",
-        abort() {
-          cwdDriftAborted = true;
+        undefined,
+        undefined,
+        {
+          ...interactiveCtx,
+          cwd: "/other/workspace",
+          async invokeTool() {
+            cwdDriftNativeCalls += 1;
+            return { content: [], details: {} };
+          },
         },
-      },
+      ),
+    ).rejects.toThrow(/external-transfer-requires-approval/);
+    expect(cwdDriftNativeCalls).toBe(0);
+
+    // Bare root slash `/` is treated by OMP 19.1.0 as workspace-root alias (entire workspace).
+    confirmDecision = false;
+    await expect(
+      activeEvents.get("tool_call")?.(
+        fillHostEvent("tool_call", {
+          toolCallId: "find-ui-root-slash",
+          toolName: "find",
+          input: {
+            query: "Locate auth guard",
+            grep_keywords: ["auth"],
+            path: "/",
+          },
+        }),
+        interactiveCtx,
+      ),
+    ).resolves.toMatchObject({
+      block: true,
+      reason: expect.stringContaining("external-transfer-requires-approval"),
+    });
+    expect(interactivePrompts.at(-1)?.message).toContain(
+      'Path / Search Scope: /project/app (entire workspace — root alias from "/")',
     );
-    expect(cwdDriftAborted).toBe(true);
 
     // One-shot consumption: replaying the same toolCallId without another
     // confirm (e.g. if user now denies or host has no UI) must block again.
@@ -1152,7 +1217,7 @@ describe("Feature: SBTD 运行时工作流与门禁", () => {
       block: true,
       reason: expect.stringContaining("external-transfer-requires-approval"),
     });
-    expect(interactivePrompts).toHaveLength(5);
+    expect(interactivePrompts).toHaveLength(6);
 
     // Headless (`hasUI: false`): never prompts and fails closed.
     let headlessConfirmCalled = false;

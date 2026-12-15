@@ -17,7 +17,6 @@ import {
 } from "../src/onboard/index.ts";
 import {
   type CanonicalOnboardRuntime,
-  CanonicalOnboardRuntimeError,
   createCanonicalOnboardRuntime,
 } from "../src/onboard/python-runtime.ts";
 
@@ -120,6 +119,81 @@ const identity: CompositeOnboardIdentity = {
   canonicalRuntimeSha256: digest,
 };
 
+const runtimeRoot = resolve(
+  "upstream/vendor/sbtd-workflow-kit-upstream/sbtd-workflow-onboard",
+);
+const runtimeScriptSha256 =
+  "aea510c50475cfd68d0b79acd5203b9f072ed3d552e348b69723366c6aea797a";
+
+function createVerifiedTestRuntime(handlers: {
+  readonly cliVersion?: string;
+  readonly onInstall?: (
+    args: readonly string[],
+    cwd: string,
+  ) => Promise<{
+    readonly stdout: string;
+    readonly stderr?: string;
+    readonly code: number;
+    readonly killed?: boolean;
+  }>;
+}): Promise<CanonicalOnboardRuntime> {
+  return createCanonicalOnboardRuntime({
+    runtimeRoot,
+    runtimeScriptSha256,
+    process: {
+      async exec(_command, args, options) {
+        if (args[0] === "-I" && args[1] === "-B" && args[2] === "-c") {
+          return {
+            stdout: JSON.stringify({ missingPackages: [] }),
+            stderr: "",
+            code: 0,
+            killed: false,
+          };
+        }
+        if (
+          args[0] === "-I" &&
+          args[1] === "-B" &&
+          args[3] === "check-agent-cli"
+        ) {
+          return {
+            stdout: JSON.stringify({
+              mode: "check-agent-cli",
+              platform: "oh-my-pi",
+              label: "Oh My Pi",
+              command: "omp",
+              path: "/bin/omp",
+              version: handlers.cliVersion ?? "19.1.0",
+              installed: true,
+              npmPackage: "@oh-my-pi/pi-coding-agent",
+              installCommand: "npm install -g @oh-my-pi/pi-coding-agent",
+              verifyCommand: "omp --version",
+              advice: "verified",
+            }),
+            stderr: "",
+            code: 0,
+            killed: false,
+          };
+        }
+        if (
+          args[0] === "-I" &&
+          args[1] === "-B" &&
+          args[3] === "install-external-skills" &&
+          handlers.onInstall !== undefined
+        ) {
+          const result = await handlers.onInstall(args, options.cwd);
+          return {
+            stdout: result.stdout,
+            stderr: result.stderr ?? "",
+            code: result.code,
+            killed: result.killed ?? false,
+          };
+        }
+        throw new Error(`unexpected command: ${args.join(" ")}`);
+      },
+    },
+  });
+}
+
 describe("Feature: SBTD 控制引导", () => {
   const tempRoots: string[] = [];
   afterEach(async () => {
@@ -137,40 +211,31 @@ describe("Feature: SBTD 控制引导", () => {
         mcpServers: { preserved: { command: "keep" } },
       }),
     });
-    const runtime: CanonicalOnboardRuntime = {
-      async run(request) {
-        if (request.kind === "check-omp-cli")
-          return {
-            mode: "check-agent-cli",
-            platform: "oh-my-pi",
-            label: "Oh My Pi",
-            command: "omp",
-            path: "/bin/omp",
-            version: "18.11.1",
-            installed: true,
-            npmPackage: "@oh-my-pi/pi-coding-agent",
-            installCommand: "npm install -g @oh-my-pi/pi-coding-agent",
-            verifyCommand: "omp --version",
-            advice: "verified",
-          };
+    const runtime = await createVerifiedTestRuntime({
+      cliVersion: "18.11.1",
+      async onInstall(args) {
+        const targetDir = args[args.indexOf("--global-skills-dir") + 1] ?? "";
         return {
-          mode: "install-external-skills",
-          scope: "global",
-          requestedSource: "auto",
-          targetDir: request.globalSkillsDirectory,
-          forceOverwriteExisting: true,
-          backupExistingTargets: "temporary-rollback",
-          replaceFlagProvided: true,
-          results: [],
-          transaction: {
-            status: "committed",
-            rolledBack: false,
-            rollbackErrors: [],
-            rollbackPath: null,
-          },
+          stdout: JSON.stringify({
+            mode: "install-external-skills",
+            scope: "global",
+            requestedSource: "auto",
+            targetDir,
+            forceOverwriteExisting: true,
+            backupExistingTargets: "temporary-rollback",
+            replaceFlagProvided: true,
+            results: [],
+            transaction: {
+              status: "committed",
+              rolledBack: false,
+              rollbackErrors: [],
+              rollbackPath: null,
+            },
+          }),
+          code: 0,
         };
       },
-    };
+    });
     const serviceInputs = {
       agents: agents(),
       scope: "all" as const,
@@ -316,12 +381,12 @@ describe("Feature: SBTD 控制引导", () => {
     await writeFile(mcpPath, JSON.stringify({ mcpServers: {} }));
     const files = createNodeFileAdapter();
     let leftoverPresentWhenInstallerRan: boolean | undefined;
-    const runtime: CanonicalOnboardRuntime = {
-      async run() {
+    const runtime = await createVerifiedTestRuntime({
+      async onInstall() {
         leftoverPresentWhenInstallerRan = await files.exists(leftover);
         throw new Error("installer blocked");
       },
-    };
+    });
     const service = createCompositeOnboardService({
       agents: agents(),
       scope: "all",
@@ -518,63 +583,52 @@ describe("Feature: SBTD 控制引导", () => {
       const files = memoryFiles({
         [mcpPath]: JSON.stringify({ mcpServers: {} }),
       });
-      const runtime: CanonicalOnboardRuntime = {
-        async run(request) {
-          if (request.kind === "check-omp-cli") {
-            return {
-              mode: "check-agent-cli",
-              platform: "oh-my-pi",
-              label: "Oh My Pi",
-              command: "omp",
-              path: "/bin/omp",
-              version: "19.1.0",
-              installed: true,
-              npmPackage: "@oh-my-pi/pi-coding-agent",
-              installCommand: "npm install -g @oh-my-pi/pi-coding-agent",
-              verifyCommand: "omp --version",
-              advice: "verified",
-            };
-          }
+      const runtime = await createVerifiedTestRuntime({
+        async onInstall(args) {
+          const targetDir = args[args.indexOf("--global-skills-dir") + 1] ?? "";
           return {
-            mode: "install-external-skills",
-            scope: "global",
-            requestedSource: "auto",
-            targetDir: request.globalSkillsDirectory,
-            forceOverwriteExisting: true,
-            backupExistingTargets: "temporary-rollback",
-            replaceFlagProvided: false,
-            results: [
-              {
-                name: "tdd",
-                repo: "https://github.com/mattpocock/skills.git",
-                target: resolve(request.globalSkillsDirectory, "tdd"),
-                status:
-                  scenario.status === "committed-cleanup-incomplete"
-                    ? "replaced"
-                    : "failed",
-                phase: "commit",
-                sourceUsed: "stable",
-                sourceRevision: "4222b15cc0e101bfe3489f1cebc0e5bfb4d1bddb",
-                stableSet: "2026-11-11.1",
-                fallbackReason: null,
-                ...(scenario.status === "committed-cleanup-incomplete"
-                  ? { replacedExisting: true }
-                  : { error: "interrupted" }),
+            stdout: JSON.stringify({
+              mode: "install-external-skills",
+              scope: "global",
+              requestedSource: "auto",
+              targetDir,
+              forceOverwriteExisting: true,
+              backupExistingTargets: "temporary-rollback",
+              replaceFlagProvided: false,
+              results: [
+                {
+                  name: "tdd",
+                  repo: "https://github.com/mattpocock/skills.git",
+                  target: resolve(targetDir, "tdd"),
+                  status:
+                    scenario.status === "committed-cleanup-incomplete"
+                      ? "replaced"
+                      : "failed",
+                  phase: "commit",
+                  sourceUsed: "stable",
+                  sourceRevision: "4222b15cc0e101bfe3489f1cebc0e5bfb4d1bddb",
+                  stableSet: "2026-11-11.1",
+                  fallbackReason: null,
+                  ...(scenario.status === "committed-cleanup-incomplete"
+                    ? { replacedExisting: true }
+                    : { error: "interrupted" }),
+                },
+              ],
+              transaction: {
+                status: scenario.status,
+                rolledBack: false,
+                rollbackErrors: scenario.rollbackErrors,
+                rollbackPath: scenario.rollbackPath,
+                retainedPaths: scenario.retainedPaths,
+                ...(scenario.retainedEvidenceId === undefined
+                  ? {}
+                  : { retained_evidence_id: scenario.retainedEvidenceId }),
               },
-            ],
-            transaction: {
-              status: scenario.status,
-              rolledBack: false,
-              rollbackErrors: scenario.rollbackErrors,
-              rollbackPath: scenario.rollbackPath,
-              retainedPaths: scenario.retainedPaths,
-              ...(scenario.retainedEvidenceId === undefined
-                ? {}
-                : { retained_evidence_id: scenario.retainedEvidenceId }),
-            },
+            }),
+            code: 1,
           };
         },
-      };
+      });
       const service = createCompositeOnboardService({
         agents: agents(),
         scope: "all",
@@ -1000,7 +1054,7 @@ describe("Feature: SBTD 控制引导", () => {
     ]);
   });
 
-  it("Scenario: 下游 adapter 在执行期抛出预检/运行时失败时中止后续 MCP 与操作记录写入", async () => {
+  it("Scenario: 下游 adapter 通过合法单次预检后在执行期失败时中止后续 MCP 与操作记录写入", async () => {
     const root = await mkdtemp(join(tmpdir(), "sbtd-p0-downstream-fail-"));
     tempRoots.push(root);
     const localProjectRoot = join(root, "project");
@@ -1020,30 +1074,62 @@ describe("Feature: SBTD 控制引导", () => {
     await writeFile(mcpPath, JSON.stringify({ mcpServers: {} }), "utf8");
 
     const realFiles = createNodeFileAdapter();
-    const runtime: CanonicalOnboardRuntime = {
-      async run(operation) {
-        if (operation.kind === "check-omp-cli") {
-          return {
-            mode: "check-agent-cli",
-            platform: "oh-my-pi",
-            label: "Oh My Pi",
-            command: "omp",
-            path: "/bin/omp",
-            version: "19.1.0",
-            installed: true,
-            npmPackage: "@oh-my-pi/pi-coding-agent",
-            installCommand: "npm install -g @oh-my-pi/pi-coding-agent",
-            verifyCommand: "omp --version",
-            advice: "verified",
-          };
-        }
-        throw new CanonicalOnboardRuntimeError(
-          "MISSING_DEPENDENCIES",
-          "Simulated downstream preflight failure (PyYAML)",
-          ["PyYAML"],
-        );
+    const events: string[] = [];
+    const runtime = await createCanonicalOnboardRuntime({
+      runtimeRoot,
+      runtimeScriptSha256,
+      process: {
+        async exec(_command, args) {
+          if (args[0] === "-I" && args[1] === "-B" && args[2] === "-c") {
+            events.push("python-preflight");
+            return {
+              stdout: JSON.stringify({ missingPackages: [] }),
+              stderr: "",
+              code: 0,
+              killed: false,
+            };
+          }
+          if (
+            args[0] === "-I" &&
+            args[1] === "-B" &&
+            args[3] === "check-agent-cli"
+          ) {
+            return {
+              stdout: JSON.stringify({
+                mode: "check-agent-cli",
+                platform: "oh-my-pi",
+                label: "Oh My Pi",
+                command: "omp",
+                path: "/bin/omp",
+                version: "19.1.0",
+                installed: true,
+                npmPackage: "@oh-my-pi/pi-coding-agent",
+                installCommand: "npm install -g @oh-my-pi/pi-coding-agent",
+                verifyCommand: "omp --version",
+                advice: "verified",
+              }),
+              stderr: "",
+              code: 0,
+              killed: false,
+            };
+          }
+          if (
+            args[0] === "-I" &&
+            args[1] === "-B" &&
+            args[3] === "install-external-skills"
+          ) {
+            events.push("install-external-skills-fail");
+            return {
+              stdout: "",
+              stderr: "simulated runtime failure",
+              code: 2,
+              killed: false,
+            };
+          }
+          throw new Error(`unexpected command: ${args.join(" ")}`);
+        },
       },
-    };
+    });
     const service = createCompositeOnboardService({
       agents: agents(),
       scope: "all",
@@ -1072,9 +1158,14 @@ describe("Feature: SBTD 控制引导", () => {
     const applied = await service.apply(plan, approvals);
 
     expect(applied.kind).toBe("partial");
-    expect(applied.participants.skills.status).toBe("blocked");
+    expect(applied.participants.skills.status).toBe("failed");
+    expect(applied.participants.skills.detail).toContain("PROCESS_FAILED");
     expect(applied.participants.mcp.status).toBe("blocked");
     expect(applied.operationRecordPath).toBeUndefined();
+    expect(events).toEqual([
+      "python-preflight",
+      "install-external-skills-fail",
+    ]);
     expect(await realFiles.readText(mcpPath)).toBe(
       JSON.stringify({ mcpServers: {} }),
     );
@@ -1083,5 +1174,214 @@ describe("Feature: SBTD 控制引导", () => {
         join(localAgentDir, "kpi", "composite", `${plan.digest}.json`),
       ),
     ).toBe(false);
+  });
+
+  it("Scenario: adapter 缺少 preflightDependencies 或返回缺失/伪造/跨实例/跨 cwd token 时在首写前 blocked 且零写入", async () => {
+    const cliResult = {
+      mode: "check-agent-cli" as const,
+      platform: "oh-my-pi" as const,
+      label: "Oh My Pi" as const,
+      command: "omp" as const,
+      path: "/bin/omp",
+      version: "19.1.0",
+      installed: true,
+      npmPackage: "@oh-my-pi/pi-coding-agent" as const,
+      installCommand: "npm install -g @oh-my-pi/pi-coding-agent",
+      verifyCommand: "omp --version" as const,
+      advice: "verified",
+    };
+    const foreignRuntime = await createVerifiedTestRuntime({});
+
+    for (const scenario of [
+      {
+        label: "missing-preflight-method",
+        expectedCode: "PREFLIGHT_UNAVAILABLE",
+        makeRuntime: async () =>
+          ({
+            async run(operation: { readonly kind: string }) {
+              if (operation.kind === "check-omp-cli") return cliResult;
+              throw new Error("install must never run");
+            },
+          }) as unknown as CanonicalOnboardRuntime,
+      },
+      {
+        label: "ok-without-token",
+        expectedCode: "PREFLIGHT_TOKEN_INVALID",
+        makeRuntime: async (): Promise<CanonicalOnboardRuntime> => ({
+          async preflightDependencies() {
+            return { ok: true, missingPackages: [], detail: "" };
+          },
+          async run(operation) {
+            if (operation.kind === "check-omp-cli") return cliResult;
+            throw new Error("install must never run");
+          },
+        }),
+      },
+      {
+        label: "forged-plain-token",
+        expectedCode: "PREFLIGHT_TOKEN_INVALID",
+        makeRuntime: async (
+          localProjectRoot: string,
+        ): Promise<CanonicalOnboardRuntime> => ({
+          async preflightDependencies() {
+            return {
+              ok: true,
+              missingPackages: [],
+              detail: "",
+              preflightToken: {
+                kind: "verified-python-preflight",
+                cwd: resolve(localProjectRoot),
+              },
+            };
+          },
+          async run(operation) {
+            if (operation.kind === "check-omp-cli") return cliResult;
+            throw new Error("install must never run");
+          },
+        }),
+      },
+      {
+        label: "cross-instance-token",
+        expectedCode: "PREFLIGHT_TOKEN_INVALID",
+        makeRuntime: async (
+          localProjectRoot: string,
+        ): Promise<CanonicalOnboardRuntime> => {
+          const foreignPreflight =
+            await foreignRuntime.preflightDependencies(localProjectRoot);
+          return {
+            async preflightDependencies() {
+              return {
+                ok: true,
+                missingPackages: [],
+                detail: "",
+                preflightToken: foreignPreflight.preflightToken,
+              };
+            },
+            async run(operation) {
+              if (operation.kind === "check-omp-cli") return cliResult;
+              throw new Error("install must never run");
+            },
+          };
+        },
+      },
+      {
+        label: "cross-cwd-token",
+        expectedCode: "PREFLIGHT_TOKEN_INVALID",
+        makeRuntime: async (
+          localProjectRoot: string,
+        ): Promise<CanonicalOnboardRuntime> => {
+          const otherCwd = resolve(localProjectRoot, "..", "other-project");
+          const realRuntime = await createVerifiedTestRuntime({});
+          const wrongCwdPreflight =
+            await realRuntime.preflightDependencies(otherCwd);
+          return {
+            async preflightDependencies() {
+              return {
+                ok: true,
+                missingPackages: [],
+                detail: "",
+                preflightToken: wrongCwdPreflight.preflightToken,
+              };
+            },
+            async run(operation) {
+              if (operation.kind === "check-omp-cli") return cliResult;
+              throw new Error("install must never run");
+            },
+          };
+        },
+      },
+    ]) {
+      const root = await mkdtemp(join(tmpdir(), `sbtd-p0-${scenario.label}-`));
+      tempRoots.push(root);
+      const localProjectRoot = join(root, "project");
+      const localAgentDir = join(root, "agent");
+      const localGlobalSkillsDir = join(root, "skills");
+      const localKitSkillsDir = join(root, "kit");
+      const leftoverDir = join(localGlobalSkillsDir, "gherkin-bdd");
+      const agentsFile = join(localProjectRoot, "AGENTS.md");
+      const mcpPath = join(localAgentDir, "mcp.json");
+      await mkdir(localProjectRoot, { recursive: true });
+      await mkdir(localAgentDir, { recursive: true });
+      await mkdir(leftoverDir, { recursive: true });
+      await mkdir(join(localKitSkillsDir, "gherkin-bdd"), { recursive: true });
+      await writeFile(agentsFile, "# Original user AGENTS\n", "utf8");
+      await writeFile(join(leftoverDir, "SKILL.md"), "same\n", "utf8");
+      await writeFile(
+        join(localKitSkillsDir, "gherkin-bdd", "SKILL.md"),
+        "same\n",
+        "utf8",
+      );
+      await writeFile(mcpPath, JSON.stringify({ mcpServers: {} }), "utf8");
+
+      const realFiles = createNodeFileAdapter();
+      let agentsApplyCalls = 0;
+      const baseAgents = agents();
+      const trackedAgents: OnboardService = {
+        ...baseAgents,
+        async apply(plan, approved) {
+          agentsApplyCalls += 1;
+          return baseAgents.apply(plan, approved);
+        },
+      };
+      const runtime = await scenario.makeRuntime(localProjectRoot);
+      const service = createCompositeOnboardService({
+        agents: trackedAgents,
+        scope: "all",
+        projectRoot: localProjectRoot,
+        agentDirectory: localAgentDir,
+        globalSkillsDirectory: localGlobalSkillsDir,
+        kitBundledSkillsRoot: localKitSkillsDir,
+        mcpConfigPath: mcpPath,
+        identity,
+        onboardProfileId: "omp-p0-standard-v1",
+        route: "auto",
+        runtime,
+        files: realFiles,
+        now: () => now,
+        operationId: () => "composite-operation",
+        process: {
+          async exec() {
+            return { stdout: "", stderr: "", code: 0, killed: false };
+          },
+        },
+      });
+      const plan = await service.plan({ mcpSelections: ["playwright"] });
+      const approvals = emptyApprovalSet();
+      approvals["managed-files"] = true;
+      approvals["mcp-config"] = true;
+      const applied = await service.apply(plan, approvals);
+
+      expect(applied.kind, scenario.label).toBe("blocked");
+      expect(applied.reloadRequired, scenario.label).toBe(false);
+      expect(applied.participants.skills.status, scenario.label).toBe(
+        "blocked",
+      );
+      expect(applied.participants.skills.detail, scenario.label).toContain(
+        scenario.expectedCode,
+      );
+      expect(applied.residuals, scenario.label).toEqual([]);
+      expect(applied.operationRecordPath, scenario.label).toBeUndefined();
+      expect(agentsApplyCalls, scenario.label).toBe(0);
+      expect(await realFiles.readText(agentsFile), scenario.label).toBe(
+        "# Original user AGENTS\n",
+      );
+      expect(
+        await realFiles.exists(join(leftoverDir, "SKILL.md")),
+        scenario.label,
+      ).toBe(true);
+      expect(
+        await realFiles.exists(join(localAgentDir, "kpi", "certified-cleanup")),
+        scenario.label,
+      ).toBe(false);
+      expect(
+        await realFiles.exists(
+          join(localAgentDir, "kpi", "composite", `${plan.digest}.json`),
+        ),
+        scenario.label,
+      ).toBe(false);
+      expect(await realFiles.readText(mcpPath), scenario.label).toBe(
+        JSON.stringify({ mcpServers: {} }),
+      );
+    }
   });
 });

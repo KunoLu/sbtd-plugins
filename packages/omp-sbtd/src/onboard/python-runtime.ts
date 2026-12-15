@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { lstatSync, realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { posix as posixPath, resolve, win32 as win32Path } from "node:path";
 import { z } from "zod";
 import {
@@ -22,6 +22,8 @@ export interface TempWorkspacePathOptions {
   readonly env?: Readonly<Record<string, string | undefined>> | undefined;
   readonly platform?: NodeJS.Platform | undefined;
   readonly osTmpdir?: string | undefined;
+  readonly cwd?: string | undefined;
+  readonly pythonTempDir?: string | undefined;
 }
 
 function pathApiFor(platform: NodeJS.Platform) {
@@ -74,10 +76,17 @@ export function isPathWithin(
 }
 
 /**
- * Aligns with Python `tempfile.gettempdir()` candidate directory order:
- * `TMPDIR`, `TEMP`, `TMP`, `os.tmpdir()`, plus standard POSIX temp roots
- * (`/tmp`, `/var/tmp`, `/usr/tmp`). Private recovery vault paths are never
- * admitted as temp roots.
+ * Resolves the temp root(s) used by the canonical Python subprocess:
+ * - When `pythonTempDir` was observed directly from the same Python
+ *   interpreter, environment, and `cwd` (`tempfile.gettempdir()`), only that
+ *   resolved root (and its `realpath`) is admitted.
+ * - Otherwise aligns with Python `tempfile._candidate_tempdir_list()` resolved
+ *   against `options.cwd` (defaulting to host `cwd`): `TMPDIR`, `TEMP`, `TMP`,
+ *   `os.tmpdir()`, OS fixed fallbacks (Windows `~\AppData\Local\Temp`,
+ *   `%SYSTEMROOT%\Temp`, `C:\temp`, `C:\tmp`, `\temp`, `\tmp`; POSIX `/tmp`,
+ *   `/var/tmp`, `/usr/tmp`), and final `cwd` fallback.
+ * Private recovery vault paths (including symlinks targeting a vault) are
+ * never admitted as temp roots.
  */
 function systemTempRoots(
   options?: TempWorkspacePathOptions,
@@ -87,29 +96,65 @@ function systemTempRoots(
   const env = options?.env ?? process.env;
   const checkHostFs =
     options?.platform === undefined || options.platform === process.platform;
-  const candidates: Array<string | undefined> = [
-    env.TMPDIR,
-    env.TEMP,
-    env.TMP,
-    options?.osTmpdir ?? tmpdir(),
-    ...(platform !== "win32" ? ["/tmp", "/var/tmp", "/usr/tmp"] : []),
-  ];
+  const baseCwd =
+    typeof options?.cwd === "string" &&
+    options.cwd.trim().length > 0 &&
+    !options.cwd.includes("\0")
+      ? pathApi.resolve(options.cwd)
+      : undefined;
+  const resolveWithCwd = (entry: string): string =>
+    baseCwd !== undefined
+      ? pathApi.resolve(baseCwd, entry)
+      : pathApi.resolve(entry);
   const roots = new Set<string>();
-  for (const entry of candidates) {
+  const addRoot = (entry: string | undefined): void => {
     if (
       typeof entry !== "string" ||
       entry.trim().length === 0 ||
       entry.includes("\0")
     )
-      continue;
-    const resolved = pathApi.resolve(entry);
-    if (PRIVATE_VAULT_SEGMENT.test(resolved)) continue;
-    roots.add(resolved);
+      return;
+    const resolved = resolveWithCwd(entry);
+    if (PRIVATE_VAULT_SEGMENT.test(resolved)) return;
     if (checkHostFs) {
       const real = safeRealpath(resolved);
-      if (real !== undefined && !PRIVATE_VAULT_SEGMENT.test(real))
-        roots.add(real);
+      if (real !== undefined && PRIVATE_VAULT_SEGMENT.test(real)) return;
+      roots.add(resolved);
+      if (real !== undefined) roots.add(real);
+      return;
     }
+    roots.add(resolved);
+  };
+  if (
+    typeof options?.pythonTempDir === "string" &&
+    options.pythonTempDir.trim().length > 0 &&
+    !options.pythonTempDir.includes("\0")
+  ) {
+    addRoot(options.pythonTempDir);
+    return [...roots];
+  }
+  const candidates: Array<string | undefined> = [
+    env.TMPDIR,
+    env.TEMP,
+    env.TMP,
+    options?.osTmpdir ?? tmpdir(),
+  ];
+  if (platform === "win32") {
+    const userHome = env.USERPROFILE ?? (checkHostFs ? homedir() : undefined);
+    if (typeof userHome === "string" && userHome.trim().length > 0) {
+      candidates.push(pathApi.join(userHome, "AppData", "Local", "Temp"));
+    }
+    const systemRoot = env.SYSTEMROOT ?? env.SystemRoot ?? env.WINDIR;
+    if (typeof systemRoot === "string" && systemRoot.trim().length > 0) {
+      candidates.push(pathApi.join(systemRoot, "Temp"));
+    }
+    candidates.push("C:\\temp", "C:\\tmp", "\\temp", "\\tmp");
+  } else {
+    candidates.push("/tmp", "/var/tmp", "/usr/tmp");
+  }
+  candidates.push(baseCwd ?? (checkHostFs ? process.cwd() : undefined));
+  for (const entry of candidates) {
+    addRoot(entry);
   }
   return [...roots];
 }
@@ -151,19 +196,36 @@ export function isProtocolTempSourceWorkspace(
   const pathApi = pathApiFor(platform);
   const checkHostFs =
     options?.platform === undefined || options.platform === process.platform;
-  const normalized = pathApi.resolve(candidate);
+  const baseCwd =
+    typeof options?.cwd === "string" &&
+    options.cwd.trim().length > 0 &&
+    !options.cwd.includes("\0")
+      ? pathApi.resolve(options.cwd)
+      : undefined;
+  const normalized =
+    baseCwd !== undefined
+      ? pathApi.resolve(baseCwd, candidate)
+      : pathApi.resolve(candidate);
   if (PRIVATE_VAULT_SEGMENT.test(normalized)) return false;
   const roots = systemTempRoots(options);
-  if (!isDirectProtocolTempChild(normalized, roots, platform)) return false;
   if (checkHostFs) {
     if (isSymlinkPath(normalized)) return false;
     const real = safeRealpath(normalized);
     if (real !== undefined) {
       if (PRIVATE_VAULT_SEGMENT.test(real)) return false;
-      if (!isDirectProtocolTempChild(real, roots, platform)) return false;
+      return isDirectProtocolTempChild(real, roots, platform);
+    }
+    const parentReal = safeRealpath(pathApi.dirname(normalized));
+    if (parentReal !== undefined) {
+      if (PRIVATE_VAULT_SEGMENT.test(parentReal)) return false;
+      return isDirectProtocolTempChild(
+        pathApi.join(parentReal, pathApi.basename(normalized)),
+        roots,
+        platform,
+      );
     }
   }
-  return true;
+  return isDirectProtocolTempChild(normalized, roots, platform);
 }
 
 /**
@@ -186,8 +248,17 @@ export function sanitizeExternalRetainedPath(
   const pathApi = pathApiFor(platform);
   const checkHostFs =
     options?.platform === undefined || options.platform === process.platform;
+  const baseCwd =
+    typeof options?.cwd === "string" &&
+    options.cwd.trim().length > 0 &&
+    !options.cwd.includes("\0")
+      ? pathApi.resolve(options.cwd)
+      : undefined;
   const normalizedRoot = pathApi.resolve(allowedRoot);
-  const normalizedCandidate = pathApi.resolve(candidate);
+  const normalizedCandidate =
+    baseCwd !== undefined
+      ? pathApi.resolve(baseCwd, candidate)
+      : pathApi.resolve(candidate);
   if (PRIVATE_VAULT_SEGMENT.test(normalizedCandidate))
     return REDACTED_RETAINED_PATH;
   if (checkHostFs && isSymlinkPath(normalizedCandidate))
@@ -419,11 +490,36 @@ export interface CanonicalOnboardRunOptions {
 }
 
 export interface CanonicalOnboardRuntime {
-  preflightDependencies?(cwd: string): Promise<CanonicalOnboardPreflightResult>;
+  preflightDependencies(cwd: string): Promise<CanonicalOnboardPreflightResult>;
   run(
     operation: CanonicalOnboardOperation,
     options?: CanonicalOnboardRunOptions,
   ): Promise<CanonicalOnboardResult>;
+}
+
+const runtimePreflightTokens = new WeakMap<
+  CanonicalOnboardRuntime,
+  Map<VerifiedPreflightToken, string>
+>();
+
+/**
+ * Verifies that `token` is an active, unconsumed single-use preflight token
+ * minted by the exact `runtime` instance for the resolved `cwd`.
+ */
+export function isVerifiedPreflightTokenForRuntime(
+  runtime: CanonicalOnboardRuntime | undefined,
+  token: VerifiedPreflightToken | undefined,
+  cwd: string,
+): boolean {
+  if (
+    runtime === undefined ||
+    token === undefined ||
+    token.kind !== "verified-python-preflight"
+  )
+    return false;
+  const resolvedCwd = resolve(cwd);
+  if (token.cwd !== resolvedCwd) return false;
+  return runtimePreflightTokens.get(runtime)?.get(token) === resolvedCwd;
 }
 
 export interface CanonicalOnboardRuntimeInputs {
@@ -564,7 +660,7 @@ export async function createCanonicalOnboardRuntime(
     verifiedPreflightTokens.delete(token);
     return true;
   };
-  return {
+  const runtime: CanonicalOnboardRuntime = {
     async preflightDependencies(cwd: string) {
       const resolvedCwd = resolve(cwd);
       const probed = await probeIsolatedPythonDependencies(
@@ -694,4 +790,6 @@ export async function createCanonicalOnboardRuntime(
       );
     },
   };
+  runtimePreflightTokens.set(runtime, verifiedPreflightTokens);
+  return runtime;
 }

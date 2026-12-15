@@ -139,7 +139,6 @@ describe("Feature: SBTD 控制引导", () => {
       "turn_end",
       "session_stop",
       "credential_disabled",
-      "tool_execution_start",
     ]);
     expect(appends).toBe(0);
     expect(commands[0]?.options.getArgumentCompletions?.("onboard ")).toEqual([

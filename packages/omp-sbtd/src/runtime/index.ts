@@ -11,13 +11,11 @@ import type {
   ToolApprovalResolvedEvent,
   ToolCallEvent,
   ToolCallEventResult,
-  ToolExecutionStartEvent,
   ToolResultEvent,
   ToolResultEventResult,
   TurnEndEvent,
   TurnStartEvent,
 } from "@oh-my-pi/pi-coding-agent";
-import { z } from "zod";
 import { type WorkflowStageId, workflowStageIds } from "../state/index.js";
 import {
   type OmpExtensionV2CapabilityAssessment,
@@ -74,10 +72,6 @@ export interface RuntimeControllerHandlers {
     event: ToolApprovalResolvedEvent,
     ctx: ExtensionContext,
   ) => Promise<void>;
-  readonly toolExecutionStart?: (
-    event: ToolExecutionStartEvent,
-    ctx: ExtensionContext,
-  ) => Promise<void> | undefined;
   readonly toolResult: (
     event: ToolResultEvent,
     ctx: ExtensionContext,
@@ -320,41 +314,6 @@ export function registerRuntimeController(
     } catch {
       // Optional event only: rejecting credential_disabled degrades
       // revocation sync and must not block /sbtd ready state.
-    }
-  }
-  const toolExecutionStart = handlers.toolExecutionStart;
-  if (toolExecutionStart !== undefined) {
-    const toolExecutionStartSchema = z
-      .object({
-        type: z.literal("tool_execution_start"),
-        toolCallId: z.string(),
-        toolName: z.string(),
-        args: z.unknown(),
-        intent: z.string().optional(),
-      })
-      .passthrough();
-    try {
-      // Synchronous dispatch (outside `serialize`) so final-argument drift
-      // verification on native `find` can call `ctx.abort()` immediately in
-      // the same microtask before the tool contacts any external judge.
-      pi.on("tool_execution_start", (event, ctx) => {
-        const parsed = toolExecutionStartSchema.safeParse(event);
-        if (!parsed.success) return undefined;
-        return toolExecutionStart(
-          {
-            type: "tool_execution_start",
-            toolCallId: parsed.data.toolCallId,
-            toolName: parsed.data.toolName,
-            args: parsed.data.args,
-            ...(parsed.data.intent === undefined
-              ? {}
-              : { intent: parsed.data.intent }),
-          },
-          ctx,
-        );
-      });
-    } catch {
-      // Optional event subscription must not break hosts that omit it.
     }
   }
   // Optional-capability loss degrades only the named feature: no registerTool
