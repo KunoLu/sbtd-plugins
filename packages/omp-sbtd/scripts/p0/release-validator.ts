@@ -17,9 +17,11 @@ import {
   isStrictPosixRelativePath,
   verifyEmbeddedKitManifest,
 } from "../../src/kit/manifest.ts";
+import { reviewedOmpPayloadDigest } from "../embed-kit.mjs";
 import {
   reviewedR1ReleaseProfile,
   reviewedV220ReleaseProfile,
+  reviewedV230ReleaseProfile,
 } from "./reviewed-r1-release-profile.ts";
 import {
   hasForbiddenLocalPath,
@@ -29,6 +31,7 @@ import {
 import {
   getStagedOldLegalProfile,
   getStagedV220LegalProfile,
+  stagedV230LegalProfile,
 } from "./staged-old-legal-profile.ts";
 
 const HASH_PATTERN = /^[a-f0-9]{64}$/;
@@ -5588,12 +5591,15 @@ async function reviewedR1KitLicenses(
   return result;
 }
 
-async function reviewedV220KitLicenses(
+async function reviewedStableKitLicenses(
   pluginRoot: string,
   manifest: EmbeddedKitManifestV2,
   files: P0FileSystem,
+  profile:
+    | typeof reviewedV220ReleaseProfile
+    | typeof reviewedV230ReleaseProfile,
+  upstreamVersion: "v2.2.0" | "v2.3.0",
 ): Promise<ReadonlyMap<string, "Apache-2.0" | "MIT">> {
-  const profile = reviewedV220ReleaseProfile;
   if (
     manifest.assets.LICENSE !== releaseApacheLicenseSha256 ||
     manifest.assets["onboard/runtime/LICENSE"] !== releaseApacheLicenseSha256 ||
@@ -5610,7 +5616,7 @@ async function reviewedV220KitLicenses(
     stableJson(projectionContract) !== stableJson(profile.projection)
   )
     rejectReleaseLicense(
-      "The v2.2.0 canonical source or projection contract is not the exact reviewed identity.",
+      `The ${upstreamVersion} canonical source or projection contract is not the exact reviewed identity.`,
     );
 
   const ledgerPath = `${releaseStableRoot}/MANIFEST.json`;
@@ -5632,7 +5638,7 @@ async function reviewedV220KitLicenses(
     semanticLedger !== stableJson(profile.ledger)
   )
     rejectReleaseLicense(
-      "The complete retained source ledger is not the reviewed v2.2.0 identity.",
+      `The complete retained source ledger is not the reviewed ${upstreamVersion} identity.`,
     );
 
   if (
@@ -5642,7 +5648,7 @@ async function reviewedV220KitLicenses(
     )
   )
     rejectReleaseLicense(
-      "The v2.2.0 overlay set is not the exact reviewed first-party identity.",
+      `The ${upstreamVersion} overlay set is not the exact reviewed first-party identity.`,
     );
   if (
     digest(ledgerBytes) !== profile.rawLedgerSha256 ||
@@ -5662,7 +5668,7 @@ async function reviewedV220KitLicenses(
     Object.keys(manifest.assets).some((path) => !result.has(path))
   )
     rejectReleaseLicense(
-      "The v2.2.0 asset set has no exact reviewed source-to-license mapping.",
+      `The ${upstreamVersion} asset set has no exact reviewed source-to-license mapping.`,
     );
   return result;
 }
@@ -5678,7 +5684,26 @@ async function releaseKitLicenses(
     manifest.canonical.resolvedRevision ===
       reviewedV220ReleaseProfile.canonical.resolvedRevision
   )
-    return reviewedV220KitLicenses(pluginRoot, manifest, files);
+    return reviewedStableKitLicenses(
+      pluginRoot,
+      manifest,
+      files,
+      reviewedV220ReleaseProfile,
+      "v2.2.0",
+    );
+  if (
+    manifest.canonical.canonicalSourceUri ===
+      reviewedV230ReleaseProfile.canonical.canonicalSourceUri &&
+    manifest.canonical.resolvedRevision ===
+      reviewedV230ReleaseProfile.canonical.resolvedRevision
+  )
+    return reviewedStableKitLicenses(
+      pluginRoot,
+      manifest,
+      files,
+      reviewedV230ReleaseProfile,
+      "v2.3.0",
+    );
   if (
     manifest.canonical.canonicalSourceUri !==
       "https://github.com/KunoLu/640-skills" ||
@@ -5989,14 +6014,16 @@ async function stagedKitLicenses(
   // MH has verified candidate bytes; inventory re-reads them before any write.
   const v220Profile = getStagedV220LegalProfile();
   const profile =
-    manifest.projection.counts.included ===
-      v220Profile.projection.counts.included &&
-    manifest.projection.counts.omitted ===
-      v220Profile.projection.counts.omitted &&
-    manifest.projection.counts.replaced ===
-      v220Profile.projection.counts.replaced
-      ? v220Profile
-      : getStagedOldLegalProfile();
+    manifest.canonical.transformVersion === "p0-v5"
+      ? stagedV230LegalProfile
+      : manifest.projection.counts.included ===
+            v220Profile.projection.counts.included &&
+          manifest.projection.counts.omitted ===
+            v220Profile.projection.counts.omitted &&
+          manifest.projection.counts.replaced ===
+            v220Profile.projection.counts.replaced
+        ? v220Profile
+        : getStagedOldLegalProfile();
   if (
     manifest.canonical.sourceId !== profile.canonical.sourceId ||
     manifest.canonical.canonicalSourceUri !==
@@ -6102,9 +6129,9 @@ async function stagedKitLicenses(
     );
   const reviewedRepositories = Object.fromEntries(
     Object.entries(profile.ledger.repositories).map(
-      ([name, { url, revision, license }]) => [
+      ([name, { licenseFiles: _licenseFiles, ...repository }]) => [
         name,
-        { url, revision, license },
+        repository,
       ],
     ),
   );
@@ -6415,9 +6442,14 @@ function canonicalOnboardRuntimeAssetPath(path: string): string | undefined {
  * unreadable or malformed manifest yields no approved digests, so exempt-set
  * payloads are then scanned like any other file.
  */
-function approvedCanonicalRuntimeAssets(
+interface ScanManifest {
+  readonly assets: Readonly<Record<string, unknown>>;
+  readonly transformVersion: unknown;
+}
+
+function readScanManifest(
   manifestBytes: Uint8Array | undefined,
-): Readonly<Record<string, unknown>> | undefined {
+): ScanManifest | undefined {
   if (manifestBytes === undefined) return undefined;
   try {
     const manifest: unknown = JSON.parse(
@@ -6431,7 +6463,16 @@ function approvedCanonicalRuntimeAssets(
       return undefined;
     const assets = manifest.assets;
     if (typeof assets !== "object" || assets === null) return undefined;
-    return assets as Readonly<Record<string, unknown>>;
+    const canonical = "canonical" in manifest ? manifest.canonical : undefined;
+    return {
+      assets: assets as Readonly<Record<string, unknown>>,
+      transformVersion:
+        canonical !== null &&
+        typeof canonical === "object" &&
+        "transformVersion" in canonical
+          ? canonical.transformVersion
+          : undefined,
+    };
   } catch {
     return undefined;
   }
@@ -6529,7 +6570,7 @@ async function scanOmpDistributionEntry(
   relativePath: string,
   files: P0FileSystem,
   leaks: OmpDistributionLeak[],
-  approvedRuntimeAssets: Readonly<Record<string, unknown>> | undefined,
+  scanManifest: ScanManifest | undefined,
   portableSkillsLayer: boolean,
 ): Promise<void> {
   const absolutePath = relativePath === "" ? root : join(root, relativePath);
@@ -6564,7 +6605,7 @@ async function scanOmpDistributionEntry(
         entryRelative,
         files,
         leaks,
-        approvedRuntimeAssets,
+        scanManifest,
         entryPortableLayer,
       );
       continue;
@@ -6576,9 +6617,14 @@ async function scanOmpDistributionEntry(
     const runtimeAssetPath = canonicalOnboardRuntimeAssetPath(entryRelative);
     const approvedRuntimeDigest =
       runtimeAssetPath === undefined
-        ? undefined
+        ? entryRelative.startsWith(embeddedKitPrefix)
+          ? reviewedOmpPayloadDigest(
+              entryRelative.slice(embeddedKitPrefix.length),
+              scanManifest?.transformVersion,
+            )
+          : undefined
         : approvedCanonicalRuntimeDigest(
-            approvedRuntimeAssets,
+            scanManifest?.assets,
             runtimeAssetPath,
           );
     const exemptApprovedCanonicalRuntime =
@@ -6589,10 +6635,11 @@ async function scanOmpDistributionEntry(
       entryRelative === embeddedKitProjectionReportRelativePath ||
       entryRelative === sbomRelativePath;
     const scannedPayload = isKitMetadata
-      ? maskExemptPathStrings(payload, approvedRuntimeAssets)
+      ? maskExemptPathStrings(payload, scanManifest?.assets)
       : payload;
     const payloadMatches =
-      exemptApprovedCanonicalRuntime || entryPortableLayer
+      exemptApprovedCanonicalRuntime ||
+      (entryPortableLayer && scanManifest?.transformVersion === "p0-v4")
         ? 0
         : countCaseInsensitiveTokenOccurrences(scannedPayload);
     const exemptPath =
@@ -6611,18 +6658,11 @@ export async function scanOmpDistributionLeaks(
   options?: { readonly files?: P0FileSystem },
 ): Promise<readonly OmpDistributionLeak[]> {
   const files = options?.files ?? createNodeFileSystem();
-  const approvedRuntimeAssets = approvedCanonicalRuntimeAssets(
+  const scanManifest = readScanManifest(
     await readOptionalEmbeddedKitManifest(root, files),
   );
   const leaks: OmpDistributionLeak[] = [];
-  await scanOmpDistributionEntry(
-    root,
-    "",
-    files,
-    leaks,
-    approvedRuntimeAssets,
-    false,
-  );
+  await scanOmpDistributionEntry(root, "", files, leaks, scanManifest, false);
   return leaks.sort((left, right) => left.path.localeCompare(right.path));
 }
 
@@ -6863,17 +6903,16 @@ export function inspectPackedPluginTarball(
       name,
       OMP_DISTRIBUTION_FORBIDDEN_TOKEN,
     );
-    const runtimeAssetPath = isDirectory
-      ? undefined
-      : canonicalOnboardRuntimeAssetPath(name);
+    const runtimeAssetPath =
+      !isDirectory && name.startsWith(packedKitPrefix)
+        ? name.slice(packedKitPrefix.length)
+        : undefined;
     const isKitMetadataMember =
       name === packedEmbeddedKitManifestPath ||
       name === packedKitProjectionReportPath ||
       name === packedSbomPath;
     const countedPayloadMatches =
-      isDirectory ||
-      isKitMetadataMember ||
-      name.startsWith(packedPortableSkillsPrefix)
+      isDirectory || isKitMetadataMember
         ? 0
         : countCaseInsensitiveTokenOccurrences(payload);
     if (seen.has(name))
@@ -6910,12 +6949,13 @@ export function inspectPackedPluginTarball(
     const mode = parseTarOctal(header.subarray(100, 108), "mode");
     const sha256 = isDirectory ? undefined : digest(payload);
     if (
-      runtimeAssetPath !== undefined &&
+      (runtimeAssetPath !== undefined ||
+        name.startsWith(packedPortableSkillsPrefix)) &&
       sha256 !== undefined &&
       (pathMatches > 0 || countedPayloadMatches > 0)
     ) {
       pendingRuntimeExemptions.set(name, {
-        assetPath: runtimeAssetPath,
+        assetPath: runtimeAssetPath ?? "",
         pathMatches,
         payloadMatches: countedPayloadMatches,
         payloadDigest: sha256,
@@ -6942,13 +6982,21 @@ export function inspectPackedPluginTarball(
   // An exempt-set member keeps its exemption only while its bytes exactly
   // match the digest the embedded Kit manifest declares for its path; a
   // missing, unbound, or drifted payload is scanned like any other member.
-  const approvedRuntimeAssets =
-    approvedCanonicalRuntimeAssets(kitManifestPayload);
+  const scanManifest = readScanManifest(kitManifestPayload);
+  const approvedRuntimeAssets = scanManifest?.assets;
   for (const [memberName, pending] of pendingRuntimeExemptions) {
-    const approvedDigest = approvedCanonicalRuntimeDigest(
-      approvedRuntimeAssets,
+    const approvedDigest = isCanonicalOnboardRuntimePackagePath(
       pending.assetPath,
-    );
+    )
+      ? approvedCanonicalRuntimeDigest(approvedRuntimeAssets, pending.assetPath)
+      : reviewedOmpPayloadDigest(
+          pending.assetPath,
+          scanManifest?.transformVersion,
+        );
+    const legacyPortable =
+      memberName.startsWith(packedPortableSkillsPrefix) &&
+      scanManifest?.transformVersion === "p0-v4";
+    if (legacyPortable && pending.pathMatches === 0) continue;
     if (
       approvedDigest === undefined ||
       pending.payloadDigest !== approvedDigest
@@ -6956,7 +7004,7 @@ export function inspectPackedPluginTarball(
       leaks.push({
         path: memberName,
         pathMatches: pending.pathMatches,
-        payloadMatches: pending.payloadMatches,
+        payloadMatches: legacyPortable ? 0 : pending.payloadMatches,
       });
   }
   // Deferred metadata members: mask exact exempt-set path strings derived

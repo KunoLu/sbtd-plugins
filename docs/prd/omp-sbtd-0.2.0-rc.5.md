@@ -50,9 +50,9 @@
 
 ## 兼容与验收
 
-- 用户通过 OMP 原生 `/skill:home <args>` 调用 Home。保留参数边界、只读命令和有确认的写入契约。不生成包装器，不注册 `omp-command` 实例。
+- Home 由 Onboard bundled catalog 交付。安装后通过 OMP 原生 `/skill:home <args>` 调用；保留引号、只读命令和有确认的写入契约。不生成包装器，不注册 `omp-command` 实例。插件现有 `/sbtd onboard` 的 Stable 外部技能事务不承担 bundled 安装。
 - `ui` 能力仍为同一个 ID。`impeccable` 与 `shadcn` 均存在才显示为可用；删除任意一个都应撤销该能力。
-- Onboard 分发 catalog v2 使用上游锁定模板的 `manualOnly`、`installScope` 和预留 `omp-command` 角色。锁定 Git 对象实际仍标 schema v1（33 条），所以 v2 是 OMP 投影声明，不声称上游 v2 文件逐字复制。Profile Catalog 保持独立，只刷新 `kitRevision` 等既有字段。
-- 移除已退役技能与配套资产；保留 `ponytail-audit`、`rtk` 和当前 LICENSE/NOTICE。重验 11 个标题（全局 6、项目 5）与每份 6.5 KB 上限。
+- Onboard 分发 catalog v2 使用上游锁定模板的 `manualOnly`、`installScope` 和预留 `omp-command` 角色。锁定 Git 对象实际仍标 schema v1（33 条），所以 v2 是 OMP 投影声明，不声称上游 v2 文件逐字复制。OMP 安装和升级清点都使用投影内的 AGENTS 模板；不恢复其他宿主的 catalog 条目。Profile Catalog 保持独立，只刷新 `kitRevision` 等既有字段。
+- 移除已退役技能与配套资产；保留 `ponytail-audit`、`rtk` 和当前 LICENSE/NOTICE。OMP Stable 安装账本保持可消费的 schema v1，绑定裁剪后的树摘要，并保留锁定供应商 schema v2 的来源字段；不分发上游 overlay 重放声明。重验 11 个标题（全局 6、项目 5）与每份 6.5 KB 上限。
 - 以 Git 对象重新投影和嵌入，核对 SBOM、许可账本和生成产物可重现。`lint`、`typecheck`、`build`、`test`、`smoke` 使用阶段 1 的 `19.1.0` 配置。
 - 失败不安装、不扩大词扫描豁免；本地回滚以旧锁、投影、嵌入和许可账本为单位。`19.6.1` 正式发布后的受保护认证仍是独立工作，不拿阶段 1 结果代证。

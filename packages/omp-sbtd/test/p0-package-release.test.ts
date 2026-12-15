@@ -252,7 +252,7 @@ describe("Feature: P0 发布一致性与证据", () => {
     const retainedData = sbom.files.find(
       (file) =>
         file.fileName ===
-        "./kit/onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/data/products.csv",
+        "./kit/onboard/runtime/assets/external-skills/stable/skills/shadcn/SKILL.md",
     );
 
     expect(names).toContain(
@@ -272,7 +272,7 @@ describe("Feature: P0 发布一致性与证据", () => {
           await readFile(
             join(
               pluginRoot,
-              "kit/onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/data/products.csv",
+              "kit/onboard/runtime/assets/external-skills/stable/skills/shadcn/SKILL.md",
             ),
           ),
         )

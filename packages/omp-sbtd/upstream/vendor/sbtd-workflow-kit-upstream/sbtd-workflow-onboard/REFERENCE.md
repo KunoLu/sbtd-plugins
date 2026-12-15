@@ -2,14 +2,14 @@
 
 ## Bundled Templates
 
-- `templates/agents/AGENTS.global.md` -> global Codex `AGENTS.md`, and the OMP global `AGENTS.md`: `$PI_CODING_AGENT_DIR/AGENTS.md` when the variable is non-empty (relative values and a leading `~` resolve against the process current directory, so `~/x` targets a folder literally named `~` there; created when missing), `profiles/<name>/agent/AGENTS.md` under a named profile (variable ignored), otherwise `~/.omp/agent/AGENTS.md` when `~/.omp` already exists (`PI_CONFIG_DIR` names the home subdirectory replacing `.omp`; an absolute value is joined under home too)
+- `templates/agents/AGENTS.global.md` → the approved [global rule targets for Codex, OMP, Antigravity, Claude Code, and Kimi Code](#global-rules). The selected host's native root must already exist; Onboard does not initialize it.
 - `templates/agents/AGENTS.project.md` → each selected project root `AGENTS.md`
 - `templates/project/.gitignore` → each selected project root `.gitignore`
 - `templates/skills/**` → required global bundled Skills
 
 `catalog.json` is the runtime source of truth for these paths, all bundled Skill ids, and every external Skill repository/subpath/alias. `catalog.schema.json` defines its Draft 2020-12 contract; `examples/catalog.minimal.json` is the minimal valid shape. The root installers require both catalog files, and `scripts/onboard.py` rejects duplicate ids, absolute or escaping paths, malformed HTTPS repository URLs, invalid kind/id/target-role combinations, wrong local source types, missing sources, and bundled Skill frontmatter identity mismatches before processing a command.
 
-> **v2 delivery boundaries:** canonical payload is 14 bundled / 19 external Skills. Project setup uses SBTD checks without Trellis initialization. Managed host-entry retirement, task libraries, developer identity, migration plan/apply/verify/reconcile, cleanup/recovery and root-installer forwarding have separate records. A source checkout, an installed copy, or this document is not release, deployment, or host-acceptance proof. Published tags and their evidence establish release and platform status. Existing legacy data is preserved. Antigravity CLI support is not claimed here.
+> **Delivery boundaries:** canonical payload is 15 bundled / 15 external Skills. Project setup uses SBTD checks without Trellis initialization. Host-entry retirement, task libraries, identity, migration and cleanup have separate contracts. Onboard can place rules and Skills for Antigravity App or CLI, but placement alone is not host-loading, deployment or release proof. Existing legacy data is preserved.
 
 The P1-01 argument/codec modules and `onboard-contracts.schema.json` provide the exchange contracts. P1-12 exposes migration plan/apply/verify. Historical Codex/OMP deployment producers no longer emit Graft operations; a sealed plan that still contains them fails closed. Cleanup and recovery are implemented by their owning tasks. Contract validation checks declared structures and relationships; filesystem safety, authorization and actual operations remain stage-owned.
 
@@ -36,11 +36,11 @@ AGENTS files are backed up before overwrite. On `reset`, bundled Skill targets a
 
 ## Official Skills CLI Bootstrap
 
-For a fresh stable installation, select the v2.2.0 tag explicitly. If an existing registration still uses the old launcher, keep that installation and follow [Host Wiring and Deployment](#codex-and-omp-wiring-and-deployment) from a separate reviewed copy first.
+For a fresh stable installation, select the v2.3.0 tag once published. If an existing registration still uses the old launcher, keep that installation and follow [Host Wiring and Deployment](#codex-and-omp-wiring-and-deployment) from a separate reviewed copy first.
 
 ```bash
 npx --yes skills@latest add \
-  'KunoLu/640-skills#v2.2.0' \
+  'KunoLu/640-skills#v2.3.0' \
   --skill sbtd-workflow-onboard \
   --global \
   --agent codex \
@@ -48,11 +48,11 @@ npx --yes skills@latest add \
   --copy
 ```
 
-Use an authenticated `git+ssh://` source for a private repository. The source must expose `sbtd-workflow-onboard/SKILL.md`; the official CLI recursively discovers that Skill and copies the complete directory, including `REFERENCE.md`, `catalog.json`, `catalog.schema.json`, `scripts/`, `templates/`, and `assets/`.
+Use an authenticated `git+ssh://` source for a private repository. The source must expose `sbtd-workflow-onboard/SKILL.md`; the official CLI recursively discovers that Skill and copies the complete directory, including `REFERENCE.md`, `agents/openai.yaml`, `catalog.json`, `catalog.schema.json`, `scripts/`, `templates/`, and `assets/`. The root `SKILL.md` is the only public discovery entry point; do not promote internal templates to the repository root.
 
 The official CLI is a package bootstrap only. It does not run Onboard, install the catalog's bundled/external Skills, write AGENTS files, install Trellis/GitNexus, or initialize projects. After bootstrap, invoke the installed Skill and use its `scripts/onboard.py` interface. The repository root `install.sh` and `install.ps1` remain the complete interactive installation interfaces for a cloned checkout.
 
-Installed `scripts/onboard.py` resolves its global Skills root in this order: explicit `--global-skills-dir`, `$AGENT_SKILLS_DIR`, the installed `sbtd-workflow-onboard` directory's parent when it is under a recognized global Agent Skills root, then the existing platform default. JSON `plan` and `check` output includes `globalSkillsDirSource` so this decision is auditable.
+Installed `scripts/onboard.py` prefers `--global-skills-dir`, then `$AGENT_SKILLS_DIR`. With neither override, an explicit `--platform` selects its [native default](#paths). Without `--platform`, use the parent of a recognized installed Onboard Skill, then the Codex default. JSON `plan` and `check` report `globalSkillsDirSource`.
 
 ## Public Interfaces
 
@@ -64,17 +64,18 @@ bash install.sh [options]
 
 Important arguments:
 
-- `--platform <codex|claude|kimi|oh-my-pi|omp>`
+- `--platform <codex|claude|kimi|oh-my-pi|omp|antigravity|agy>`
 - `--projects-root <abs-path[,abs-path...]>`
 - `--init-projects <abs-path[,abs-path...]>`
 - `--action <init|reset>`
 - `--source-root <path>`
 - `--skip-project-agents`
 - `--global-agents-path <path>`
+- `--sync-detected-hosts`
 - `--global-skills-dir <path>`
 - `--no-mcp`, `--dry-run`, `--yes`, `--no-color`
 
-The Agent platform selects the CLI and MCP adapter; it does not select the global AGENTS target. Normal onboarding keeps the Codex global AGENTS default shown under [Paths](#paths) unless `--global-agents-path` / `-GlobalAgentsPath` explicitly overrides it. The OMP target is `$PI_CODING_AGENT_DIR/AGENTS.md` when `PI_CODING_AGENT_DIR` is non-empty — relative values, including a leading `~`, resolve against the process current directory (`~/x` means a folder literally named `~` there), and the directory is created when missing. A named profile (`OMP_PROFILE` before `PI_PROFILE`) targets `profiles/<name>/agent/AGENTS.md` and ignores the variable. Otherwise `init` / `reset` also backup-then-overwrite the same template to `~/.omp/agent/AGENTS.md` (POSIX `~/.omp`, Windows `%USERPROFILE%\.omp`; `PI_CONFIG_DIR` names the home subdirectory replacing `.omp`, and an absolute value is joined under home too, never used as an absolute path) only when the user-home `.omp` directory already exists — missing `.omp` is skipped and Onboard does not create it. `--global-agents-path` overrides only the Codex target. Project-only mode never writes global AGENTS.
+The selected platform determines the native rule target unless `--global-agents-path` / `-GlobalAgentsPath` selects the only rules file. Both modes require an existing native configuration root. See [Paths](#paths) for the approval and rollback contract. Project-only mode does not inspect or write global rules.
 
 ### PowerShell
 
@@ -82,7 +83,7 @@ The Agent platform selects the CLI and MCP adapter; it does not select the globa
 .\install.ps1 [options]
 ```
 
-PowerShell uses `-Platform`, `-ProjectsRoot`, `-InitProjects`, `-Action`, `-SourceRoot`, `-SkipProjectAgents`, `-GlobalAgentsPath`, `-GlobalSkillsDir`, `-NoMcp`, `-DryRun`, `-Yes`, and `-NoColor`. Trellis username/platform/skip options are removed in both installers and Python, without aliases.
+PowerShell uses `-Platform`, `-ProjectsRoot`, `-InitProjects`, `-Action`, `-SourceRoot`, `-SkipProjectAgents`, `-GlobalAgentsPath`, `-SyncDetectedHosts`, `-GlobalSkillsDir`, `-NoMcp`, `-DryRun`, `-Yes`, and `-NoColor`. Trellis username/platform/skip options are removed in both installers and Python, without aliases.
 
 `--yes` / `-Yes` answers yes/no prompts and skips final execution confirmation. It does not invent platform, action or React Bits text/selection answers, authorize migration, or override project-state conflicts.
 
@@ -115,13 +116,13 @@ Normal onboarding:
 1. Resolves the target Agent platform.
 2. May inspect the target Agent CLI read-only before collecting the remaining inputs.
 3. Resolves all project roots and AGENTS scope, then runs complete `check-projects` before any installation or configuration write.
-4. Runs the setup preflight and displays the selected domain's retirement plan **before** repairing the Agent CLI or npm. The plan grants no removal rights. An unsafe retirement or overlapping target stops setup before those repairs.
+4. Runs setup preflight before any global writes. A missing or linked native configuration root blocks setup. Preview global rules, Skill targets, and the selected domain's retirement plan before CLI or npm repair. A preview grants no removal rights.
 5. Checks the generic MCP write scope and global tools, then repairs the selected CLI or runtime if needed. Project-only setup skips these global operations. Ordinary `init` does not retire registrations.
-6. Preserves the existing optional RTK, caveman, Java, and Maestro decisions.
+6. Preserves the existing optional RTK, Java, and Maestro decisions. It does not install, upgrade, or delete retired Skills.
 7. `init` installs missing required external Skills and repairs invalid copies only when the selected registrations no longer need executables in the directory. A recognized historical primary already missing from the original does not itself prevent repair; other executable dependencies still count. `reset` force-reinstalls required external Skills from the current stable snapshot only after its own replacement gates pass.
 8. Optionally configures selected generic user/global MCP servers. Ordinary `init` does not retire host entries. `reset` retires a proven entry only when the displayed digest, `--yes`, and an existing private `--retirement-backup-root` are all present. See [Host Wiring and Deployment](#codex-and-omp-wiring-and-deployment).
 9. Checks project-only Playwright and React Bits conditions for every root.
-10. Writes global AGENTS with backup-then-overwrite. For `init`, copies missing or invalid bundled Skills and skips valid Skill shells. For `reset`, overwrites every bundled Skill without backup.
+10. Updates authorized rules under the private receipt contract below. For `init`, copies missing or invalid bundled Skills and skips valid Skill shells. For `reset`, overwrites bundled Skills without backup.
 11. Inspects every selected project's minimal SBTD state and scaffold destinations before Python installation writes; conflicts stop the batch.
 12. Writes project AGENTS and `.gitignore`, preserving optional task/identity/spec/lessons data, then reports SBTD checks again.
 
@@ -151,6 +152,7 @@ The project AGENTS provides the existing minimum routing/safety fallback; projec
 | `claude` | `claude --version` | `@anthropic-ai/claude-code@latest` |
 | `kimi` | `kimi --version` | `@moonshot-ai/kimi-code@latest` |
 | `oh-my-pi` / `omp` | `omp --version` | `@oh-my-pi/pi-coding-agent@latest` |
+| `antigravity` / `agy` | `agy --version` | None; [official manual install](https://antigravity.google/docs/install/?tab=cli). An initialized App-only root is sufficient. |
 
 Shared commands:
 
@@ -160,13 +162,13 @@ python scripts/onboard.py check-agent-cli --platform codex
 python scripts/onboard.py install-agent-cli --platform codex --yes
 ```
 
-Normal onboarding may check the CLI version read-only before collecting the remaining inputs. Before any CLI or npm repair, run `check-projects` and then `plan --action init` or `plan --action reset` with the selected platform, roots and AGENTS scope. If the plan cannot prove retirement or directory overlap safe, stop before the install command above. Project-only initialization skips global repair. Oh My Pi is accepted only when `omp --version` succeeds.
+Normal onboarding may check the CLI version read-only before collecting the remaining inputs. Before any CLI or npm repair, run `check-projects` if projects were selected, then `plan --action init` or `plan --action reset` with the selected platform, roots and AGENTS scope. For global-only setup, skip `check-projects`, not `plan`. If the plan cannot prove retirement or directory overlap safe, stop before the install command above. Project-only initialization skips global repair. Oh My Pi is accepted only when `omp --version` succeeds.
 
 ## Optional structural search
 
 Structural evidence prefers actual source, LSP, and contracts. Use `ast-grep` or `rg` when they are already available. Onboard does not install them and does not treat a missing optional search tool as a failed required check. An empty result or exit 0 does not prove no impact. Read only an authorized single repository root. Do not upload source, diffs, or author data, and do not enable LLM or cloud enrichment.
 
-There is no `install-graft` command and no `--graft-*` flag. Managed host-entry retirement is documented in [Host Wiring and Deployment](#codex-and-omp-wiring-and-deployment). This section does not claim a completed deployment, host acceptance, or Antigravity CLI support.
+There is no `install-graft` command and no `--graft-*` flag. See [Host Wiring and Deployment](#codex-and-omp-wiring-and-deployment) for managed retirement. Antigravity setup does not offer automatic MCP configuration.
 
 GitNexus installation and dedicated MCP suggestions are removed. Existing user GitNexus assets are removed only through the confirmed cleanup path (see [Cleanup runtime](#cleanup-runtime)); the npm package, the GitNexus CLI and `~/.gitnexus` global data always remain untouched.
 
@@ -190,7 +192,7 @@ Project-only mode never bootstraps npm. If a user chooses a project-local Playwr
 
 ## Required Global Skills
 
-The 14 bundled Skills are always global during normal init/reset:
+The 15 bundled Skills are always global during normal init/reset:
 
 1. `sbtd-workflow-onboard`
 2. `sbtd-task`
@@ -206,29 +208,57 @@ The 14 bundled Skills are always global during normal init/reset:
 12. `book-ddia-data-design`
 13. `book-release-readiness`
 14. `seo-geo`
+15. [`home`](templates/skills/home/SKILL.md)
+
+Six bundled Skills are manual-only: `sbtd-workflow-onboard`, `knowledge-base-integration`, `web-ui-autotest-generator`, `maestro-mobile-e2e`, `seo-geo`, and `home`. Catalog `manualOnly` records policy; each shipped Skill implements it with `disable-model-invocation: true` and `policy.allow_implicit_invocation: false` in `agents/openai.yaml`. All six remain installed. The managed automatic pool is 9 bundled plus 6 external, exactly 15. Invoke a manual Skill explicitly with your host's supported syntax.
+
+Copies, recursive verification and upgrade inventory cover entire bundled directories, including nested references, policy files and scripts; no per-file catalog registration is needed. `init` can skip a valid older Skill shell, so do not infer that it updated a policy file. Preview a supported upgrade for existing copies; disk alignment does not prove a running host session reloaded them.
+
+### Bundled payload acceptance scenarios
+
+- **Scenario: 新装完整技能目录** — Given 选定的隔离 Skills 根没有内置技能，When 执行正常 `init`，Then 15 个内置目录均安装，`REFERENCE.md`、`references/`、`agents/openai.yaml` 与 `scripts/` 文件原样复制。
+- **Scenario: 子文件参与升级盘点** — Given 已安装目录与固定包一致，When 改变或移除引用、手动锁元数据或脚本，Then 升级盘点列出对应文件差异，不报告该技能对齐；盘点不自行写入。
 
 The retired `trellis-workflow` and `trellis-channel` bundled Skills were removed from the catalog and the template tree in the same atomic change that added `sbtd-task` (source `templates/skills/sbtd-task`); no alias or compatibility copy is installed. User-global copies of the retired directories are deliberately left untouched by this change — their retirement cleanup is owned by the confirmed legacy cleanup path (see [Cleanup runtime](#cleanup-runtime)).
 
 The Onboard rename is a bundled migration: normal `plan` reports any detected legacy target, and normal `init` / `reset` removes it only after the canonical `sbtd-workflow-onboard/SKILL.md` exists with matching frontmatter. Project-only `init-projects` never inspects or modifies global Skill directories.
 
-All 19 referenced external Skills are also required globally:
+Onboard publishes only its top-level `SKILL.md` in the installed Onboard package. Nested Skill entries, including the stable mirror, are stored as `SKILL.md.sbtd-template`; installing them as standalone Skills restores `SKILL.md`. The checkout and upstream mirror keep their original layout. Direct-copy bootstrap tools do not apply this projection; `init` from that installed copy seals the layout without changing Skill contents. To replace a separate older installation, use a reviewed upgrade and retain its receipt and private originals.
+
+| Scenario | Given / When / Then |
+|---|---|
+| 已部署的 Onboard 不暴露内嵌入口 | Given 同一已审阅源码；When 全新安装、在引导副本上执行 init 或获批替换旧包；Then Onboard 包内只有顶层 `SKILL.md`，各独立 Skill 仍可发现，旧包嵌套入口无残留 |
+| Python 3.9 引导 | Given macOS 系统 Python 3.9；When 运行 Bash 安装器 dry-run；Then 当前源码通过前置校验，且不执行安装写入 |
+
+Trace: `test_init_installs_complete_bundled_trees_without_retired_skills`, `test_bootstrap_copy_can_initialize_and_publish_decoded_skills`, `test_package_upgrade_removes_every_legacy_nested_entry_and_recovers_original`, `test_system_python_accepts_current_installer_source`.
+
+All 15 referenced external Skills are also required globally. Nine are manual-only; installation does not enable automatic invocation for them.
 
 | Skill | Repository |
 |---|---|
 | `diagnosing-bugs`, `tdd`, `grill-me`, `grill-with-docs`, `grilling`, `domain-modeling`, `codebase-design`, `handoff`, `writing-for-agents`, `to-spec`, `to-tickets` | `https://github.com/mattpocock/skills.git` |
 | `impeccable` | `https://github.com/pbakaus/impeccable.git` |
-| `ui-ux-pro-max` | `https://github.com/nextlevelbuilder/ui-ux-pro-max-skill.git` |
 | `shadcn` | `https://github.com/shadcn-ui/ui.git`, subpath `skills/shadcn` |
-| `ponytail`, `ponytail-review`, `ponytail-audit`, `ponytail-debt` | `https://github.com/DietrichGebert/ponytail.git`, subpaths `skills/<name>` |
+| `ponytail-audit` | `https://github.com/DietrichGebert/ponytail.git`, subpath `skills/ponytail-audit` |
 | `i-have-adhd` | `https://github.com/ayghri/i-have-adhd.git`, subpath `skills/i-have-adhd` |
+
+### Home Repo
+
+[`home`](templates/skills/home/SKILL.md) is installed as an entire global Skill directory, including the CLI, policy, schemas, templates, license and notice. Normal `init` preserves a valid installed shell; `reset` reinstalls it without a Skill backup. Use a reviewed upgrade and its receipt if recovery of a previous Skill is required. The global rules rollback is separate and does not roll back the Skill or any Home Repo data. No installer runs Home or initializes a workspace.
+
+Use `/skill:home <args>` on OMP, `$home <args>` on Codex (or select `home` from `/skills`), and `/home <args>` on Antigravity, Claude Code, and Kimi Code. Kimi Code also supports `/skill:home <args>`. The [Home Repo contract](templates/skills/home/references/home-repo-spec.md) records the PRD v1.3 OMP override: no Markdown wrapper is shipped or written, and no `omp-command` is registered. The schema and validators reserve the type without creating an installation resource. No AGENTS template routes to Home automatically.
+
+Repository maintenance `sync` does not activate `home` or install a separate command. Bundling the directory inside a synchronized Onboard package is not evidence that the selected host has installed or loaded the Skill.
 
 ### Ponytail Provider Boundary
 
-The four Ponytail Skills are ordinary required external Skills: no install confirmation, no optional group, and a missing or invalid copy is installed or repaired from the vendored stable set with the same transaction semantics as every other required Skill. Onboard is the stable skill-only provider and never installs, enables, disables, trusts, or removes the official Ponytail plugin; `ponytail-gain` and `ponytail-help` belong only to that plugin and are never Onboard-managed.
+`ponytail-audit` is the required, manual-only Ponytail Skill. Normal `init` and `reset` install or repair it from stable with the same transaction as every other required external Skill. Onboard never installs, enables, disables, trusts, or removes the official Ponytail plugin.
 
-`check --json` reports `ponytailProvider` with `provider` (`onboard-stable` / `conflict` / `unknown`), `skillStatus` (`complete` / `partial` / `missing` / `invalid`), `pluginStatus` (`installed-enabled` / `installed-disabled` / `missing` / `cli-unavailable`), per-platform detail, and `nextStep`. Detection is read-only: Codex uses `codex plugin list --json`; OMP uses `omp plugin list --json` only when `~/.omp` already exists, because merely starting an unconfigured OMP CLI may create that directory. A missing `~/.omp` reports OMP as `not-configured` without invoking the CLI. Codex matches only canonical `ponytail@ponytail` (or name `ponytail` with marketplace `ponytail`); OMP matches name `ponytail` only when its source / install spec normalizes to the official `github.com/DietrichGebert/ponytail` repository. Same-named third-party packages never count.
+`check --json` reports `ponytailProvider` with `provider` (`onboard-stable` / `conflict` / `unknown`), `skillStatus` (`complete` / `missing` / `invalid`), `pluginStatus` (`installed-enabled` / `installed-disabled` / `missing` / `cli-unavailable`), per-platform detail, and `nextStep`. Detection is read-only: Codex uses `codex plugin list --json`; OMP uses `omp plugin list --json` only when `~/.omp` already exists, because merely starting an unconfigured OMP CLI may create that directory. A missing `~/.omp` reports OMP as `not-configured` without invoking the CLI. Codex matches only canonical `ponytail@ponytail` (or name `ponytail` with marketplace `ponytail`); OMP matches name `ponytail` only when its source / install spec normalizes to the official `github.com/DietrichGebert/ponytail` repository. Same-named third-party packages never count.
 
 An enabled official plugin is `provider=conflict`: `check` exits non-zero and `init` / `reset` block before writing stable copies; the root installers stop with the same guidance. The remedy is manual — disable or remove the plugin with the platform's own CLI, then rerun. An installed-but-disabled plugin is reported without blocking. When any platform CLI cannot be queried or its output cannot be parsed (and no enabled plugin was proven on the other platform), `provider=unknown`: Onboard neither fabricates a clean state nor blocks on unproven conflict.
+
+### Workflow Gate Activation
 
 The runtime gate contracts become active only after normal `init` / `reset` successfully writes the global rules and installs the required bundled / external Skills. The public Skills CLI bootstrap and `init-projects` do not activate these runtime gates by themselves. Installed global `AGENTS.md`, project rules, bundled `sbtd-task`, and bundled reviewer Skills jointly own the execution contract.
 
@@ -241,6 +271,8 @@ python scripts/onboard.py install-external-skills --all --scope global --source 
 ```
 
 `--scope project` is rejected. Direct normal `init` and `reset` ensure every external Skill exists globally before template writes; the root installers perform the same guarantee before invoking the final mode.
+
+Pass `--source stable` for offline snapshots or explicitly pass `--source upstream` to evaluate upstream. An upstream failure is not permission to fall back.
 
 Migrate all recognized legacy mattpocock directories in a specific global Skill root:
 
@@ -262,13 +294,13 @@ Preparation and commit are separate phases. Every selected Skill is resolved, co
 
 No automatic source fallback occurs. Stable manifest, containment, checksum, license, or snapshot validation failures are fatal for `auto` and `stable`; upstream acquisition or validation failures are fatal for `upstream`. Target-side staging, permission, disk, commit, and rollback failures are always fatal. A local commit failure attempts to restore all prior targets; if any restore step fails, the transaction reports and retains the rollback directory path instead of deleting the only remaining backup copy.
 
-For a standalone installation, `SBTD-NOTICES/` travels inside the selected Skill. Stable installs copy that repository's manifest-listed license and notice bytes; explicit upstream installs take those files from the acquired revision. Supplemental MIT texts apply only to the Phosphor metadata in `ui-ux-pro-max` and the original work behind `impeccable/reference/{ios,android}.md`. Impeccable's Apache license and its own attribution notice remain separate. A source that already uses the reserved directory is rejected rather than overwritten.
+For a standalone installation, `SBTD-NOTICES/` travels inside the selected Skill. Stable installs copy that repository's manifest-listed license and notice bytes; explicit upstream installs take those files from the acquired revision. Impeccable carries its Apache license and notice, alongside the supplemental MIT license for the originals behind `reference/{ios,android}.md`. A source already using the reserved directory is rejected rather than overwritten.
 
-The manifest digest still verifies the unmodified mirror. Explicit upgrade compares the target with the complete standalone installation, including notices. An existing bare mirror is not silently adopted: review the reported drift and choose preserve or replace. Recovery restores the previous complete directory, including any original notices.
+The final manifest digest verifies the mirror after overlays, before installation notices. Explicit upgrade compares the target with the complete standalone installation, including notices. An existing bare mirror is not silently adopted: review the reported drift and choose preserve or replace. Recovery restores the previous complete directory.
 
 #### 许可随分发单元交付：验收场景
 
-- **Scenario: 完整 Onboard 包** — Given 包含固定技能快照，When 使用官方 Skills CLI 复制整个 Onboard 包，Then Phosphor 元数据与 Impeccable 两份平台文档原作均有明确归属及对应 MIT 全文；Matt 与 SEO 的既有声明保持原样。
+- **Scenario: 完整 Onboard 包** — Given 固定的 Impeccable 快照，When 安装完整 Onboard 包，Then 两份平台文档的原作及 MIT 全文可查阅，本地改动与上游 Apache 许可分别标注。
 - **Scenario: 独立安装及重装** — Given 只选择一个 External Skill，When 安装或重装后单独分发该目录，Then 无需访问 Onboard 父目录即可读取该技能适用的版权、许可证和通知；不把其他技能的许可证当成该技能的许可。
 - **Scenario: 升级与保留冲突** — Given 目标存在旧的独立安装或与受管内容冲突，When 运行显式升级，Then 获准替换的目标随新内容取得相应许可；选择保留的目标及其原有通知不变。
 - **Scenario: 写入失败** — Given 目标已有内容与通知，When 安装事务在移动原目录后失败，Then 按既有恢复契约同时保全原内容和原通知，不留下新旧混合的安装单元。
@@ -288,7 +320,16 @@ The manifest digest still verifies the unmodified mirror. Explicit upgrade compa
 
 `init` / `reset --json` embed the required installation report under `requiredExternalInstall` in the single root document, including when installation fails before template writes. Per-Skill source metadata and `transaction` recovery fields remain available; the field is `null` when no required installation ran. Existing root plan fields and exit-code semantics are unchanged.
 
-The vendored stable set lives at `assets/external-skills/stable/`. Its `MANIFEST.json` is the single source of truth for stable-set id, upstream repository, full commit SHA, upstream subpath, local stable path, tree SHA-256, and license/NOTICE files. The snapshots are upstream content copied unchanged. Do not hand-edit them. A vendored Skill's verification scope is its distributed subtree: upstream repository-root development tests that cannot collect standalone inside the subtree are an environment mismatch, not a product regression (2026-10-26 Windows migration, M15); full upstream test suites run only in a full upstream checkout. CI checks the stable set with the installer-owned `stable_external_skill_source()` validation, never a second digest algorithm.
+#### Stable mirror replay
+
+`assets/external-skills/stable/MANIFEST.json` is the only lock. It pins each full commit and the date it was synced. `upstreamBaseTag` is a reference, not a claim that the tag resolves to the same commit. `upstreamTreeSha256` covers the pristine subtree; `treeSha256` covers the distributed tree. `overlayId` names the exact edits in `OVERLAYS.json`, or is `null` for an unmodified Skill.
+
+- **Scenario: 锁定镜像可重放** — Given 锁定提交的原样目录、Manifest 和补丁声明，When 在暂存目录执行 `apply_external_overlays.py --apply`，Then 产物匹配最终树指纹，重复执行不改写。
+- **Scenario: 拒绝漂移** — Given 原样树或最终树偏离锁定指纹，When 执行 `--apply`，Then 命令拒绝，并且不改写其他技能。`--check` 只读校验最终树和逆向重放。
+
+Run `python scripts/apply_external_overlays.py --check` on the distributed tree. To reproduce it, stage the manifest, overlay declarations, manifest-listed license files and pristine subtrees at their `stablePath` values. Run `python scripts/apply_external_overlays.py --apply --stable-root <staging-root>`. Do not hand-edit mirrored files. Validate upstream repo-wide tests only in the full upstream checkout, not in a vendored subtree.
+
+The declarations apply to stable mirrors, not explicit `--source upstream` evaluation. Use an isolated Skill root to evaluate raw upstream invocation policy.
 
 Promote a reviewed repository revision explicitly:
 
@@ -296,6 +337,7 @@ Promote a reviewed repository revision explicitly:
 python scripts/onboard.py promote-external-skills-stable \
   --repository <manifest-repository-id> \
   --revision <full-40-character-commit-sha> \
+  --upstream-base-tag <reference-tag> \
   --stable-set <yyyy-mm-dd.index> \
   --yes
 ```
@@ -310,6 +352,7 @@ python scripts/onboard.py promote-external-skills-stable \
   --repository <new-repository-id> \
   --repo <upstream-https-url> \
   --revision <full-40-character-commit-sha> \
+  --upstream-base-tag <reference-tag> \
   --stable-set <yyyy-mm-dd.index> \
   --license <spdx-license-id> \
   --license-file "LICENSE=licenses/<new-repository-id>-LICENSE" \
@@ -322,11 +365,51 @@ Legacy aliases remain recognized for migration: `diagnose` → `diagnosing-bugs`
 
 ## Skills That Keep Their Existing Scope
 
-- `caveman`: user-level global and still requires its existing explicit installation decision when missing. Replacement and backup cover only `caveman`, `caveman-*`, `cavecrew`, and `cavecrew-*`; broader `caveman*` / `cavecrew*` prefix matching is detection-only for the fail-closed symlink guard, which also covers nested symlinks at any depth inside an abnormal core. A known version requires the complete mutable family directory set and payload fingerprints to match a reviewed snapshot, using the existing generated-cache exclusions. Matching the core alone never authorizes replacement: partial, mixed, or customized payloads are reported as unknown drift, and an abnormal core cannot authorize replacing unrecognized companions. The staged source must match the pinned full family, and the live target is rechecked before replacement. Known older payloads are backed up before upgrade; replaceable non-symlink abnormal cores may be repaired when no unknown companion exists. Human `plan`, `install-caveman`, `init`, and `reset` reports include refusal reasons, retained backup paths, and restore errors. Caveman maintenance remains optional and does not turn a successful required installation into failure. Hooks, statusline, plugins, and extensions remain user-managed. Monitoring only reports drift; changing the maintenance baseline requires reviewing the complete family and installer / hook behavior and updating ref, revision, core hash, family fingerprints, and tests together. The external Skill owns manual style and intensity; the global AGENTS template owns automatic lifecycle with a monotonic eligibility latch. Only a new primary goal resets it, and protected replies preserve automatic state.
+- Retired Skill directories are not maintained here. See [Retired Skills](#retired-skills).
 - React Bits Free/Starter/Pro/Ultimate: project-only and conditional.
 - Project Playwright CLI / `@playwright/test`: project-only and conditional.
 
 Java 17+ and Maestro CLI remain local development environment prerequisites, not project dependencies. They keep their existing conditional confirmation flow.
+
+<a id="retired-skills"></a>
+
+## Retired Skills
+
+`check`, `plan`, `init`, `reset`, and each selected upgrade Skills root report `retiredSkills`. Those commands do not delete the directories. Removal uses the existing `cleanup-legacy --phase plan|apply|rollback` commands, a private vault, and confirmation of the current `plan_id`. See [Cleanup runtime](#cleanup-runtime).
+
+The closed name set is exact. A missing name is omitted. A name outside the set is not opened and is not a row.
+
+- Published external copies: `ui-ux-pro-max`, `ponytail`, `ponytail-review`, `ponytail-debt`. `ponytail-audit` stays required and is not in this set.
+- Reviewed Caveman family, the same 14 directory names at each reviewed snapshot through `v5.1.0`: `cavecrew`, `caveman`, `caveman-commit`, `caveman-compress`, `caveman-discover`, `caveman-evidence-review`, `caveman-explore`, `caveman-help`, `caveman-learn`, `caveman-manage`, `caveman-optimize`, `caveman-review`, `caveman-setup`, `caveman-stats`.
+
+`megacave`, `ultracave`, and every other name are outside the set.
+
+```json
+"retiredSkills": {
+  "roots": ["<absolute skills root>"],
+  "candidates": [{"kind": "skill-directory", "name": "<closed-set name>", "path": "<absolute path>"}],
+  "blocked": [{"kind": "skill-directory", "name": "<closed-set name>", "path": "<absolute path>", "reason": "<non-empty>"}],
+  "outsideClosedSet": "not-inspected"
+}
+```
+
+A candidate is a direct child whose bytes match a reviewed published fingerprint, including `SBTD-NOTICES/` when that fingerprint includes notices. Regular Python bytecode files (`.pyc` and `.pyo`) and `__pycache__` directories containing only those files do not affect ownership. The full tree still must pass path and permission checks; its snapshot, backup, and rollback include the caches. A user-installed, edited, unknown, or symlinked copy of a closed-set name is `blocked` and kept. A symlink is not followed. An empty `__pycache__` or one containing user files also blocks cleanup. `init` and `reset` do not install or upgrade a retired name. They still install `ponytail-audit`.
+
+An enabled official Ponytail plugin remains `ponytailProvider.provider=conflict` and still blocks `check`, `init`, and `reset` before any stable write. A retired `ponytail` directory does not clear that conflict. See [Ponytail Provider Boundary](#ponytail-provider-boundary).
+
+The sealed cleanup plan keeps the same closed-set rows at `payload.shared.skills.candidates` and `payload.shared.skills.blocked`. It omits every name outside the set. `plan` does not mutate targets. `apply` requires `--confirm-cleanup` equal to the current `plan_id` and writes backups only inside the selected private vault before removal. `rollback` requires that plan and its matching apply receipt. Unconfirmed apply and unmatched rollback leave the Skills root unchanged.
+
+If your own same-named Skill blocks the batch, locate it in `payload.shared.skills.blocked` in the private plan. Verify that it is yours, then use its original manager to relocate it or move the whole directory to a safe location outside the selected Skills root. Do not delete unknown content or remove files to make the fingerprint match. Run `cleanup-legacy --phase plan` again, review the remaining candidates, and confirm the fresh `plan_id` before applying. If the directory cannot be moved safely, leave the batch blocked.
+
+场景（CLI 回归测试见 `PublishedSkillRetirementTests`）：
+
+- Given 已发布的技能仅新增常规 Python 字节码缓存，When 预览、确认退役并凭回执回滚，Then 技能可退役，私有备份及恢复后的目录保留完整缓存字节。
+- Given 同名技能为用户自装，或 `__pycache__` 为空、含用户文件或存在链接，When 预览或尝试执行该清理批次，Then 整批阻断，原目录保留；移开已确认归己的冲突后须生成并确认新计划。
+
+On Windows, cleanup additionally proves that it can replay the tree's native permissions. A tree without that proof is preserved.
+[Fingerprint provenance](assets/retired-skill-fingerprints.json) records the reviewed commits and tree hashes.
+
+Selected upgrade reports `retiredSkills` only for Skills roots included in that upgrade scope. Other directories are not probed.
 
 ## Project Checks
 
@@ -352,7 +435,7 @@ Normal `check` includes the same entries under `projectChecks` while global runt
 
 ### Language tooling (omp LSP / ast-grep)
 
-`check` adds a top-level `languageTooling` report over the selected roots: per detected language, whether an omp built-in language server command is on PATH; for a language omp has no built-in server for (for example Julia), whether the global `~/.omp/agent/lsp.yml` already carries a custom entry covering its extensions; and whether `~/.omp/agent/config.yml` enables `astGrep`. `init`/`init-projects` run the same detection after project setup. The only automatic writes are the displayed configuration edits — enabling `astGrep` in `config.yml` and appending custom server entries to `lsp.yml` — and they require the separate `--language-tooling` consent flag; language server binaries are never installed implicitly and the guidance lists their install commands. Without the flag the section reports `needs-confirmation`, writes nothing and lists the skip impact per item.
+`check` reports detected project languages, omp language server availability, and relevant `lsp.yml` or `config.yml` settings. Normal `init` can apply the displayed configuration edits only with `--language-tooling` and an existing OMP agent directory. It never installs language server binaries. Without consent it reports the impact of skipping. `init-projects` reports project languages without checking or writing global OMP configuration.
 
 Two omp facts the guidance restates: omp resolves project roots from its launch directory, so starting it in a parent directory leaves Rust/TypeScript/Go projects in subdirectories without a language server; and a Git repository without `pyproject.toml` needs the global `lsp.yml` to add `.git` to pyright's `rootMarkers` before omp treats it as a Python project root.
 
@@ -360,7 +443,7 @@ Two omp facts the guidance restates: omp resolves project roots from its launch 
 
 This source repository keeps scenarios in documentation, not `.feature` files. Chinese scenario text uses English Gherkin keywords.
 
-- **Scenario: 同意应用配置写入** — Given 检测到的项目语言缺 omp 语言服务器配置或 astGrep 未启用，When 以 `--language-tooling` 运行 init/init-projects，Then 写入所示 `config.yml`／`lsp.yml` 配置项并复验通过，And 语言服务器二进制仍只给安装步骤不代装。覆盖：`test_init_step_with_flag_applies_config_writes`、`test_consent_creates_config_and_lsp_files`、`test_consent_preserves_existing_config_content`、`test_consent_preserves_existing_lsp_servers`、`test_consent_handles_flow_style_ast_grep_section`。
+- **Scenario: 同意应用配置写入** — Given OMP 原生目录已存在且项目语言缺配置，When 以 `--language-tooling` 运行 `init`，Then 仅应用已展示的 `config.yml`／`lsp.yml` 修改，不自动安装语言服务器。覆盖：`test_init_step_with_flag_applies_config_writes`。
 - **Scenario: 拒绝则跳过并说明影响** — Given 同上缺口，When 不带 `--language-tooling` 运行，Then 不写任何配置，报告 `needs-confirmation` 与每项 skip impact。覆盖：`test_init_step_without_flag_is_needs_confirmation_without_writes`、`test_refusal_writes_nothing_and_reports_impact`。
 - **Scenario: 内置清单外语言走自定义条目** — Given 项目含 `.jl` 源码，When 检测与引导运行，Then 报告 omp 无内置 Julia 服务器并给出自定义 `lsp.yml` 条目；已存在覆盖该扩展名的条目时不再写入。覆盖：`test_julia_is_detected_as_custom_language`、`test_julia_without_custom_entry_needs_consent_write`、`test_julia_with_custom_entry_is_ready`。
 - **Scenario: 畸形配置不被改写** — Given `config.yml` 或 `lsp.yml` 不是可读 YAML 映射，When 应用写入，Then 报 `failed` 且原字节保留。覆盖：`test_malformed_config_is_unreadable_and_never_written`、`test_malformed_lsp_fails_without_replacing_bytes`。
@@ -648,6 +731,8 @@ python <installed-onboard.py> migration --phase reconcile --manifest <private-ma
 
 Batch `migration --phase cleanup` consumes its bound verification and confirmed `verification_id`. It never adds fresh targets to an immutable manifest. Standalone `cleanup-legacy --phase plan|apply|rollback` seals a fresh candidate set and requires confirmation of its `plan_id`. Rollback additionally requires the matching apply receipt. Neither ID establishes ownership on its own.
 
+Retired Skill removal uses that same standalone command and private vault. The read-only report is [Retired Skills](#retired-skills). Batch cleanup does not add those names to an old manifest.
+
 Batch cleanup does not redeploy. It may retain changed or absent deployment-discovery inputs only when a closed dependency check proves they do not influence cleanup: project-root identity, actual vendor footprints, all declared operation targets, ownership/source references and the backup scope remain protected. Both observations must be ordinary files or absent; new discovery paths, profile/tool binding changes, symlinks, unknown kinds and unproven dependencies still reject. Receipt-proven input changes keep their existing rules. Accepted unrelated observations are recorded as `deployment_only_inputs`, not as fresh deployment acceptance. Apply, deploy, reconcile, verify and recovery do not inherit this exception. Retained assets and root/branch/HEAD are rechecked at the last mutation gate and before acceptance publication.
 
 After a verification whose `status` is `verified`, the Agent proactively offers cleanup: it displays the batch-sealed candidates from the verification's per-project `cleanup_candidates` and `shared_cleanup_candidates`, and runs `cleanup-legacy --phase plan` so the actual fresh candidate list is displayed as well — the combined confirmation happens only after both lists are shown, and items that were not detected are not listed. A user who declines is told that `sbtd cleanup`, `清理工作流` or the same explicit intent re-triggers the flow later. The trigger authorizes read-only detection and planning only; the explicit yes after the displayed scope authorizes execution, and one confirmation covers the displayed combined scope of batch-sealed and freshly planned candidates. Run the batch cleanup first; if it changed originals sealed by the fresh plan, regenerate that plan and display the remaining work. During the same confirmed cleanup run, the original consent also covers a plan that only removes overlap targets proven completed by the bound batch receipt, provided the remaining targets and effects are unchanged. This ordinary reduction needs no second yes; added targets or changed effects require renewed consent. Unexplained disappearance, user edits and conflicting/failed evidence still stop the flow for reconciliation. Use the current plan's id even when consent carries forward. The Agent reads `verification_id` / `plan_id` from the CLI JSON output itself; the user never pastes a hash. Normal `init` / `reset` never performs this cleanup. Entry selection is batch evidence first: only missing batch evidence falls back to a fresh plan for the retired `.trellis` / Skill targets as well, while stale, conflicting or failed batch evidence is preserved and resolved first — never used as a fallback reason to bypass a gate.
@@ -749,7 +834,7 @@ Before any deletion, the custodian or an explicitly authorized Agent must save a
 
 ## Host Wiring and Deployment
 
-rc.3 does not install Graft, write a managed MCP entry, install hooks, build a project graph, or start a Graft process. There is no `install-graft` command and no `--graft-*` flag. Replacing Onboard, including with `npx skills add`, can leave a dangling Codex or OMP entry that still names `scripts/sbtd_graft_entry.py`. This section does not claim that an environment has been upgraded, that a host accepted the change, or that Antigravity CLI support is available. `--deployment-platform` remains `codex|omp`.
+The sealed migration deployment contract does not install Graft, write a managed MCP entry, install hooks, or build a project graph. Replacing Onboard, including with `npx skills add`, can leave a dangling Codex or OMP entry naming `scripts/sbtd_graft_entry.py`. Deployment is separate from ordinary setup and remains limited to `--deployment-platform codex|omp`.
 
 `check`, `plan`, and `reset` report `graftRetirement` only for the selected domain. `status: dangling` describes a recognized launcher that is absent; `verification` separately records ownership. Never retire an entry by name or by launcher absence. An unproven, drifted or unverified entry stays, and blocks reset or upgrade if its launcher is missing or about to be replaced. A proven entry needs confirmation and a private backup; a global change affects other projects using that host domain.
 
@@ -758,6 +843,22 @@ rc.3 does not install Graft, write a managed MCP entry, install hooks, build a p
 With `--skip-project-agents`, a preserved rules file is not an install target. When ordinary setup is allowed to replace a selected hard-linked rules file, it replaces that directory entry, not the contents of the separately named hard link. A real legacy fence still requires retirement evidence; quoting marker text in documentation does not establish one.
 
 **When domains share a live launcher, split retirement from installation.** In each known affected configuration domain, preview `plan --action reset --retirement-only` with that domain's `--platform`, private evidence and backup root. Run `reset --retirement-only` with the identical selection, `--yes`, and `--confirm-retirement` set to that preview's `graftRetirement.confirmationId`. The operation retires the displayed registrations or fences but leaves the Skill and launcher in place. Save `retirementResult.plan_path` and `retirementResult.receipt_path` for each domain.
+
+
+For example, after separately retiring the Codex and OMP domains from a reviewed rc.3 copy, bind both receipts for final withdrawal:
+
+```bash
+# Use the absolute live Skills root, not the reviewed source checkout.
+bindings=(--retirement-binding "${CODEX_PLAN:?}" "${CODEX_RECEIPT:?}"
+          --retirement-binding "${OMP_PLAN:?}" "${OMP_RECEIPT:?}")
+python -B scripts/onboard.py plan --action reset --platform codex --retirement-domain omp \
+  --global-skills-dir "${INSTALLED_SKILLS:?}" --projects-root /abs/one "${bindings[@]}" --json
+# Inspect the new preview and set RETIREMENT_ID to its graftRetirement.confirmationId.
+python -B scripts/onboard.py reset --platform codex --retirement-domain omp \
+  --global-skills-dir "${INSTALLED_SKILLS:?}" --projects-root /abs/one "${bindings[@]}" --confirm-retirement "${RETIREMENT_ID:?}" --yes --json
+```
+
+Use these bindings only for final withdrawal of a live launcher, not for a fence-only or already dangling registration. The preview never writes. `--yes` alone does not authorize retirement.
 
 For the final replacement, repeat `--retirement-binding PLAN RECEIPT` once per affected domain on the preview and execution. `--retirement-domain codex|omp` explicitly selects a currently effective domain for observation; it does not approve deleting registrations there. Inspect `graftRetirement.launcherRetirements` and confirm the **new** preview ID. The check does not search other accounts or profiles. Missing proof, a rolled-back receipt, or a still-active dependency means the launcher stays.
 
@@ -775,7 +876,7 @@ Run the root installers from their complete checkout: `installer_source_check.py
 
 If a write is refused because the package is mixed or obsolete, select a complete compatible source rather than copying a newer entrypoint into an old installation. Setup, standalone cleanup, migration (including reconcile), upgrade, and recovery require the components used by that route. `upgrade --phase verify --probe` may write and is not a disk-only check. `--no-mcp` does not waive setup's write checks.
 
-Before optional CLI or MCP writes, the installers validate the required Skill payloads and check for overlapping Caveman targets. A Codex MCP menu write needs a supported TOML reader; an empty menu with no configuration to read does not. `--no-mcp` only skips that menu. Source compatibility does not authenticate the source or grant retirement consent.
+Before optional CLI or MCP writes, the installers validate the required Skill payloads. They do not delete a retired Skill directory. A selected write that would overlap a closed-set name stops before that write; removal stays on confirmed `cleanup-legacy`. A Codex MCP menu write needs a supported TOML reader; an empty menu with no configuration to read does not. `--no-mcp` only skips that menu. Source compatibility does not authenticate the source or grant retirement consent.
 
 Standalone cleanup:
 
@@ -867,21 +968,25 @@ Maestro MCP is not a separate package. Java 17+ and Maestro CLI must pass first.
 
 ## Paths
 
-Global AGENTS:
+### Global rules
 
-1. `--global-agents-path`
-2. `$CODEX_HOME/AGENTS.md`
-3. `~/.codex/AGENTS.md`
+| Selected platform | Rule file |
+| --- | --- |
+| Codex | `$CODEX_HOME/AGENTS.md` or `~/.codex/AGENTS.md` |
+| OMP | `<active agent directory>/AGENTS.md`; normally `~/.omp/agent/AGENTS.md` |
+| Antigravity | `~/.gemini/config/AGENTS.md` |
+| Claude Code | `$CLAUDE_CONFIG_DIR/CLAUDE.md` or `~/.claude/CLAUDE.md` |
+| Kimi Code | `$KIMI_CODE_HOME/AGENTS.md` or `~/.kimi-code/AGENTS.md` |
 
-Additional OMP global AGENTS:
+OMP uses `OMP_PROFILE` before `PI_PROFILE` for a named `profiles/<name>/agent`. Otherwise a non-empty `PI_CODING_AGENT_DIR` resolves relative to cwd (a leading `~` is literal). `PI_CONFIG_DIR` changes the directory under home containing the default agent or profiles. The resolved active directory must already exist.
 
-- `$PI_CODING_AGENT_DIR/AGENTS.md` when `PI_CODING_AGENT_DIR` is non-empty; relative values, including a leading `~`, resolve against the process current directory (`~/x` means a folder literally named `~` there); the directory is created when missing
-- Under a named profile (`OMP_PROFILE` before `PI_PROFILE`): `profiles/<name>/agent/AGENTS.md` under the config root; the variable is ignored
-- Otherwise, only when the user-home `.omp` directory already exists (`PI_CONFIG_DIR` names the home subdirectory replacing `.omp`; an absolute value is joined under home too):
-  - POSIX: `~/.omp/agent/AGENTS.md`
-  - Windows: `%USERPROFILE%\.omp\agent\AGENTS.md`
+`plan --json` and `check --json` disclose `globalAgents` targets, fingerprints, sources and loading warnings. Codex can shadow `AGENTS.md` with `AGENTS.override.md`; Antigravity can accumulate other `AGENTS.md` or `GEMINI.md` files. They are not rewritten. Verify actual loading in a new session.
 
-Existing OMP `AGENTS.md` is backed up then overwritten. Without `PI_CODING_AGENT_DIR` or a named profile, a missing `.omp` is skipped and Onboard does not create it. `--global-agents-path` does not disable this extra write. If `--global-agents-path` or a project `AGENTS.md` resolves to the same file as the OMP or Codex global target, `init` / `reset` keep a single file write and a single backup.
+An explicit `--global-agents-path` disables other rule discovery and never authorizes a Skill path. The explicit file's parent must already exist. Otherwise `--yes` writes the selected rules and may refresh byte-proven historical templates in existing roots. It never prompts to sync other hosts and preserves their missing or custom rules unless `--sync-detected-hosts` is supplied. An interactive run can approve that scope separately. Identical bytes require no write or backup. Onboard preserves rule paths with links or permissions it cannot safely replay; an unsafe selected target blocks setup.
+
+**Scenario: 显式全局规则与未选宿主隔离** — Given 选定宿主配置根可访问，未选 Gemini 元数据不可访问；When 显式选择可访问的规则文件；Then 预览成功且不探测未选 Gemini。显式选择受保护文件或软链别名仍拒绝。未选 `--platform` 时，可信的运行中 Onboard 包父目录仍优先于默认 Skill 目录，不扫描其他宿主以寻找替代父目录。Trace: `test_explicit_codex_rules_never_inspect_gemini_metadata`, `test_explicit_path_rejects_gemini_through_home_and_target_aliases`, `test_agy_skills_land_only_in_the_native_config_dir`.
+
+Writes retain originals in a private `~/.sbtd-global-agents/` vault (POSIX permissions or Windows ACL). Use `rollback-global-agents --receipt <path> --yes` after reviewing the `globalAgentsReceipt` reported by setup. Rollback restores only proven writes with unchanged bytes and identity, removes files created at originally absent destinations, and reports conflicts or incomplete evidence per file. Keep the receipt and all sibling evidence; rollback does not remove directories or change Skills or MCP.
 
 
 
@@ -889,9 +994,10 @@ Global Skills:
 
 1. `--global-skills-dir`
 2. `$AGENT_SKILLS_DIR`
-3. Parent directory of an installed `sbtd-workflow-onboard` under `~/.agents/skills`, `~/.agent/skills`, `~/.codex/skills`, `~/.claude/skills`, `~/.pi/agent/skills`, or `$CODEX_HOME/skills`
-4. `$CODEX_HOME/skills`
-5. `~/.codex/skills`
+3. With `--platform`: Antigravity (`agy`) uses `~/.gemini/config/skills/`; Claude uses `${CLAUDE_CONFIG_DIR:-~/.claude}/skills/`; OMP and Kimi use `~/.agents/skills/`; Codex uses `${CODEX_HOME:-~/.codex}/skills/`.
+4. Without `--platform`: the recognized installed Onboard Skill's parent, otherwise the Codex default. Standalone legacy cleanup keeps this resolution order and seals the chosen directory into its plan.
+
+Antigravity reports same-name candidates under `~/.gemini/antigravity-cli/skills/` and `~/.gemini/skills/`, including when `--global-agents-path` is explicit. Onboard does not write those shadowing copies.
 
 Project paths, repeated for every selected root:
 
@@ -903,6 +1009,20 @@ Project paths, repeated for every selected root:
 - conditional React Bits Skill/registry
 
 Generic bundled/external workflow Skills are never installed under `<project-root>/.agent/skills` by this onboard flow.
+
+## Dashboard launch
+
+Explicitly invoke the `sbtd-workflow-onboard` Skill before requesting `sbtd dashboard` or `sbtd ui`. Ask whether the user wants to open the SBTD Workflow statistics page on this machine. The keywords alone do not authorize dependency installation, `serve`, or opening a browser. If the user declines, they can ask again in the explicitly invoked Skill.
+
+After explicit consent, locate the source checkout and read the `R2.0a: serve` section of `sbtd-runtime/docs/install-and-use.md`. Onboard installs no `sbtd-runtime/` sibling, so stop and explain if the checkout is unavailable. Explain dependency installation before running the documented commands from its root:
+
+```bash
+python3 -m pip install -r sbtd-runtime/requirements-serve.txt
+PYTHONPATH=sbtd-runtime python3 -m serve
+```
+
+Keep `serve` in the foreground. Use only documented options; Ctrl-C exits. Exit 2 for an existing instance means no browser was reopened or ticket reissued. Ask the user to stop the original and restart; do not silently stop it. `--no-open` or failed browser open writes `$SBTD_RUNTIME_HOME/pairing-ticket`; report the location only. Never read or print the ticket.
+
 
 ## Shared Python Commands
 
@@ -923,6 +1043,12 @@ Global-only onboarding is still supported by omitting `--projects-root` and expl
 ```bash
 python scripts/onboard.py init --platform codex --skip-project-agents --yes
 ```
+
+## Reporting
+
+Normal `check`, `init`, and `reset` report global runtime/tools/Skills plus a `projectChecks` entry for each selected root. `check-projects` and `init-projects` report only project-local checks and writes. Aggregate SBTD status priority is `failed`, `blocked`, `needs-user`, `bootstrap-required`, `success`, `skipped`. Keep each root’s path, status, reason and next step separate. Blocking preflight stops the whole installation batch.
+
+Every external Skill install result reports `requestedSource`, `sourceUsed`, `sourceRevision`, `stableSet`, `fallbackReason`, and the transaction result where applicable. `init` / `reset --json` emit one document: `requiredExternalInstall` contains the full result (including `transaction.rollbackPath` and `rollbackErrors` on failed recovery) or `null` when unnecessary. Retain it on early failure. `retiredSkills` is a report, not removal consent. Read-only RTK authenticity verification uses private probe HOME/cwd (`verificationScope=isolated-probe`); it neither creates nor reads the user’s history database.
 
 ## Verification
 
@@ -973,7 +1099,7 @@ Windows 工具检测契约（同次迁移 M03/M04/M05 的固化）：`.CMD`/`.BA
 
 可选 shell profile 仍校验 `path`、`shell`（`bash`／`zsh`／`powershell`）及绝对 `bin` 的输入。升级不改写其内容，不追加 PATH，也不执行 profile 进行验证。宿主协议与 Skills 探针使用独立的显式授权。
 
-`decisions` 以计划中的绝对目标路径为键，值为 `replace` 或 `preserve`。缺失受管资产进入安装；当前内容跳过；未知内容必须选择后重新计划，先展示额外文件及替换影响。身份不符、不安全路径或候选重叠不能靠 `replace` 放行。保留差异属于例外，不是完全对齐。个人 Skills、Caveman 未知定制、插件、hooks、账号与凭据不在默认升级范围。
+`decisions` 以计划中的绝对目标路径为键，值为 `replace` 或 `preserve`。缺失受管资产进入安装；当前内容跳过；未知内容必须选择后重新计划，先展示额外文件及替换影响。身份不符、不安全路径或候选重叠不能靠 `replace` 放行。保留差异属于例外，不是完全对齐。个人 Skills、闭集外目录、插件、hooks、账号与凭据不在默认升级范围。闭集内退役目录只进入 `retiredSkills` 报告，upgrade apply 不删除它们。
 
 缺失的宿主 MCP 配置或 shell profile 不会因列入 scope 而被创建。已完成退役的缺失配置，只有与原确认计划、写入回执及当前状态均匹配时才可恢复。
 
@@ -1167,7 +1293,7 @@ python scripts/onboard.py recovery --phase apply \
 | OMP 空白目录覆盖 | Given 独立退役的 agent 目录覆盖值仅含空白；When 根据会话配置确定目标；Then 按未设置该变量处理，其余归属和确认要求不变 |
 | Windows 私有证据 | Given 私有 vault 的访问规则不向文件继承；When 退役创建备份或日志；Then 新文件本身必须先具备可验证的私有权限，否则不写入原件或日志内容 |
 | 目录恢复发布 | Given 前驱已在预检通过后变化；When 恢复准备发布新目录或替换目录；Then 在发布前重新核验，不能证明前驱状态时不发布 |
-| Caveman 原件保全 | Given 安装失败且暂存原目录内的文件已变化；When 回退安装；Then 不把已变目录移回有效路径，报告恢复失败并保留原件 |
+| 退役目录回滚 | Given 已确认的 cleanup-legacy apply 已把闭集候选备份到私有 vault；When rollback 使用同一 plan 与匹配 receipt；Then 原件字节回到原路径，闭集外目录保持不动 |
 | 安装器只读预检 | Given Python 从项目目录启动；When 根安装器加载预检；Then 只从受信的解释器和包路径导入，在修复 CLI 前展示退役计划 |
 | 首次 OMP 菜单 | Given 正常初始化时尚无 OMP 根；When 操作者确认菜单首次创建该根；Then 在已核对的目标补齐规则镜像，不覆盖其他人已写入的规则 |
 | 独立清理的会话范围 | Given OMP 会话可能将相对覆盖值解析到不同路径；When 预览或消费清理计划；Then 未证明范围前不签发或消费退役确认 |
@@ -1228,3 +1354,19 @@ python scripts/onboard.py recovery --phase apply \
 | 升级源与首次 OMP 安装 | Given 旧流程源仅支持只读检查，或首次安装已绑定的父目录发生变化；When 请求升级写入或继续安装 Skill 与规则；Then 不向旧引擎或替代目录写入，独立的只读检查不因此获得写权限 |
 | 厂商卸载最后一次核验 | Given Windows 正在核验现场，或 Linux 独立清理正在核验备份；When 保留资产的授权或现场文件发生变化；Then 不启动厂商卸载，保留变化后的现场及原件 |
 | Darwin 升级及 v2 目录清理 | Given 即将发布退役编辑或移除文件、目录；When 备份及必要原生权限证明无法覆盖最终变更；Then 不丢弃仍可恢复的原件，不为未完成的变更签发成功回执 |
+
+### 退役技能清理场景
+
+本仓库以 Markdown 场景映射可观察行为，不生成 `.feature`。场景正文中文，结构关键词英文。字段名与 [Retired Skills](#retired-skills) 一致。
+
+| Scenario | Given / When / Then |
+|---|---|
+| 只读报告 | Given 选定 Skills 根上有指纹匹配的闭集目录，以及闭集外目录；When `check`、`plan`、`init`、`reset` 或所选 upgrade Skills 根返回 JSON；Then 该根给出 `retiredSkills.candidates` 与 `retiredSkills.blocked`，`outsideClosedSet` 为 `not-inspected`，不逐条列出闭集外目录，且这些命令不删除目录 |
+| 用户自装与改动副本 | Given 闭集名称存在，但字节不是已发布安装指纹；When 上述命令或 `cleanup-legacy --phase plan`；Then 该项只进入 `blocked`，`reason` 含 `fingerprint`，磁盘不变 |
+| 符号链接 | Given 闭集名称本身或其内部路径是 symlink；When plan；Then 该项 `blocked`，`reason` 含 `link`，不跟随链接 |
+| 未确认不写入 | Given plan 只有候选、没有 blocked；When apply 未带当前 `plan_id`；Then 目标与 vault 均无新写入 |
+| 确认后私有备份再删除 | Given 操作者确认当前 `plan_id`；When `cleanup-legacy --phase apply --plan <vault-plan> --confirm-cleanup <plan_id>`；Then 私有 vault 先保存原件，再移除候选；闭集外目录保持原样 |
+| 匹配回执才回滚 | Given apply receipt 与该 plan 匹配；When `cleanup-legacy --phase rollback` 确认同一 `plan_id`；Then 原件字节回到原路径。无匹配回执时不恢复 |
+| 闭集外不探测 | Given Skills 根还有 `megacave`、`ultracave` 或其他未知目录；When 任一上述报告或 cleanup-legacy plan；Then 这些名称不是单独一行，只由 `outsideClosedSet: not-inspected` 总述，并保持原样 |
+| Provider 冲突仍守 audit | Given 官方 Ponytail plugin 已启用；When `check`、`init` 或 `reset`；Then `ponytailProvider.provider` 为 `conflict`，写入 stable 副本前阻断。退役的 `ponytail` 目录不解除冲突，也不代替 `ponytail-audit` |
+| 不补装退役名称 | Given 闭集名称缺失；When `init` 或 `reset`；Then 不安装这些名称，仍按既有事务安装 `ponytail-audit` |

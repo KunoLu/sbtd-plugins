@@ -35,14 +35,14 @@ const pluginPackageRoot = new URL("../../", import.meta.url).pathname;
 const execFileAsync = promisify(execFile);
 
 const STABLE_MANIFEST_SHA256 =
-  "66bc9e0c9bf0f962b474f89a105079e0e1ef5e764e9653b89c8fdc93da37eda1";
-const STABLE_SET = "2026-11-11.1";
+  "8055b139dd5d37a56681c8fcf8c1f2d6f96cd9a3b9083b9cea9a3a433a24d680";
+const STABLE_SET = "2026-12-11.1";
 const V106_REVISION = "1f019e070d1ca41f064572febe055643d8dbc1ce";
-const HEAD_REVISION = "170dc77a44b4064defbe1d220d65bec926960d26";
-const HEAD_STABLE_SET = "2026-11-11.1";
+const HEAD_REVISION = "29c001ada4f97d0bdc90dbbc6824543b325efd49";
+const HEAD_STABLE_SET = "2026-12-11.1";
 const HEAD_STABLE_MANIFEST_SHA256 =
-  "66bc9e0c9bf0f962b474f89a105079e0e1ef5e764e9653b89c8fdc93da37eda1";
-const HEAD_MATTPOCOCK_REVISION = "4ae2317ddb22b046e26455e4f9c9b3aaaf62212d";
+  "8055b139dd5d37a56681c8fcf8c1f2d6f96cd9a3b9083b9cea9a3a433a24d680";
+const HEAD_MATTPOCOCK_REVISION = "de544d8daf3a6da0c6e55fee8b0c136bef0b1b8e";
 const STABLE_MANIFEST_PATH =
   "sbtd-workflow-onboard/assets/external-skills/stable/MANIFEST.json";
 
@@ -301,6 +301,13 @@ async function fixture(): Promise<string> {
       recursive: true,
     }),
     cp(join(packageRoot, "LICENSE"), join(root, "LICENSE")),
+    cp(
+      join(packageRoot, "omp-distribution-map.yaml"),
+      join(root, "omp-distribution-map.yaml"),
+    ),
+    cp(join(packageRoot, "omp-overlays"), join(root, "omp-overlays"), {
+      recursive: true,
+    }),
   ]);
   return root;
 }
@@ -352,10 +359,13 @@ describe("Feature: Agent Plugin 可移植 Skill 投影", () => {
     const root = await fixture();
     const canonicalDirectory = join(root, "generated");
     const outputDirectory = join(root, "generated-agent-plugin");
-    await generateKit({ packageRoot: root, outputDirectory: canonicalDirectory });
+    await generateKit({
+      packageRoot: root,
+      outputDirectory: canonicalDirectory,
+    });
     const source = join(
       canonicalDirectory,
-      "onboard/runtime/templates/skills/project-validation",
+      "onboard/runtime/templates/skills/lessons-record",
     );
     const path = join(source, "SKILL.md");
     const markdown = await readFile(path, "utf8");
@@ -367,14 +377,20 @@ describe("Feature: Agent Plugin 可移植 Skill 投影", () => {
     await writeFile(join(source, "agents/openai.yaml"), "interface: {}\n");
 
     const generate = () =>
-      generateAgentPluginProjection({ packageRoot: root, canonicalDirectory, outputDirectory });
+      generateAgentPluginProjection({
+        packageRoot: root,
+        canonicalDirectory,
+        outputDirectory,
+      });
     const result = await generate();
-    expect(result.manifest.certified).toContain("project-validation");
-    const output = join(outputDirectory, "skills/project-validation");
+    expect(result.manifest.certified).toContain("lessons-record");
+    const output = join(outputDirectory, "skills/lessons-record");
     expect(await readFile(join(output, "SKILL.md"), "utf8")).toMatch(
       /^disable-model-invocation: true$/m,
     );
-    await expect(readFile(join(output, "agents/openai.yaml"))).rejects.toMatchObject({
+    await expect(
+      readFile(join(output, "agents/openai.yaml")),
+    ).rejects.toMatchObject({
       code: "ENOENT",
     });
 
@@ -382,7 +398,9 @@ describe("Feature: Agent Plugin 可移植 Skill 投影", () => {
       path,
       markdown.replace(/^---\n/, '---\ndisable-model-invocation: "true"\n'),
     );
-    expect((await generate()).manifest.certified).not.toContain("project-validation");
+    expect((await generate()).manifest.certified).not.toContain(
+      "lessons-record",
+    );
   });
 
   it("Scenario: 上游已删除的 Skill 不进入候选集合", async () => {
@@ -480,7 +498,7 @@ describe("Feature: Agent Plugin 可移植 Skill 投影", () => {
     await writeFile(
       join(
         canonicalDirectory,
-        "onboard/runtime/templates/skills/project-validation/scripts/validate_validation_evidence.py",
+        "onboard/runtime/templates/skills/web-ui-autotest-generator/scripts/generate_manifest.py",
       ),
       "def broken(:\n",
       "utf8",
@@ -491,22 +509,24 @@ describe("Feature: Agent Plugin 可移植 Skill 投影", () => {
       canonicalDirectory,
       outputDirectory,
     });
-    const projectValidation = result.audit.results.find(
-      ({ name }) => name === "project-validation",
+    const webUi = result.audit.results.find(
+      ({ name }) => name === "web-ui-autotest-generator",
     );
-    expect(projectValidation?.disposition).toBe("onboard-owned");
-    expect(projectValidation?.checks["reference-script"]).toMatchObject({
+    expect(webUi?.disposition).toBe("onboard-owned");
+    expect(webUi?.checks["reference-script"]).toMatchObject({
       status: "fail",
     });
-    expect(
-      projectValidation?.checks["reference-script"].reasons.join("\n"),
-    ).toContain("Python syntax error");
-    expect(result.manifest.certified).not.toContain("project-validation");
+    expect(webUi?.checks["reference-script"].reasons.join("\n")).toContain(
+      "Python syntax error",
+    );
+    expect(result.manifest.certified).not.toContain(
+      "web-ui-autotest-generator",
+    );
     await expect(
       readFile(
         join(
           outputDirectory,
-          "skills/project-validation/scripts/validate_validation_evidence.py",
+          "skills/web-ui-autotest-generator/scripts/generate_manifest.py",
         ),
       ),
     ).rejects.toMatchObject({ code: "ENOENT" });
@@ -522,7 +542,7 @@ describe("Feature: Agent Plugin 可移植 Skill 投影", () => {
     });
     const scriptPath = join(
       canonicalDirectory,
-      "onboard/runtime/templates/skills/project-validation/scripts/validate_validation_evidence.py",
+      "onboard/runtime/templates/skills/web-ui-autotest-generator/scripts/generate_manifest.py",
     );
     await writeFile(
       scriptPath,
@@ -535,22 +555,24 @@ describe("Feature: Agent Plugin 可移植 Skill 投影", () => {
       canonicalDirectory,
       outputDirectory,
     });
-    const projectValidation = result.audit.results.find(
-      ({ name }) => name === "project-validation",
+    const webUi = result.audit.results.find(
+      ({ name }) => name === "web-ui-autotest-generator",
     );
-    expect(projectValidation?.disposition).toBe("onboard-owned");
-    expect(projectValidation?.checks["runtime-dependency"]).toMatchObject({
+    expect(webUi?.disposition).toBe("onboard-owned");
+    expect(webUi?.checks["runtime-dependency"]).toMatchObject({
       status: "fail",
     });
-    expect(
-      projectValidation?.checks["runtime-dependency"].reasons.join("\n"),
-    ).toContain("undeclared Python dependency: requests");
-    expect(result.manifest.certified).not.toContain("project-validation");
+    expect(webUi?.checks["runtime-dependency"].reasons.join("\n")).toContain(
+      "undeclared Python dependency: requests",
+    );
+    expect(result.manifest.certified).not.toContain(
+      "web-ui-autotest-generator",
+    );
     await expect(
       readFile(
         join(
           outputDirectory,
-          "skills/project-validation/scripts/validate_validation_evidence.py",
+          "skills/web-ui-autotest-generator/scripts/generate_manifest.py",
         ),
       ),
     ).rejects.toMatchObject({ code: "ENOENT" });
@@ -796,11 +818,35 @@ describe("Feature: 三目标 AGENTS 转换", () => {
         "onboard/runtime/templates/project/.gitignore",
       ),
     ).toBe(false);
-    const projectedOnboard = await readFile(
-      join(output, "onboard/runtime/scripts/onboard.py"),
-      "utf8",
+    const { stdout } = await execFileAsync(
+      "python3",
+      [
+        "-B",
+        "-c",
+        'from sbtd_skill_layout import layout_path; print(layout_path("gitignore.template", "skill"))',
+      ],
+      { cwd: join(output, "onboard/runtime/scripts") },
     );
-    expect(projectedOnboard).toContain("gitignore.template");
+    expect(stdout.trim()).toBe(".gitignore");
+  });
+
+  it("loads OMP catalog v2 in the native upgrade inventory", async () => {
+    const runtime = join(packageRoot, "generated-omp/onboard/runtime");
+    const { stdout } = await execFileAsync(
+      "python3",
+      [
+        "-B",
+        "-c",
+        [
+          "from pathlib import Path",
+          "from sbtd_upgrade_inventory import _PayloadCache, _build_baseline",
+          "_, entries, _, _ = _build_baseline(Path.cwd().parent, _PayloadCache())",
+          "print(next(e['source'] for e in entries if e['kind'] == 'agent-template'))",
+        ].join("\n"),
+      ],
+      { cwd: join(runtime, "scripts") },
+    );
+    expect(stdout.trim()).toBe("templates/agents/AGENTS.global.md");
   });
 
   it("Scenario: 使用相同输入重复生成", async () => {

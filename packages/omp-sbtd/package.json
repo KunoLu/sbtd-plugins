@@ -1,6 +1,6 @@
 {
   "name": "@kunolu/omp-sbtd",
-  "version": "0.2.0-rc.4",
+  "version": "0.2.0-rc.5",
   "description": "SBTD runtime gates for Oh My Pi: deterministic workflow routing, book gates, tool-risk guards, and validation evidence observation.",
   "keywords": [
     "oh-my-pi",

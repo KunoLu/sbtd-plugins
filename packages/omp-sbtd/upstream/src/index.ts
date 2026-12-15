@@ -53,7 +53,28 @@ export const canonicalStableManifestSchema = z
   })
   .strict()
   .superRefine((manifest, context) => {
+    if (manifest.schemaVersion === 2) {
+      for (const [name, repository] of Object.entries(manifest.repositories)) {
+        if (
+          repository.upstreamBaseTag === undefined ||
+          repository.syncedAt === undefined
+        )
+          context.addIssue({
+            code: "custom",
+            message: `stable repository ${name} is missing v2 source provenance`,
+          });
+      }
+    }
     for (const [name, skill] of Object.entries(manifest.skills)) {
+      if (
+        manifest.schemaVersion === 2 &&
+        (skill.upstreamTreeSha256 === undefined ||
+          skill.overlayId === undefined)
+      )
+        context.addIssue({
+          code: "custom",
+          message: `stable Skill ${name} is missing v2 source provenance`,
+        });
       if (manifest.repositories[skill.repository] === undefined) {
         context.addIssue({
           code: "custom",
@@ -291,7 +312,30 @@ function packageRuntimeCatalog(catalog: string): string {
   );
 }
 
-function packageRuntimeOnboard(onboard: string): string {
+function packageRuntimeOnboard(
+  onboard: string,
+  transformVersion: string,
+): string {
+  if (transformVersion === "p0-v5") {
+    const catalog = replaceUniqueText(
+      acceptOmpCatalog(onboard),
+      '    "i-have-adhd",\n)\nif set(EXTERNAL_SKILL_SOURCES)',
+      '    *(("i-have-adhd",) if CATALOG["schemaVersion"] == 1 else ()),\n)\nif set(EXTERNAL_SKILL_SOURCES)',
+      "Onboard optional presentation Skill",
+    );
+    return replaceUniqueText(
+      catalog,
+      `GLOBAL_AGENTS_TEMPLATE = catalog_source(CATALOG, "agent:codex-global")
+PROJECT_AGENTS_TEMPLATE = catalog_source(CATALOG, "agent:project")`,
+      `if CATALOG["schemaVersion"] == 2:
+    GLOBAL_AGENTS_TEMPLATE = SKILL_DIR / "templates/agents/AGENTS.global.md"
+    PROJECT_AGENTS_TEMPLATE = SKILL_DIR / "templates/agents/AGENTS.project.md"
+else:
+    GLOBAL_AGENTS_TEMPLATE = catalog_source(CATALOG, "agent:codex-global")
+    PROJECT_AGENTS_TEMPLATE = catalog_source(CATALOG, "agent:project")`,
+      "Onboard catalog template source",
+    );
+  }
   const withCopyHelper = replaceUniqueText(
     onboard,
     `def compare_tree(
@@ -353,6 +397,53 @@ def compare_tree(
   );
   return withOperationCopyMapping;
 }
+function acceptOmpCatalog(script: string): string {
+  return replaceUniqueText(
+    script,
+    'or catalog.get("schemaVersion") != 1',
+    'or catalog.get("schemaVersion") not in (1, 2)',
+    "Onboard catalog schema version",
+  );
+}
+
+function packageOmpUpgradeInventory(script: string): string {
+  return replaceUniqueText(
+    acceptOmpCatalog(script),
+    `    if not any(
+        entry["id"] == _AGENT_TEMPLATE_ID`,
+    `    if catalog["schemaVersion"] == 2:
+        # OMP distributes the template without a non-OMP catalog entry.
+        relative = "templates/agents/AGENTS.global.md"
+        source = _resolve_local_source(package_root, relative, _AGENT_TEMPLATE_ID)
+        if not stat.S_ISREG(source.lstat().st_mode):
+            _fail("source-untrusted", "the OMP global AGENTS template must be a regular file")
+        normalized.append({
+            "id": _AGENT_TEMPLATE_ID, "kind": "agent-template", "source": relative,
+            "targetRole": "codex-global-agents",
+        })
+    if not any(
+        entry["id"] == _AGENT_TEMPLATE_ID`,
+    "OMP upgrade inventory template source",
+  );
+}
+
+function packageOmpSkillLayout(script: string): string {
+  const layout = replaceUniqueText(
+    script,
+    '    if layout == "skill" and name == TEMPLATE_ENTRY:',
+    `    if layout == "skill" and name == "gitignore.template":
+        return parent + sep + ".gitignore"
+    if layout == "skill" and name == TEMPLATE_ENTRY:`,
+    "Onboard Skill layout",
+  );
+  return replaceUniqueText(
+    layout,
+    "if src.name in {DISCOVERY_ENTRY, TEMPLATE_ENTRY}:",
+    'if src.name in {DISCOVERY_ENTRY, TEMPLATE_ENTRY, "gitignore.template"}:',
+    "Onboard Skill layout copy",
+  );
+}
+
 function packageRuntimeAssetPath(
   pythonOnboardRoot: string,
   source: string,
@@ -422,24 +513,38 @@ function comparePathParts(left: string, right: string): number {
   return leftParts.length - rightParts.length;
 }
 
-async function stableSkillTreeSha256(root: string): Promise<string> {
+export function stableTreeDigest(
+  entries: readonly (readonly [string, Uint8Array])[],
+): string {
   const hasher = createHash("sha256");
-  const files = (await listFiles(root))
-    .map((path) => relative(root, path).split(sep).join("/"))
-    .sort(comparePathParts);
-  for (const path of files) {
+  for (const [path, content] of [...entries].sort(([left], [right]) =>
+    comparePathParts(left, right),
+  )) {
     const pathBytes = Buffer.from(path, "utf8");
     const pathLength = Buffer.alloc(8);
     pathLength.writeBigUInt64BE(BigInt(pathBytes.length));
     hasher.update(pathLength);
     hasher.update(pathBytes);
-    const content = await readFile(join(root, path));
     const contentLength = Buffer.alloc(8);
     contentLength.writeBigUInt64BE(BigInt(content.length));
     hasher.update(contentLength);
     hasher.update(content);
   }
   return hasher.digest("hex");
+}
+
+async function stableSkillTreeSha256(root: string): Promise<string> {
+  return stableTreeDigest(
+    await Promise.all(
+      (await listFiles(root)).map(
+        async (path) =>
+          [
+            relative(root, path).split(sep).join("/"),
+            await readFile(path),
+          ] as const,
+      ),
+    ),
+  );
 }
 
 function assertContainedStablePath(path: string, description: string): void {
@@ -469,7 +574,9 @@ export async function readStableManifest(
   }
   let manifest: StableManifest;
   try {
-    manifest = canonicalStableManifestSchema.parse(JSON.parse(bytes.toString("utf8")));
+    manifest = canonicalStableManifestSchema.parse(
+      JSON.parse(bytes.toString("utf8")),
+    );
   } catch (cause) {
     throw new KitError(
       "STABLE_MANIFEST_INVALID",
@@ -994,12 +1101,21 @@ async function writeSnapshot(
   for (const source of await listFiles(pythonOnboardRoot)) {
     const runtimePath = packageRuntimeAssetPath(pythonOnboardRoot, source);
     const content = await readFile(source);
-    snapshotAssets[`onboard/runtime/${runtimePath}`] =
-      runtimePath === "catalog.json"
-        ? packageRuntimeCatalog(content.toString("utf8"))
-        : runtimePath === "scripts/onboard.py"
-          ? packageRuntimeOnboard(content.toString("utf8"))
-          : content;
+    let asset: Uint8Array | string = content;
+    if (runtimePath === "catalog.json")
+      asset = packageRuntimeCatalog(content.toString("utf8"));
+    else if (runtimePath === "scripts/onboard.py")
+      asset = packageRuntimeOnboard(
+        content.toString("utf8"),
+        lock.transformVersion,
+      );
+    else if (lock.transformVersion === "p0-v5") {
+      if (runtimePath === "scripts/sbtd_skill_layout.py")
+        asset = packageOmpSkillLayout(content.toString("utf8"));
+      else if (runtimePath === "scripts/sbtd_upgrade_inventory.py")
+        asset = packageOmpUpgradeInventory(content.toString("utf8"));
+    }
+    snapshotAssets[`onboard/runtime/${runtimePath}`] = asset;
   }
   await Promise.all(
     Object.entries(staticAssetSources).map(async ([target, source]) => {

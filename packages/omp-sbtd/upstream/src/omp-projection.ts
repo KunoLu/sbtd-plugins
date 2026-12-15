@@ -13,6 +13,7 @@ import {
 import { dirname, join, resolve, sep } from "node:path";
 import { parse as parseYaml } from "yaml";
 import { z } from "zod";
+import { reviewedOmpPayloadDigest } from "../../scripts/embed-kit.mjs";
 import { embeddedStableProvenanceSchema as retainedProvenanceSchema } from "../../src/kit/manifest.js";
 import {
   type StableManifest,
@@ -20,6 +21,7 @@ import {
   canonicalStableManifestSchema,
   kitManifestSchema,
   sha256,
+  stableTreeDigest,
 } from "./index.js";
 
 export { retainedProvenanceSchema };
@@ -296,7 +298,7 @@ async function listRegularFiles(root: string, base = root): Promise<string[]> {
   return paths.sort();
 }
 
-async function readRegularOverlay(
+export async function readRegularOverlay(
   packageRoot: string,
   overlay: string,
 ): Promise<Buffer> {
@@ -484,7 +486,9 @@ export async function readOmpDistributionMap(
 
 function retainedStableSelection(
   stable: StableManifest,
-  outputPaths: ReadonlySet<string>,
+  retainedAssets: ReadonlyMap<string, Buffer>,
+  canonicalAssets: readonly string[],
+  transformVersion: string,
 ): {
   repositories: Readonly<Record<string, CanonicalStableRepository>>;
   skills: Readonly<Record<string, CanonicalStableSkill>>;
@@ -492,9 +496,25 @@ function retainedStableSelection(
   const selectedSkills: Record<string, CanonicalStableSkill> = {};
   for (const [name, skill] of Object.entries(stable.skills)) {
     const treePrefix = `${STABLE_SKILLS_PREFIX}${name}/`;
-    if ([...outputPaths].some((path) => path.startsWith(treePrefix))) {
-      selectedSkills[name] = skill;
-    }
+    const entries = [...retainedAssets].filter(([path]) =>
+      path.startsWith(treePrefix),
+    );
+    if (entries.length === 0) continue;
+    const selectedCount = canonicalAssets.filter((path) =>
+      path.startsWith(treePrefix),
+    ).length;
+    selectedSkills[name] =
+      transformVersion === "p0-v5" && entries.length !== selectedCount
+        ? {
+            ...skill,
+            treeSha256: stableTreeDigest(
+              entries.map(([path, content]) => [
+                path.slice(treePrefix.length),
+                content,
+              ]),
+            ),
+          }
+        : skill;
   }
   const repositories: Record<string, CanonicalStableRepository> = {};
   for (const skill of Object.values(selectedSkills)) {
@@ -506,6 +526,7 @@ function retainedStableSelection(
 
 function renderRetainedStableNotices(
   repositories: Readonly<Record<string, CanonicalStableRepository>>,
+  projected: boolean,
 ): string {
   const rows = Object.entries(repositories).map(([, repository]) => {
     const displayName = repository.url
@@ -518,13 +539,22 @@ function renderRetainedStableNotices(
   return [
     "# Stable External Skills",
     "",
-    "This directory contains unmodified snapshots of the External Skills used by",
-    "the SBTD Onboard workflow. `MANIFEST.json` records the exact upstream commit,",
-    "source subpath, content digest, and license files for every snapshot.",
-    "",
-    "The snapshots are installation fallbacks, not local forks. Update them only",
-    "through an explicit stable promotion that preserves upstream content and",
-    "refreshes the manifest digests and third-party notices.",
+    ...(projected
+      ? [
+          "This directory contains OMP installation fallbacks. Retained files are",
+          "byte-identical to the stable supplier; the OMP projection omits selected",
+          "host descriptors and optional tooling. `MANIFEST.json` binds the actual",
+          "installed tree and retains the upstream source identity and attribution.",
+        ]
+      : [
+          "This directory contains unmodified snapshots of the External Skills used by",
+          "the SBTD Onboard workflow. `MANIFEST.json` records the exact upstream commit,",
+          "source subpath, content digest, and license files for every snapshot.",
+          "",
+          "The snapshots are installation fallbacks, not local forks. Update them only",
+          "through an explicit stable promotion that preserves upstream content and",
+          "refreshes the manifest digests and third-party notices.",
+        ]),
     "",
     "| Repository | License | Included notices |",
     "|---|---|---|",
@@ -566,6 +596,18 @@ async function writeSnapshot(
   const canonicalAssets = Object.keys(canonicalManifest.assets).sort();
   const { map, policySha256 } = await readOmpDistributionMap(packageRoot);
   const decisions = resolveDecisions(map, canonicalAssets);
+  if (
+    canonicalManifest.transformVersion === "p0-v5" &&
+    decisions.some(
+      ({ path, policy }) =>
+        /(?:^|\/)agents\/openai\.ya?ml$/.test(path) && policy !== "omit",
+    )
+  ) {
+    throw projectionError(
+      "PROJECTION_POLICY_INVALID",
+      "Host-specific agent descriptors require an explicit omit decision",
+    );
+  }
 
   const canonicalStableBytes = await readFile(
     join(canonicalRoot, EMBEDDED_STABLE_MANIFEST_PATH),
@@ -619,8 +661,8 @@ async function writeSnapshot(
     );
   }
 
-  // Legal inventory: stable Skills are retained as whole trees, and retained
-  // repositories keep exactly their declared license files.
+  // Stable Skills retain whole trees apart from explicit p0-v5 omissions.
+  // Every retained repository still keeps its complete license inventory.
   const outputPaths = new Set(retainedAssets.keys());
   const legalViolations: string[] = [];
   for (const [name] of Object.entries(canonicalStable.skills)) {
@@ -635,11 +677,34 @@ async function writeSnapshot(
       retainedTreeFiles.length > 0 &&
       retainedTreeFiles.length !== canonicalTreeFiles.length
     ) {
-      legalViolations.push(name);
+      const omitted = canonicalTreeFiles
+        .filter((path) => !outputPaths.has(path))
+        .map((path) => path.slice(treePrefix.length));
+      if (
+        canonicalManifest.transformVersion !== "p0-v5" ||
+        !omitted.every(
+          (path) =>
+            /^agents\/openai\.ya?ml$/.test(path) ||
+            (name === "impeccable" &&
+              [
+                "reference/hooks.md",
+                "scripts/impeccable",
+                "scripts/impeccable.cmd",
+              ].includes(path)) ||
+            (name === "shadcn" && path === "mcp.md"),
+        )
+      ) {
+        legalViolations.push(name);
+      }
     }
   }
   const { repositories: retainedRepositories, skills: retainedSkills } =
-    retainedStableSelection(canonicalStable, outputPaths);
+    retainedStableSelection(
+      canonicalStable,
+      retainedAssets,
+      canonicalAssets,
+      canonicalManifest.transformVersion,
+    );
   for (const [repositoryId, repository] of Object.entries(
     canonicalStable.repositories,
   )) {
@@ -662,7 +727,9 @@ async function writeSnapshot(
 
   // Derived KPi-owned outputs bind the retained decision set.
   const retainedStableManifest: StableManifest = {
-    schemaVersion: canonicalStable.schemaVersion,
+    // The OMP subset is an install fallback, not a replayable upstream
+    // overlay registry. The four upstream provenance fields remain bound.
+    schemaVersion: 1,
     stableSet: canonicalStable.stableSet,
     promotedAt: canonicalStable.promotedAt,
     repositories: retainedRepositories,
@@ -672,7 +739,22 @@ async function writeSnapshot(
     `${JSON.stringify(retainedStableManifest, null, 2)}\n`,
     "utf8",
   );
-  const retainedStableNotices = renderRetainedStableNotices(retainedRepositories);
+  const projectedV5 = canonicalManifest.transformVersion === "p0-v5";
+  const retainedStableNotices = renderRetainedStableNotices(
+    retainedRepositories,
+    projectedV5,
+  );
+  const homePrefix = "onboard/runtime/templates/skills/home";
+  if (
+    outputPaths.has(`${homePrefix}/SKILL.md`) &&
+    (!outputPaths.has(`${homePrefix}/LICENSE`) ||
+      !outputPaths.has(`${homePrefix}/NOTICE`))
+  ) {
+    throw projectionError(
+      "PROJECTION_LEGAL_INVENTORY",
+      "Home requires its retained license and notice",
+    );
+  }
   const stableNoticeEntries = Object.entries(retainedRepositories)
     .map(([name, repository]) =>
       [
@@ -697,6 +779,16 @@ async function writeSnapshot(
     "- Retained license: onboard/runtime/LICENSE",
     "- Retained notice: onboard/runtime/NOTICE",
     "",
+    ...(outputPaths.has(`${homePrefix}/SKILL.md`)
+      ? [
+          "## Home Repo",
+          "",
+          "- License: Apache-2.0",
+          `- Retained license: ${homePrefix}/LICENSE`,
+          `- Retained notice: ${homePrefix}/NOTICE`,
+          "",
+        ]
+      : []),
     `## Stable External Skills (stable set ${canonicalStable.stableSet})`,
     "",
     stableNoticeEntries,
@@ -806,7 +898,14 @@ async function writeSnapshot(
     retainedProvenance,
   });
   const canonicalRuntimeMatches = [...retainedAssets.entries()]
-    .filter(([path]) => isCanonicalOnboardRuntimePackagePath(path))
+    .filter(
+      ([path, content]) =>
+        isCanonicalOnboardRuntimePackagePath(path) ||
+        (reviewedOmpPayloadDigest(path, canonicalManifest.transformVersion) !==
+          undefined &&
+          sha256(content) ===
+            reviewedOmpPayloadDigest(path, canonicalManifest.transformVersion)),
+    )
     .reduce(
       (total, [, content]) => total + countForbiddenTokenOccurrences(content),
       0,
@@ -858,8 +957,9 @@ async function writeSnapshot(
     [OMP_PROJECTION_REPORT_PATH, reportBytes] as const,
   ];
   const isApprovedCanonicalRuntime = (path: string, content: Buffer) => {
-    if (!isCanonicalOnboardRuntimePackagePath(path)) return false;
-    const approvedDigest = canonicalManifest.assets[path];
+    const approvedDigest = isCanonicalOnboardRuntimePackagePath(path)
+      ? canonicalManifest.assets[path]
+      : reviewedOmpPayloadDigest(path, canonicalManifest.transformVersion);
     return approvedDigest !== undefined && sha256(content) === approvedDigest;
   };
   // The generated metadata files embed exempt-set path strings as JSON

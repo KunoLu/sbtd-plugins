@@ -105,7 +105,7 @@ describe("Feature: Hybrid Plugin M2 组包", () => {
       "version" in packedPackage
         ? packedPackage.version
         : undefined;
-    expect(packedVersion).toBe("0.2.0-rc.4");
+    expect(packedVersion).toBe("0.2.0-rc.5");
     // Tarball-bound identity: the packed manifest must carry the widened
     // peer range and the exact development pin (Slice 3 candidate contract).
     expect(dependencySpec(packedPackage, "peerDependencies")).toBe(

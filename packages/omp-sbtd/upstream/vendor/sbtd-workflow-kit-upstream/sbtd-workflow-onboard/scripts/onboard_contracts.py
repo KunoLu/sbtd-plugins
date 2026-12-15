@@ -356,6 +356,8 @@ _DOCUMENT_KINDS: dict[str, tuple[str, str | None]] = {
     "recovery_receipt": ("recovery_receipt", "receipt_id"),
     "migration_envelope": ("migration_envelope", None),
     "recovery_envelope": ("recovery_envelope", None),
+    "global_rules_receipt": ("global_rules_receipt", "receipt_id"),
+    "global_rules_write": ("global_rules_write", None),
 }
 
 _STAGE_RECEIPT_PHASES = {
@@ -955,6 +957,30 @@ def _check_operation_ids(operation: Mapping[str, Any]) -> None:
         )
 
 
+def published_copy_state(change: Mapping[str, Any]) -> Mapping[str, Any]:
+    """Sealed copy publication: an explicit Skill projection, else the source bytes."""
+    projection = change.get("projection")
+    if projection is None:
+        return change["source_ref"]["state"]
+    return projection["state"]
+
+
+def _reject_archived_skill_projection(payload: Mapping[str, Any]) -> None:
+    """Historical seals replay physical paths. A projection would rewrite that proof."""
+    archived = payload.get("tool_versions", {}).get("graft") == ARCHIVED_GRAFT_PIN or any(
+        operation["change"]["kind"] in {"build-graft", "configure-graft"}
+        for operation in _manifest_operations(payload)
+    )
+    if not archived:
+        return
+    for operation in _manifest_operations(payload):
+        if "projection" in operation["change"]:
+            _fail(
+                "ownership-conflict",
+                "a historical installation cannot project its sealed source",
+            )
+
+
 def _check_operation(operation: Mapping[str, Any]) -> None:
     _check_operation_ids(operation)
     change_kind = operation["change"]["kind"]
@@ -963,6 +989,16 @@ def _check_operation(operation: Mapping[str, Any]) -> None:
         _fail("semantic-violation", "directory copy requires a directory resource")
     if directory and change_kind in {"copy-file", "ensure-file-block"}:
         _fail("semantic-violation", "file changes cannot target a directory resource")
+    projection = operation["change"].get("projection")
+    if projection is not None and (
+        operation["phase"] != "deploy"
+        or change_kind != "copy-directory"
+        or set(projection) != {"layout", "state"}
+        or projection["layout"] not in {"package", "skill"}
+        or projection["state"]["type"] != "directory"
+        or projection["state"] == operation["change"]["source_ref"]["state"]
+    ):
+        _fail("semantic-violation", "a Skill projection must bind a renamed directory copy")
     if change_kind in {"build-graft", "configure-graft"}:
         if operation["phase"] != "deploy":
             _fail("semantic-violation", "Graft generation is restricted to deployment")
@@ -1207,6 +1243,7 @@ def _check_operation_group(operations: list[Mapping[str, Any]]) -> None:
 
 
 def _check_manifest_payload(payload: Mapping[str, Any]) -> None:
+    _reject_archived_skill_projection(payload)
     contains = _manifest_containment(payload)
     _check_publication_items(payload["publication_decisions"]["items"], contains=contains)
     projects = payload["projects"]
@@ -2440,6 +2477,71 @@ def _check_document_id(value: Mapping[str, Any], kind: str, id_key: str | None) 
         )
 
 
+def _rules_digest(value: Any) -> bool:
+    return isinstance(value, str) and len(value) == 64 and all(char in "0123456789abcdef" for char in value)
+
+
+def _rules_file_access(access: Any) -> None:
+    """Require the permission set this host can seal and replay. No other metadata."""
+    if not isinstance(access, dict) or not isinstance(access.get("mode"), str):
+        _fail("semantic-violation", "global rules file permissions are incomplete")
+    mode = access["mode"]
+    if len(mode) != 4 or any(char not in "01234567" for char in mode):
+        _fail("semantic-violation", "global rules file permissions are incomplete")
+    keys = set(access)
+    if os.name == "nt":
+        if keys != {"mode", "windows_acl_digest"} or not _rules_digest(access.get("windows_acl_digest")):
+            _fail("semantic-violation", "global rules file permissions are incomplete")
+        return
+    if os.name != "posix" or "posix_owner" not in keys:
+        _fail("semantic-violation", "global rules file permissions are incomplete")
+    owner = access["posix_owner"]
+    if (
+        not isinstance(owner, list) or len(owner) != 2
+        or any(type(item) is not int or item < 0 for item in owner)
+    ):
+        _fail("semantic-violation", "global rules file permissions are incomplete")
+    allowed = {"mode", "posix_owner"}
+    if sys.platform == "darwin":
+        allowed.add("darwin_provenance")
+        mark = access.get("darwin_provenance")
+        if "darwin_provenance" not in keys or (mark is not None and not _rules_digest(mark)):
+            _fail("semantic-violation", "global rules file permissions are incomplete")
+    if keys != allowed:
+        _fail("semantic-violation", "global rules file permissions are incomplete")
+
+
+def _rules_access(before: Mapping[str, Any], access: Any) -> None:
+    if before.get("type") == "absent":
+        if access is not None:
+            _fail("semantic-violation", "an absent global rules target has no original permissions")
+        return
+    _rules_file_access(access)
+
+
+def _rules_paths_conflict(path: Path, other: Path) -> bool:
+    from sbtd_upgrade_paths import paths_overlap, same_directory, same_file_entry
+
+    return (
+        paths_overlap(path, other)
+        or same_file_entry(path, other)
+        or (path.name.casefold() == other.name.casefold() and same_directory(path.parent, other.parent))
+    )
+
+
+def _rules_targets_conflict(paths: list[Path]) -> bool:
+    """True when two spellings name one physical entry, or the check cannot prove they differ."""
+    for index, path in enumerate(paths):
+        for other in paths[:index]:
+            try:
+                same = _rules_paths_conflict(path, other)
+            except (ContractError, OSError):
+                return True
+            if same:
+                return True
+    return False
+
+
 def validate_document(value: Any, kind: str, *, for_execution: bool = False) -> Any:
     """Schema, semantic-invariant and canonical-ID validation for one document."""
     def_name, id_key = _kind_info(kind)
@@ -2511,7 +2613,29 @@ def validate_document(value: Any, kind: str, *, for_execution: bool = False) -> 
         _check_recovery_plan_payload(value["payload"])
     elif kind == "recovery_receipt":
         _check_recovery_receipt_payload(value["payload"])
-    else:
+    elif kind == "global_rules_receipt":
+        paths: list[Path] = []
+        targets = record["targets"]
+        for item in targets:
+            path = Path(item["target"])
+            if (
+                not path.is_absolute() or ".." in path.parts or path in paths
+                or len(item["parent"]) != len(path.parents)
+                or item["before"]["checksum"] == record["sha256"]
+                or (item["platform"] == "explicit" and len(targets) != 1)
+            ):
+                _fail("semantic-violation", "invalid scope or identity for global rules receipt")
+            _rules_access(item["before"], item.get("access"))
+            paths.append(path)
+        if _rules_targets_conflict(paths):
+            _fail("semantic-violation", "invalid scope or identity for global rules receipt")
+    elif kind == "global_rules_write":
+        if "error" in value:
+            if "access" in value or "stamp" in value:
+                _fail("semantic-violation", "a failed global rules write has no publication proof")
+        else:
+            _rules_file_access(value.get("access"))
+    elif kind != "global_rules_write":
         _check_envelope(value, kind)
     _check_document_id(value, kind, id_key)
     return value
@@ -2833,7 +2957,7 @@ def _bind_resource_states_and_backups(
             if publication is not None:
                 change = operation["change"]
                 if change["kind"] in {"copy-file", "copy-directory"}:
-                    valid_publication = publication["state"] == change["source_ref"]["state"]
+                    valid_publication = publication["state"] == published_copy_state(change)
                 elif phase == "apply" and (
                     change["kind"] == "ensure-file-block"
                     or (change["kind"] == "remove" and selector != "whole-resource"
@@ -2858,9 +2982,14 @@ def _bind_resource_states_and_backups(
             if result["before"]["type"] not in {"absent", expected}:
                 _fail("binding-violation", "successful before-state has the wrong type")
             if operation["change"]["kind"] in {"copy-file", "copy-directory"} and (
-                result["after"] != operation["change"]["source_ref"]["state"]
+                result["after"] != published_copy_state(operation["change"])
             ):
-                _fail("binding-violation", "successful copy differs from its source")
+                _fail(
+                    "binding-violation",
+                    "successful copy differs from its sealed publication"
+                    if "projection" in operation["change"]
+                    else "successful copy differs from its source",
+                )
             if operation["change"]["kind"] == "migrate-developer":
                 content = f"name={operation['change']['name']}\n".encode()
                 expected_identity = {
@@ -4708,3 +4837,123 @@ def write_json_response(value: Any, stream: Any = None) -> str:
     out = sys.stdout if stream is None else stream
     out.write(text + "\n")
     return text
+
+
+_CATALOG_ENTRY_REQUIRED = frozenset({"id", "kind", "source", "targetRole"})
+_CATALOG_ENTRY_OPTIONAL = frozenset({"manualOnly", "installScope"})
+_CATALOG_INSTALL_SCOPES = frozenset({"workspace", "user-global"})
+_CATALOG_ID = re.compile(r"(agent|project|skill|omp-command):[a-z0-9][a-z0-9-]*")
+_CATALOG_ABS_PREFIX = re.compile(r"^(?:[A-Za-z]:[\\/]|[\\/])")
+_CATALOG_PARENT_SEGMENT = re.compile(r"(^|[\\/])\.\.([\\/]|$)")
+_CATALOG_REPOSITORY_URL = re.compile(r"https://[^/?#\s]+/(?:[^/?#\s]+/)*[^/?#\s]+/?")
+_CATALOG_KIND_CONTRACTS: dict[str, tuple[str, frozenset[str]]] = {
+    "agent-template": (
+        "agent:",
+        frozenset({"codex-global-agents", "project-agents"}),
+    ),
+    "project-template": ("project:", frozenset({"project-gitignore"})),
+    "bundled-skill": (
+        "skill:",
+        frozenset({"skill", "skill:sbtd-workflow-onboard"}),
+    ),
+    "external-skill": ("skill:", frozenset({"external-skill"})),
+    "omp-command": ("omp-command:", frozenset({"omp-command"})),
+}
+
+
+def _catalog_relative_path_error(value: object, field: str) -> str | None:
+    if not isinstance(value, str) or not value:
+        return f"{field} must be a non-empty relative path"
+    if (
+        Path(value).is_absolute()
+        or _CATALOG_ABS_PREFIX.match(value) is not None
+        or _CATALOG_PARENT_SEGMENT.search(value) is not None
+    ):
+        return f"{field} must be a relative path contained by its root: {value}"
+    return None
+
+
+def _catalog_external_source_error(value: object, entry_id: str) -> str | None:
+    if not isinstance(value, dict) or set(value) != {"repo", "subpath", "aliases"}:
+        return f"SBTD Onboard external source is invalid for {entry_id}"
+    repo = value.get("repo")
+    if not isinstance(repo, str) or _CATALOG_REPOSITORY_URL.fullmatch(repo) is None:
+        return (
+            "SBTD Onboard external source repo must be a valid HTTPS "
+            f"repository URL for {entry_id}"
+        )
+    subpath_error = _catalog_relative_path_error(
+        value.get("subpath"), f"SBTD Onboard external source subpath for {entry_id}"
+    )
+    if subpath_error is not None:
+        return subpath_error
+    aliases = value.get("aliases")
+    if (
+        not isinstance(aliases, list)
+        or not aliases
+        or any(not isinstance(alias, str) or not alias for alias in aliases)
+    ):
+        return f"SBTD Onboard external source is invalid for {entry_id}"
+    if len(aliases) != len(set(aliases)):
+        return f"SBTD Onboard external source is invalid for {entry_id}"
+    return None
+
+
+def catalog_entry_error(entry: Mapping[str, Any]) -> str | None:
+    """Lexical catalog-entry diagnostic, or None when the entry is valid.
+
+    No filesystem or install check. Duplicate ids across entries are the
+    caller's job. ``installScope`` membership is tested only for ``str`` so a
+    list or dict does not raise. Returned text keeps the onboard diagnostic
+    families: ``relative path``, ``valid HTTPS repository URL``,
+    ``does not match kind``, and ``target role``.
+    """
+    if not isinstance(entry, Mapping):
+        return "SBTD Onboard catalog entries must be objects"
+    keys = set(entry)
+    if (
+        not _CATALOG_ENTRY_REQUIRED
+        <= keys
+        <= _CATALOG_ENTRY_REQUIRED | _CATALOG_ENTRY_OPTIONAL
+    ):
+        return "SBTD Onboard catalog entries have invalid fields"
+    entry_id = entry["id"]
+    kind = entry["kind"]
+    if not isinstance(entry_id, str) or _CATALOG_ID.fullmatch(entry_id) is None:
+        return f"SBTD Onboard catalog entry id is invalid: {entry_id}"
+    if not isinstance(kind, str):
+        return f"SBTD Onboard catalog kind is invalid for {entry_id}"
+    contract = _CATALOG_KIND_CONTRACTS.get(kind)
+    if contract is None:
+        return f"SBTD Onboard catalog kind is invalid for {entry_id}"
+    prefix, roles = contract
+    if not entry_id.startswith(prefix):
+        return f"SBTD Onboard catalog id does not match kind {kind}: {entry_id}"
+    target_role = entry["targetRole"]
+    if not isinstance(target_role, str) or target_role not in roles:
+        return (
+            f"SBTD Onboard catalog target role is invalid for {entry_id}: {target_role}"
+        )
+    source = entry["source"]
+    if kind == "external-skill":
+        source_error = _catalog_external_source_error(source, entry_id)
+        if source_error is not None:
+            return source_error
+    else:
+        path_error = _catalog_relative_path_error(
+            source, f"SBTD Onboard catalog source for {entry_id}"
+        )
+        if path_error is not None:
+            return path_error
+    if "manualOnly" in entry and type(entry["manualOnly"]) is not bool:
+        return "SBTD Onboard catalog entries have invalid fields"
+    if "installScope" in entry:
+        scope = entry["installScope"]
+        if not isinstance(scope, str) or scope not in _CATALOG_INSTALL_SCOPES:
+            return "SBTD Onboard catalog entries have invalid fields"
+    return None
+
+
+def catalog_entry_fields_valid(entry: Mapping[str, Any]) -> bool:
+    """True when ``catalog_entry_error(entry)`` is None."""
+    return catalog_entry_error(entry) is None

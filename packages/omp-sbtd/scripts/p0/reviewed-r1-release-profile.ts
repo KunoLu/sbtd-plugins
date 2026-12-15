@@ -1,3 +1,76 @@
+import { stagedV230LegalProfile } from "./staged-old-legal-profile.ts";
+
+// Exact v2.3.0 seal; the staged profile supplies the fixed path-to-license mapping.
+export const reviewedV230ReleaseProfile = {
+  ...{
+    rootSha256:
+      "02f0b8991f8acaa5b7abb0371d6cea90aecffc91b349cae76a3bd4451e566d68",
+    rawLedgerSha256:
+      "e72cdfda274ae4246bf7cb1304915e963667c184d486521f9ae4079596449b0d",
+    semanticLedgerSha256:
+      "7937868c77b6b6164346838e634c6cba415ef2345f7624f58f7430fe13d533df",
+    noticeSha256:
+      "bef46e91b9e62d9d003966be5823f2dfb6ff445aa980e55a0e97e8e8b6615aee",
+    canonical: {
+      sourceId: "sbtd-workflow-kit-upstream",
+      canonicalSourceUri: "https://github.com/KunoLu/640-skills",
+      resolvedRevision: "29c001ada4f97d0bdc90dbbc6824543b325efd49",
+      sourceTreeSha256:
+        "52fabe77f3b82ecc4c343f5958de4b8aa887b79292397aab05f92c826cd0820a",
+      transformVersion: "p0-v5",
+      manifestSha256:
+        "1a6076b82ed773e76377a7704c9e148e45e9e3802ed5f051709d754970f4b654",
+      generatedSha256:
+        "f1c8764b56e49f5544aa7ccb4209f21248578083b0540c117861a6710afcd770",
+    },
+    projection: {
+      policyVersion: 1,
+      policySha256:
+        "ed18177cc1cebab60c629b648d8f80f21676f1928a5c982c2024e3be2d56f27a",
+      decisionsSha256:
+        "73d36617b1a49f85c8429a69e6c768302a471c3f92527d610fcacfc63ccd2c04",
+      counts: {
+        included: 287,
+        omitted: 38,
+        replaced: 9,
+      },
+    },
+    overlays: {
+      "AGENTS.global.md":
+        "bf51f1964cf40b8b65a12c6b5ce296ff0481f4ba3afd5d0fe711b4f4af2c5a56",
+      "AGENTS.project-root.md":
+        "1377279c06fcd33c2351525ec5563160f458d0d65545052a9e5c389f1fe6ba4b",
+      "onboard/runtime/catalog.json":
+        "14320cb01efc7f3ad8c4f71d4500179f9382fd0c3a5e963a4ad8382b804c88f7",
+      "onboard/runtime/catalog.schema.json":
+        "e5d5c6585b31e992529d60ce40d5c6dcc0cc867b5f2b746d94895e522a41ea1a",
+      "onboard/runtime/SKILL.md":
+        "5098f99870b60a60d8c527b1f477bf3a4bc2b2dfc301ebf80dd5abec1b296f5c",
+      "onboard/runtime/templates/project/gitignore.template":
+        "d4647600f25f6db1b0970b321bcd9f466d078f300aae08adbdb0ffdc6f90a803",
+      "onboard/runtime/templates/skills/gherkin-bdd/references/sync.md":
+        "775b6f3f47259f11be9f6bdc788aa7be365a7c3b01e02d6a2c446f5f0c9efb0c",
+      "onboard/runtime/templates/skills/seo-geo/examples/opc-skills-case-study.md":
+        "ee8dabb4ea8d661efe067ae4760c90e6290672b67997d681e9ff579499a425a4",
+      "onboard/runtime/templates/skills/seo-geo/references/schema-templates.md":
+        "c2108f6c0ffc6d92ee3204685a7ba2b45ddb57c2d84e53c3ef195a97395d0fc1",
+    },
+  },
+  ledger: {
+    schemaVersion: 1,
+    stableSet: "2026-12-11.1",
+    promotedAt: "2026-12-11",
+    repositories: stagedV230LegalProfile.ledger.repositories,
+    skills: stagedV230LegalProfile.ledger.skills,
+  },
+  assetLicenses: Object.fromEntries(
+    Object.entries(stagedV230LegalProfile.assets).map(([path, asset]) => [
+      path,
+      asset.license,
+    ]),
+  ),
+} as const;
+
 // One finite R1 identity, independently reviewed in
 // reviewy-r1-two-skills-review-20261121.md §§2–3/5. No candidate-generated trust.
 // Frozen inputs: cloud-r1-two-skills-20261121-2133 new-output-identities.json

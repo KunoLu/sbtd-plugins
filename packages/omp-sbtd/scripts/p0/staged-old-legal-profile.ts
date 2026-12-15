@@ -11,9 +11,11 @@ export interface StagedLegalAsset {
 interface StagedLegalRepository {
   readonly url: string;
   readonly revision: string;
-  readonly license: "MIT";
+  readonly license: "Apache-2.0" | "MIT";
+  readonly upstreamBaseTag?: string;
+  readonly syncedAt?: string;
   readonly licenseFiles: readonly {
-    readonly source: "LICENSE";
+    readonly source: "LICENSE" | "LICENSE.md" | "NOTICE.md";
     readonly stablePath: string;
   }[];
 }
@@ -23,6 +25,8 @@ interface StagedLegalSkill {
   readonly sourceSubpath: string;
   readonly stablePath: string;
   readonly treeSha256: string;
+  readonly upstreamTreeSha256?: string;
+  readonly overlayId?: string | null;
 }
 
 export interface StagedOldLegalProfile {
@@ -3614,3 +3618,1688 @@ export function getStagedV220LegalProfile(): StagedOldLegalProfile {
   };
   return cachedV220Profile;
 }
+
+// Fixed v2.3.0 inventory reviewed against the locked supplier and OMP decisions.
+export const stagedV230LegalProfile: StagedOldLegalProfile = {
+  canonical: {
+    sourceId: "sbtd-workflow-kit-upstream",
+    canonicalSourceUri: "https://github.com/KunoLu/640-skills",
+    transformVersion: "p0-v5",
+  },
+  assets: {
+    "AGENTS.global.md": { owner: "first-party", license: "Apache-2.0" },
+    "AGENTS.project-omp.md": { owner: "first-party", license: "Apache-2.0" },
+    "AGENTS.project-root.md": { owner: "first-party", license: "Apache-2.0" },
+    "catalog.json": { owner: "first-party", license: "Apache-2.0" },
+    LICENSE: {
+      owner: "first-party",
+      license: "Apache-2.0",
+      sha256:
+        "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    },
+    "onboard/runtime/assets/external-skills/notices/platform-design-skills-LICENSE":
+      {
+        owner: "platform-design-skills",
+        license: "MIT",
+        sha256:
+          "1126322e2cc8d165adc4c792eeb195717de2bcc7b39be1ce77959d78e87ef685",
+      },
+    "onboard/runtime/assets/external-skills/stable/licenses/impeccable-LICENSE":
+      {
+        owner: "impeccable",
+        license: "Apache-2.0",
+        sha256:
+          "02bb8c3b4e70190e3986c0404ad2fd8d639b4f534252d82379cc1b502b6d1812",
+      },
+    "onboard/runtime/assets/external-skills/stable/licenses/impeccable-NOTICE.md":
+      {
+        owner: "impeccable",
+        license: "Apache-2.0",
+        sha256:
+          "8c71f64b2cfcfedcb927ae7e3ef2220279f5c516611d3f5487b291add8cc1308",
+      },
+    "onboard/runtime/assets/external-skills/stable/licenses/mattpocock-skills-LICENSE":
+      {
+        owner: "mattpocock-skills",
+        license: "MIT",
+        sha256:
+          "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5",
+      },
+    "onboard/runtime/assets/external-skills/stable/licenses/ponytail-LICENSE": {
+      owner: "ponytail",
+      license: "MIT",
+      sha256:
+        "fb1bc6909ac3ef82d5c22106e32ef682b0cff66788fa915fb9b53b15c9d2f3ab",
+    },
+    "onboard/runtime/assets/external-skills/stable/licenses/shadcn-ui-LICENSE.md":
+      {
+        owner: "shadcn-ui",
+        license: "MIT",
+        sha256:
+          "1564074e13439397221ffd522e2e504d56561994a23d371aa5e3ad43e4f5423f",
+      },
+    "onboard/runtime/assets/external-skills/stable/MANIFEST.json": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/assets/external-skills/stable/skills/codebase-design/DEEPENING.md":
+      {
+        owner: "mattpocock-skills",
+        license: "MIT",
+        sha256:
+          "f3dd099ce99289bd213914d8ee3e2429b78309c3957ca4583f7659551b1d53c1",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/codebase-design/DESIGN-IT-TWICE.md":
+      {
+        owner: "mattpocock-skills",
+        license: "MIT",
+        sha256:
+          "c222ab5a82e0405672eb9062d62496139a08828e45d07fc5f18e4952c10fac1a",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/codebase-design/SKILL.md":
+      {
+        owner: "mattpocock-skills",
+        license: "MIT",
+        sha256:
+          "2c20617f87ec8af6a434859f381b2f061a69b530444e74eb39e78bb016a6d1e2",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/diagnosing-bugs/scripts/hitl-loop.template.sh":
+      {
+        owner: "mattpocock-skills",
+        license: "MIT",
+        sha256:
+          "35103539fc36873eea36074769ad454f9379d6fc8b2dc0e26ce987fd3bfe5503",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/diagnosing-bugs/SKILL.md":
+      {
+        owner: "mattpocock-skills",
+        license: "MIT",
+        sha256:
+          "2c7bac2d30653ca409790cf33b047722ce9f5f87620f1178f3837d5178421292",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/domain-modeling/ADR-FORMAT.md":
+      {
+        owner: "mattpocock-skills",
+        license: "MIT",
+        sha256:
+          "76f8be226ec34c6dbc298f6cdecade75f012b30001ff13cf0ca3a620761656b4",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/domain-modeling/GLOSSARY-FORMAT.md":
+      {
+        owner: "mattpocock-skills",
+        license: "MIT",
+        sha256:
+          "479bb4d9cae0ef5cca8fa23ffb5ed5b1b93b41490878315551ceb0c727146cb6",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/domain-modeling/SKILL.md":
+      {
+        owner: "mattpocock-skills",
+        license: "MIT",
+        sha256:
+          "d0ad21ef16c6d77ef309b24916c4a0fa38f54fed61b9ec07d31e6f26ac967092",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/grill-me/SKILL.md": {
+      owner: "mattpocock-skills",
+      license: "MIT",
+      sha256:
+        "23b80bb24750f5c513dd6328184066af68dd8c02faf7b31571523b898710d8ea",
+    },
+    "onboard/runtime/assets/external-skills/stable/skills/grill-with-docs/SKILL.md":
+      {
+        owner: "mattpocock-skills",
+        license: "MIT",
+        sha256:
+          "ba6ce77291125459a62222a559b04c40de3a2268767ed70a1cd5a4b24e114ed9",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/grilling/SKILL.md": {
+      owner: "mattpocock-skills",
+      license: "MIT",
+      sha256:
+        "f0596f6b01bf15857a2f237f1243cb70e38663d6bf44f13955c83fb0263ca5bb",
+    },
+    "onboard/runtime/assets/external-skills/stable/skills/handoff/SKILL.md": {
+      owner: "mattpocock-skills",
+      license: "MIT",
+      sha256:
+        "c03a9e1f0200943e38ec59474a49d0ea1f45cf1f58da005c10a4110dd57d0e33",
+    },
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/adapt.md":
+      {
+        owner: "impeccable",
+        license: "Apache-2.0",
+        sha256:
+          "ea9dfb9576f5f6566d488e3f2b9b3770e974e2b4b05d6e69724898f1e16845dd",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/adapt.native.md":
+      {
+        owner: "impeccable",
+        license: "Apache-2.0",
+        sha256:
+          "acbeecbcbf6558d438ed4aec6b85027d72587bf181b8ae12d4dfbe8dce62e9a5",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/android.md":
+      {
+        owner: "impeccable",
+        license: "Apache-2.0",
+        sha256:
+          "43780abcf10ac12a569d98001ae38af2b337727a0f7ce66268246ac1d54b5d34",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/animate.md":
+      {
+        owner: "impeccable",
+        license: "Apache-2.0",
+        sha256:
+          "b467d90181135f8cc59fec6a412ddcdea6d36606afdac8ca032cbfe61651301a",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/audit.md":
+      {
+        owner: "impeccable",
+        license: "Apache-2.0",
+        sha256:
+          "43b2f27358eb793bcccec84727ecfa42dcc06ca688af1b125b95edf3b4c55aac",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/audit.native.md":
+      {
+        owner: "impeccable",
+        license: "Apache-2.0",
+        sha256:
+          "6c32b6c349d3b5e2420a80f3bcbc7561083513908e90095efb41f0ad766c9e84",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/bolder.md":
+      {
+        owner: "impeccable",
+        license: "Apache-2.0",
+        sha256:
+          "7c8a1bc801a49c2c2e51765bb663d5b8bc5b3cd0021876844a5ded9e07c780cc",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/clarify.md":
+      {
+        owner: "impeccable",
+        license: "Apache-2.0",
+        sha256:
+          "6c382f8283756e8a693d832b750f7e4cbff1ca5bdcc3825b2b4ef4da9f21876a",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/colorize.md":
+      {
+        owner: "impeccable",
+        license: "Apache-2.0",
+        sha256:
+          "d1fbd55074abb2251bdaa03749d34acc42c38e46e47549f18f5848df57d43c42",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/component-review.md":
+      {
+        owner: "impeccable",
+        license: "Apache-2.0",
+        sha256:
+          "7780461422046ea2d7ae8b62558cbcb2a32a3c8160af8f1cb16f3c434abc00bc",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/craft-floor.md":
+      {
+        owner: "impeccable",
+        license: "Apache-2.0",
+        sha256:
+          "bec99599dca08d32171311d750fbeb665e50bdf4d6ef28298623f7881b4a8cd0",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/craft.md":
+      {
+        owner: "impeccable",
+        license: "Apache-2.0",
+        sha256:
+          "9205e222bc6565b37fb504ceec93233c2d2a456802b69d16e6b1c44723907c4c",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/critique-rubric.md":
+      {
+        owner: "impeccable",
+        license: "Apache-2.0",
+        sha256:
+          "ba070404e3f61c62b40c25a5d096b803825408de12a0fbb559b1587c89692866",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/critique.md":
+      {
+        owner: "impeccable",
+        license: "Apache-2.0",
+        sha256:
+          "d1f23ff70a030ff55d839ec829e7cb551e0e7d5dfd1f394e2dd210c40f6b543a",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/degraded/asset-producer.md":
+      {
+        owner: "impeccable",
+        license: "Apache-2.0",
+        sha256:
+          "d9e6cf59768bd442c43cd5e06823928ba8b9cc72b1fd19c86ccd80765549d119",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/degraded/documenter.md":
+      {
+        owner: "impeccable",
+        license: "Apache-2.0",
+        sha256:
+          "5a175082e1357b20cbf25c965e18b520700aa441d9fdb76757cc43fc590b9305",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/degraded/finish-reviewer.md":
+      {
+        owner: "impeccable",
+        license: "Apache-2.0",
+        sha256:
+          "905e318d3664baae7ac01afa8d52446e8e9aff92ed549a582cd71f6569411ae9",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/degraded/manual-edit-applier.md":
+      {
+        owner: "impeccable",
+        license: "Apache-2.0",
+        sha256:
+          "b154f8c87b6b9fb824ccb37691acf2e08f8aab5e554317736d11089b169fe179",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/degraded/motion-reviewer.md":
+      {
+        owner: "impeccable",
+        license: "Apache-2.0",
+        sha256:
+          "363003cd992724abdec08c30d54e79e33829d1938b5f875a7770be98d15e043f",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/delight.md":
+      {
+        owner: "impeccable",
+        license: "Apache-2.0",
+        sha256:
+          "56500b1f9d2fcec8324d7f448d813048b5831a46d3feeb1055bd3eb17ec3660f",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/distill.md":
+      {
+        owner: "impeccable",
+        license: "Apache-2.0",
+        sha256:
+          "a5702d46b5a17a38c555044439c2e76585848ee8c5a74b8470fa5de06aaa03f8",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/doctor.md":
+      {
+        owner: "impeccable",
+        license: "Apache-2.0",
+        sha256:
+          "7a2a50c7006e69bf392ea8614b09343aad1ab76896007d13513853cedea87011",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/document.md":
+      {
+        owner: "impeccable",
+        license: "Apache-2.0",
+        sha256:
+          "128e9c4aa7fe727d0472c9911a55caea70f0d31419fd6a6d33f4558abef62992",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/extract.md":
+      {
+        owner: "impeccable",
+        license: "Apache-2.0",
+        sha256:
+          "29044a3df6598786b2f9023af89aa6683b9745b7cd9a0c89386da2d0e50e0166",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/generate.md":
+      {
+        owner: "impeccable",
+        license: "Apache-2.0",
+        sha256:
+          "131969d6ce85d169cdc0f389b8fd990b8615b3c9a799d9c8b9b34f547be36966",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/harden.md":
+      {
+        owner: "impeccable",
+        license: "Apache-2.0",
+        sha256:
+          "98244db22d907a134cac0c94ffb829ba480ba61cfac67ae155ac2f46444da7c9",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/init.md":
+      {
+        owner: "impeccable",
+        license: "Apache-2.0",
+        sha256:
+          "3c1796752131a680d6dc8ab4a19daca5b6b860057f071c07f6b73af1891212bc",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/ios.md":
+      {
+        owner: "impeccable",
+        license: "Apache-2.0",
+        sha256:
+          "40c87038b5f75147a5952a96237acf312a327bf70c1bcd8e0a5f064625ae9668",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/layout.md":
+      {
+        owner: "impeccable",
+        license: "Apache-2.0",
+        sha256:
+          "1d6d2658482b7e2df0c4d27b1b29c5195f0803b402278b96590598f4d3e57aa7",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/live-setup.md":
+      {
+        owner: "impeccable",
+        license: "Apache-2.0",
+        sha256:
+          "fceb33b230981ccde3b65fbf56d25b9d7e01add2a94a2d1d66999c8f82a8802c",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/live.md":
+      {
+        owner: "impeccable",
+        license: "Apache-2.0",
+        sha256:
+          "747b014dcddc1b5c425b59595493bb302bd4ed513e4c4f71235988d6f2eff022",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/mode-operate.md":
+      {
+        owner: "impeccable",
+        license: "Apache-2.0",
+        sha256:
+          "7a52dd7a94ee75f6ae89542c86a1b6e1d306812b16e0d9dbf12d4acad44d148b",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/mode-persuade.md":
+      {
+        owner: "impeccable",
+        license: "Apache-2.0",
+        sha256:
+          "21e78c8a77badb3f83290cd4577ed3b24bd4dd3b57136d7da75733d4f3ee9ac0",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/mode-read.md":
+      {
+        owner: "impeccable",
+        license: "Apache-2.0",
+        sha256:
+          "a569989e6a3d6453b4c45e9474e162a15cc54e11732ac6baa7990a6e7cccc0b5",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/new-work-comp.md":
+      {
+        owner: "impeccable",
+        license: "Apache-2.0",
+        sha256:
+          "d1b29ced49d59cbf01986fed1e9e9dd5e5a3eb47a7e5b24051c270cb7749ff67",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/new-work-world.md":
+      {
+        owner: "impeccable",
+        license: "Apache-2.0",
+        sha256:
+          "eaadf23c79c979094ff4535aab92c0598bb2f216a42045fe5823a7a4d9e9cfd3",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/new-work.md":
+      {
+        owner: "impeccable",
+        license: "Apache-2.0",
+        sha256:
+          "12fe90b88a3cef55de871e218a0fd2828298a6b8b9b66d4d037be9264a10f5a3",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/onboard.md":
+      {
+        owner: "impeccable",
+        license: "Apache-2.0",
+        sha256:
+          "9fa9e5cd55b00cc17ddf0d8053b8f238ad833d0d4527933257d9f1622833c8de",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/operate.md":
+      {
+        owner: "impeccable",
+        license: "Apache-2.0",
+        sha256:
+          "66db3c97508195074f8dbaee1bf964dc69424c99d3d0ac2b65bc8ceac966e37f",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/optimize.md":
+      {
+        owner: "impeccable",
+        license: "Apache-2.0",
+        sha256:
+          "7ecc07226fa99b198eba37ea57f3c3e2465a80cc65093f0098dc888f7ee27273",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/overdrive.md":
+      {
+        owner: "impeccable",
+        license: "Apache-2.0",
+        sha256:
+          "3dcde0d10ba7098b8fc10557663ec10af3505d72cb78282e9a9168ade0ef1009",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/polish.md":
+      {
+        owner: "impeccable",
+        license: "Apache-2.0",
+        sha256:
+          "fb3803c221e12829551a48660e03df8282467ed02e733f18e44a612ef7aa50a0",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/quieter.md":
+      {
+        owner: "impeccable",
+        license: "Apache-2.0",
+        sha256:
+          "51592b206ae91048701d221391a1ecd9011c6a103ecf8f2c29d7c0896198ecf5",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/region-map.md":
+      {
+        owner: "impeccable",
+        license: "Apache-2.0",
+        sha256:
+          "5c0d1dca9ab72c3ae4a0ea728d6acecf8af980a5b7defa1c7a3924992b62f69a",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/routing.md":
+      {
+        owner: "impeccable",
+        license: "Apache-2.0",
+        sha256:
+          "6173b2b8c5a36d9768ee40178bc93a97b66a6d07791d90f213ad026c28d112a2",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/shape.md":
+      {
+        owner: "impeccable",
+        license: "Apache-2.0",
+        sha256:
+          "e037e5165c316255fde107dadfbdd34aaf9064941c751a066bf57014d48e2317",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/typeset.md":
+      {
+        owner: "impeccable",
+        license: "Apache-2.0",
+        sha256:
+          "9f1ba0efbe234b905f11b30bcd71249b007dd26c4669ce5f1accf91df7d3646b",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/visualize.md":
+      {
+        owner: "impeccable",
+        license: "Apache-2.0",
+        sha256:
+          "5e8841aa74622ca939e95ccf004080a7f588229bc83ce0adf2c53a7f7c423ae8",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/scripts/command-metadata.json":
+      {
+        owner: "impeccable",
+        license: "Apache-2.0",
+        sha256:
+          "c6dcbeed7f13152205ca022c8f24d08683770835083f0a7325261c1c2d5f215c",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/scripts/data/font-index-failures.json":
+      {
+        owner: "impeccable",
+        license: "Apache-2.0",
+        sha256:
+          "835f19a0a3812f3652dd6979a2ce5597f654fd01f26e1b420b92d5f42b997ce4",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/scripts/data/font-index.json":
+      {
+        owner: "impeccable",
+        license: "Apache-2.0",
+        sha256:
+          "47edbdfaf27073c47033d1ac7dfee881be49e2dcbda7671d1157300481dde6da",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/scripts/engine-checksums.txt":
+      {
+        owner: "impeccable",
+        license: "Apache-2.0",
+        sha256:
+          "0f62be98c57525e90bf2775264b24c0fb2d672359c44b904893b1aed03df0a6e",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/scripts/live-browser-dom.js":
+      {
+        owner: "impeccable",
+        license: "Apache-2.0",
+        sha256:
+          "4b379aff87ce0f485008a2b6a0dc711d00a869f5cf0ec2459279d6364fbf0c9e",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/scripts/live-browser-ignores.js":
+      {
+        owner: "impeccable",
+        license: "Apache-2.0",
+        sha256:
+          "ba8905ab865fde5162e34fc17eb80eba26cc990b319b14a6eed6ca89fd491897",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/scripts/live-browser-session.js":
+      {
+        owner: "impeccable",
+        license: "Apache-2.0",
+        sha256:
+          "e042339a54d4521fc47555b602013ed5b51410ec9d7d8878d99a526f5f237f68",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/scripts/live-browser.js":
+      {
+        owner: "impeccable",
+        license: "Apache-2.0",
+        sha256:
+          "32d7e87a6ed29afa8a46a08e086268ad20894ba9f838cf4da6fa9b1aa71b6a8b",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/scripts/modern-screenshot.umd.js":
+      {
+        owner: "impeccable",
+        license: "Apache-2.0",
+        sha256:
+          "bb36665889124a0b6e15f16045265737449c3bdcf2712cdb08af3cfa01563e2b",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/scripts/VERSION":
+      {
+        owner: "impeccable",
+        license: "Apache-2.0",
+        sha256:
+          "a7f94bf3ea19f1e365fe391914734285127f1cd84e2bdfc74c244d81774910b6",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/SKILL.md":
+      {
+        owner: "impeccable",
+        license: "Apache-2.0",
+        sha256:
+          "f89ec0cdaec4de6013de77527e142714bc1b81ad4899dbe4b759f2289f71c36e",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/ponytail-audit/SKILL.md":
+      {
+        owner: "ponytail",
+        license: "MIT",
+        sha256:
+          "8ce90339bdbb7d2908b1a7a3708db18217fbc36d25164d478ff6b684935fbe17",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/shadcn/assets/shadcn-small.png":
+      {
+        owner: "shadcn-ui",
+        license: "MIT",
+        sha256:
+          "0ecc62d682727f68fc4937eed19960c706714fa084d44f63028d611ae02bf3d7",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/shadcn/assets/shadcn.png":
+      {
+        owner: "shadcn-ui",
+        license: "MIT",
+        sha256:
+          "7d60ad6fec4d89a0d44ba5a3c9283d2fea0047af5467f9227040e20d927d39b7",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/shadcn/assets/showcase/color-pair.tsx":
+      {
+        owner: "shadcn-ui",
+        license: "MIT",
+        sha256:
+          "6028f0b677912216822fdaf76ae6b8863c429916ed4a9626b73f4de4506f8ee4",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/shadcn/assets/showcase/preview-states.css":
+      {
+        owner: "shadcn-ui",
+        license: "MIT",
+        sha256:
+          "8d9e3cec24dd01b11c5ba12196d0376a131797d9ad247ea624e66eb8bbf61b0e",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/shadcn/assets/showcase/state-matrix.tsx":
+      {
+        owner: "shadcn-ui",
+        license: "MIT",
+        sha256:
+          "07794119fe05ff735358b3f8ca30a8297617ab64dfb3901dce4d89fe5f443458",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/shadcn/cli.md": {
+      owner: "shadcn-ui",
+      license: "MIT",
+      sha256:
+        "f774a3521897a62536a9865da7b48e8e5d9bbb0a2c7699c410bce727411cabec",
+    },
+    "onboard/runtime/assets/external-skills/stable/skills/shadcn/customization.md":
+      {
+        owner: "shadcn-ui",
+        license: "MIT",
+        sha256:
+          "a19e81c78843df255e85755e52659268d793845add845b34ad8091f62bff3af9",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/shadcn/design-system-page.md":
+      {
+        owner: "shadcn-ui",
+        license: "MIT",
+        sha256:
+          "c541d661af159548744be3e27f79e7da710ab83f9afd448a4346f7ff1531d328",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/shadcn/design-system.md":
+      {
+        owner: "shadcn-ui",
+        license: "MIT",
+        sha256:
+          "24dad0d9818bea251d7e20e48ae537c2ee42847feccf3f08c025167acec3a619",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/shadcn/evals/evals.json":
+      {
+        owner: "shadcn-ui",
+        license: "MIT",
+        sha256:
+          "28800b5805110c478b354796b664b6962ce1c5c4c53e4a850f7472850222f603",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/shadcn/registry.md": {
+      owner: "shadcn-ui",
+      license: "MIT",
+      sha256:
+        "4f239be36bd2b58e17047db1ca80ab7da00e15a8b73242e5e4d50d113c4caa05",
+    },
+    "onboard/runtime/assets/external-skills/stable/skills/shadcn/rules/base-vs-radix.md":
+      {
+        owner: "shadcn-ui",
+        license: "MIT",
+        sha256:
+          "df2753285e78ae87a7495c9b0904f0af6a349c768daa87a86d77bb9312665129",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/shadcn/rules/chat.md":
+      {
+        owner: "shadcn-ui",
+        license: "MIT",
+        sha256:
+          "4b4610d487ddc9751f3cfe0c554a06560ac723fcc2460abad77a1d3c7c9a4b95",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/shadcn/rules/composition.md":
+      {
+        owner: "shadcn-ui",
+        license: "MIT",
+        sha256:
+          "6996d0c1953382579aa0427ceb6b1812e45401f601fe9203c0074e9360607507",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/shadcn/rules/forms.md":
+      {
+        owner: "shadcn-ui",
+        license: "MIT",
+        sha256:
+          "29593e14381e34626f8e0e9c15c59f3394b92a0623af6a6ec94585400123853c",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/shadcn/rules/icons.md":
+      {
+        owner: "shadcn-ui",
+        license: "MIT",
+        sha256:
+          "d4a58266648872d9ee07d0c2368843a1cb88b8253b7f528dd7bda9d68b6c2535",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/shadcn/rules/styling.md":
+      {
+        owner: "shadcn-ui",
+        license: "MIT",
+        sha256:
+          "f88fbd72dff862805b786dc7d7e4c74c83030fc278c5b97c993e4e665001798c",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/shadcn/rules/ui-sdk.md":
+      {
+        owner: "shadcn-ui",
+        license: "MIT",
+        sha256:
+          "acc2bf0736365ae8fed880d1113efbd99ee40c0992124054405f3e29b17f51df",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/shadcn/scripts/showcase-coverage.mjs":
+      {
+        owner: "shadcn-ui",
+        license: "MIT",
+        sha256:
+          "fb593e0806414d23b51354a46881f0b2873afc226bda0926a22f83cbd60af2fa",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/shadcn/SKILL.md": {
+      owner: "shadcn-ui",
+      license: "MIT",
+      sha256:
+        "b58cd1b379dc54a339fd7a02a932d9ac0944dfea779d8bdfdf69344e96092e4b",
+    },
+    "onboard/runtime/assets/external-skills/stable/skills/tdd/mocking.md": {
+      owner: "mattpocock-skills",
+      license: "MIT",
+      sha256:
+        "3ceb807fdf4a47d6a93d4d9a891e5ba6d362a6247bd08adc451feebfc17361ef",
+    },
+    "onboard/runtime/assets/external-skills/stable/skills/tdd/SKILL.md": {
+      owner: "mattpocock-skills",
+      license: "MIT",
+      sha256:
+        "5505d25bbaa8fc14a79e4d20163936958992a2995b7f1dd1d6197edc9ed722e0",
+    },
+    "onboard/runtime/assets/external-skills/stable/skills/tdd/tests.md": {
+      owner: "mattpocock-skills",
+      license: "MIT",
+      sha256:
+        "859f9e592c188fda4fc7277dd180e4ce9c7a2e13f6efe1f6f29eccc9d28c106a",
+    },
+    "onboard/runtime/assets/external-skills/stable/skills/to-spec/SKILL.md": {
+      owner: "mattpocock-skills",
+      license: "MIT",
+      sha256:
+        "50abc36b98752a57beae69f81bfe09075658a0432c1d90f353ee0a6416ea35f3",
+    },
+    "onboard/runtime/assets/external-skills/stable/skills/to-tickets/SKILL.md":
+      {
+        owner: "mattpocock-skills",
+        license: "MIT",
+        sha256:
+          "6cd757365d618c2aa1bf7196cf64da359522b7de2f54ac43574d73745ab02f95",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/writing-for-agents/SKILL-MECHANICS.md":
+      {
+        owner: "mattpocock-skills",
+        license: "MIT",
+        sha256:
+          "c768e6307c7c10728c401c213f2c4ba71c542127eeb7ad2956aabd15a0fa0059",
+      },
+    "onboard/runtime/assets/external-skills/stable/skills/writing-for-agents/SKILL.md":
+      {
+        owner: "mattpocock-skills",
+        license: "MIT",
+        sha256:
+          "2797cd0751e18875b68076a8c24eec03d575e2763a71d062eba691843a6b9b7a",
+      },
+    "onboard/runtime/assets/external-skills/stable/THIRD_PARTY_NOTICES.md": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/assets/migration-legacy-ownership.json": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/assets/migration-local-ignore.txt": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/assets/migration-paused-agents.txt": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/assets/retired-skill-fingerprints.json": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/assets/routing-approval.pub": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/assets/runtime-lineage.json": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/assets/runtime-lineage.pub": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/catalog.json": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/catalog.schema.json": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/examples/catalog.minimal.json": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/LICENSE": {
+      owner: "first-party",
+      license: "Apache-2.0",
+      sha256:
+        "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    },
+    "onboard/runtime/NOTICE": {
+      owner: "first-party",
+      license: "Apache-2.0",
+      sha256:
+        "bef46e91b9e62d9d003966be5823f2dfb6ff445aa980e55a0e97e8e8b6615aee",
+    },
+    "onboard/runtime/onboard-contracts.schema.json": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/requirements.txt": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/scripts/apply_external_overlays.py": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/scripts/onboard_arguments.py": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/scripts/onboard_contracts.py": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/scripts/onboard.py": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/scripts/sbtd_backup_retention.py": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/scripts/sbtd_cleanup_legacy.py": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/scripts/sbtd_cleanup_targets.py": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/scripts/sbtd_cleanup_upgrade.py": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/scripts/sbtd_deployment_smoke.py": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/scripts/sbtd_deployment.py": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/scripts/sbtd_external_notices.py": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/scripts/sbtd_global_agents.py": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/scripts/sbtd_handoff.py": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/scripts/sbtd_identity.py": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/scripts/sbtd_installer_omp.py": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/scripts/sbtd_language_tooling.py": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/scripts/sbtd_launcher_retirement.py": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/scripts/sbtd_migration_files.py": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/scripts/sbtd_migration_legacy.py": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/scripts/sbtd_migration_plan.py": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/scripts/sbtd_migration_verify.py": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/scripts/sbtd_migration.py": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/scripts/sbtd_omp_sources.py": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/scripts/sbtd_onboard_retirement.py": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/scripts/sbtd_probe_links.py": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/scripts/sbtd_project.py": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/scripts/sbtd_reconciliation.py": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/scripts/sbtd_recovery.py": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/scripts/sbtd_retirement_paths.py": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/scripts/sbtd_retirement_permissions.py": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/scripts/sbtd_retirement.py": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/scripts/sbtd_skill_layout.py": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/scripts/sbtd_task_document.py": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/scripts/sbtd_task_routing.py": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/scripts/sbtd_task_state.py": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/scripts/sbtd_task_sync.py": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/scripts/sbtd_trellis_uninstall.py": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/scripts/sbtd_upgrade_cli.py": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/scripts/sbtd_upgrade_hosts.py": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/scripts/sbtd_upgrade_inventory.py": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/scripts/sbtd_upgrade_paths.py": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/scripts/sbtd_upgrade.py": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/scripts/sbtd_windows_cleanup_tree.py": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/SKILL.md": { owner: "first-party", license: "Apache-2.0" },
+    "onboard/runtime/templates/agents/AGENTS.global.md": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/templates/agents/AGENTS.project.md": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/templates/project/gitignore.template": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/templates/skills/book-ddd-distilled-modeling/LICENSE": {
+      owner: "first-party",
+      license: "Apache-2.0",
+      sha256:
+        "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    },
+    "onboard/runtime/templates/skills/book-ddd-distilled-modeling/NOTICE": {
+      owner: "first-party",
+      license: "Apache-2.0",
+      sha256:
+        "8eba762aba6bfaea156420944c443c487ed36ea2471099f42dd834121f9545e4",
+    },
+    "onboard/runtime/templates/skills/book-ddd-distilled-modeling/SKILL.md": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/templates/skills/book-ddia-data-design/LICENSE": {
+      owner: "first-party",
+      license: "Apache-2.0",
+      sha256:
+        "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    },
+    "onboard/runtime/templates/skills/book-ddia-data-design/NOTICE": {
+      owner: "first-party",
+      license: "Apache-2.0",
+      sha256:
+        "8eba762aba6bfaea156420944c443c487ed36ea2471099f42dd834121f9545e4",
+    },
+    "onboard/runtime/templates/skills/book-ddia-data-design/SKILL.md": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/templates/skills/book-legacy-change-safety/LICENSE": {
+      owner: "first-party",
+      license: "Apache-2.0",
+      sha256:
+        "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    },
+    "onboard/runtime/templates/skills/book-legacy-change-safety/NOTICE": {
+      owner: "first-party",
+      license: "Apache-2.0",
+      sha256:
+        "8eba762aba6bfaea156420944c443c487ed36ea2471099f42dd834121f9545e4",
+    },
+    "onboard/runtime/templates/skills/book-legacy-change-safety/SKILL.md": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/templates/skills/book-refactoring-pass/LICENSE": {
+      owner: "first-party",
+      license: "Apache-2.0",
+      sha256:
+        "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    },
+    "onboard/runtime/templates/skills/book-refactoring-pass/NOTICE": {
+      owner: "first-party",
+      license: "Apache-2.0",
+      sha256:
+        "8eba762aba6bfaea156420944c443c487ed36ea2471099f42dd834121f9545e4",
+    },
+    "onboard/runtime/templates/skills/book-refactoring-pass/SKILL.md": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/templates/skills/book-release-readiness/LICENSE": {
+      owner: "first-party",
+      license: "Apache-2.0",
+      sha256:
+        "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    },
+    "onboard/runtime/templates/skills/book-release-readiness/NOTICE": {
+      owner: "first-party",
+      license: "Apache-2.0",
+      sha256:
+        "8eba762aba6bfaea156420944c443c487ed36ea2471099f42dd834121f9545e4",
+    },
+    "onboard/runtime/templates/skills/book-release-readiness/SKILL.md": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/templates/skills/gherkin-bdd/LICENSE": {
+      owner: "first-party",
+      license: "Apache-2.0",
+      sha256:
+        "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    },
+    "onboard/runtime/templates/skills/gherkin-bdd/NOTICE": {
+      owner: "first-party",
+      license: "Apache-2.0",
+      sha256:
+        "8eba762aba6bfaea156420944c443c487ed36ea2471099f42dd834121f9545e4",
+    },
+    "onboard/runtime/templates/skills/gherkin-bdd/references/ingest.md": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/templates/skills/gherkin-bdd/references/language.md": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/templates/skills/gherkin-bdd/references/scenarios.md": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/templates/skills/gherkin-bdd/references/sync.md": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/templates/skills/gherkin-bdd/SKILL.md": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/templates/skills/home/assets/templates/AGENTS.home.md.template":
+      { owner: "first-party", license: "Apache-2.0" },
+    "onboard/runtime/templates/skills/home/assets/templates/CLAUDE.home.md.template":
+      { owner: "first-party", license: "Apache-2.0" },
+    "onboard/runtime/templates/skills/home/assets/templates/repo-group.md.template":
+      { owner: "first-party", license: "Apache-2.0" },
+    "onboard/runtime/templates/skills/home/LICENSE": {
+      owner: "first-party",
+      license: "Apache-2.0",
+      sha256:
+        "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    },
+    "onboard/runtime/templates/skills/home/NOTICE": {
+      owner: "first-party",
+      license: "Apache-2.0",
+      sha256:
+        "8eba762aba6bfaea156420944c443c487ed36ea2471099f42dd834121f9545e4",
+    },
+    "onboard/runtime/templates/skills/home/references/home-repo-spec.md": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/templates/skills/home/references/local-overrides.schema.json":
+      { owner: "first-party", license: "Apache-2.0" },
+    "onboard/runtime/templates/skills/home/references/manifest.schema.json": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/templates/skills/home/scripts/home_repo.py": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/templates/skills/home/SKILL.md": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/templates/skills/knowledge-base-integration/LICENSE": {
+      owner: "first-party",
+      license: "Apache-2.0",
+      sha256:
+        "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    },
+    "onboard/runtime/templates/skills/knowledge-base-integration/NOTICE": {
+      owner: "first-party",
+      license: "Apache-2.0",
+      sha256:
+        "8eba762aba6bfaea156420944c443c487ed36ea2471099f42dd834121f9545e4",
+    },
+    "onboard/runtime/templates/skills/knowledge-base-integration/references/artifact-manifest.schema.json":
+      { owner: "first-party", license: "Apache-2.0" },
+    "onboard/runtime/templates/skills/knowledge-base-integration/references/deployment-manifest.example.yaml":
+      { owner: "first-party", license: "Apache-2.0" },
+    "onboard/runtime/templates/skills/knowledge-base-integration/references/deployment-manifest.schema.json":
+      { owner: "first-party", license: "Apache-2.0" },
+    "onboard/runtime/templates/skills/knowledge-base-integration/references/evidence-decision.schema.json":
+      { owner: "first-party", license: "Apache-2.0" },
+    "onboard/runtime/templates/skills/knowledge-base-integration/references/metrics.schema.json":
+      { owner: "first-party", license: "Apache-2.0" },
+    "onboard/runtime/templates/skills/knowledge-base-integration/references/product.example.yaml":
+      { owner: "first-party", license: "Apache-2.0" },
+    "onboard/runtime/templates/skills/knowledge-base-integration/references/product.schema.json":
+      { owner: "first-party", license: "Apache-2.0" },
+    "onboard/runtime/templates/skills/knowledge-base-integration/references/revision-set.schema.json":
+      { owner: "first-party", license: "Apache-2.0" },
+    "onboard/runtime/templates/skills/knowledge-base-integration/references/runner-job.schema.json":
+      { owner: "first-party", license: "Apache-2.0" },
+    "onboard/runtime/templates/skills/knowledge-base-integration/references/runner-result.schema.json":
+      { owner: "first-party", license: "Apache-2.0" },
+    "onboard/runtime/templates/skills/knowledge-base-integration/references/runtime-contract.md":
+      { owner: "first-party", license: "Apache-2.0" },
+    "onboard/runtime/templates/skills/knowledge-base-integration/references/workspace.local.example.yaml":
+      { owner: "first-party", license: "Apache-2.0" },
+    "onboard/runtime/templates/skills/knowledge-base-integration/references/workspace.schema.json":
+      { owner: "first-party", license: "Apache-2.0" },
+    "onboard/runtime/templates/skills/knowledge-base-integration/requirements.txt":
+      { owner: "first-party", license: "Apache-2.0" },
+    "onboard/runtime/templates/skills/knowledge-base-integration/scripts/knowledge_base_p1.py":
+      { owner: "first-party", license: "Apache-2.0" },
+    "onboard/runtime/templates/skills/knowledge-base-integration/SKILL.md": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/templates/skills/lessons-record/LICENSE": {
+      owner: "first-party",
+      license: "Apache-2.0",
+      sha256:
+        "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    },
+    "onboard/runtime/templates/skills/lessons-record/NOTICE": {
+      owner: "first-party",
+      license: "Apache-2.0",
+      sha256:
+        "8eba762aba6bfaea156420944c443c487ed36ea2471099f42dd834121f9545e4",
+    },
+    "onboard/runtime/templates/skills/lessons-record/references/identity-migration.md":
+      { owner: "first-party", license: "Apache-2.0" },
+    "onboard/runtime/templates/skills/lessons-record/SKILL.md": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/templates/skills/maestro-mobile-e2e/LICENSE": {
+      owner: "first-party",
+      license: "Apache-2.0",
+      sha256:
+        "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    },
+    "onboard/runtime/templates/skills/maestro-mobile-e2e/NOTICE": {
+      owner: "first-party",
+      license: "Apache-2.0",
+      sha256:
+        "8eba762aba6bfaea156420944c443c487ed36ea2471099f42dd834121f9545e4",
+    },
+    "onboard/runtime/templates/skills/maestro-mobile-e2e/references/flow-assets.md":
+      { owner: "first-party", license: "Apache-2.0" },
+    "onboard/runtime/templates/skills/maestro-mobile-e2e/references/ios-real-device-setup.md":
+      { owner: "first-party", license: "Apache-2.0" },
+    "onboard/runtime/templates/skills/maestro-mobile-e2e/references/lessons-index.md":
+      { owner: "first-party", license: "Apache-2.0" },
+    "onboard/runtime/templates/skills/maestro-mobile-e2e/references/report-contract.md":
+      { owner: "first-party", license: "Apache-2.0" },
+    "onboard/runtime/templates/skills/maestro-mobile-e2e/SKILL.md": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/templates/skills/project-validation/LICENSE": {
+      owner: "first-party",
+      license: "Apache-2.0",
+      sha256:
+        "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    },
+    "onboard/runtime/templates/skills/project-validation/NOTICE": {
+      owner: "first-party",
+      license: "Apache-2.0",
+      sha256:
+        "8eba762aba6bfaea156420944c443c487ed36ea2471099f42dd834121f9545e4",
+    },
+    "onboard/runtime/templates/skills/project-validation/references/language-commands.md":
+      { owner: "first-party", license: "Apache-2.0" },
+    "onboard/runtime/templates/skills/project-validation/references/run-summary.zh-CN.md.template":
+      { owner: "first-party", license: "Apache-2.0" },
+    "onboard/runtime/templates/skills/project-validation/references/test-reports.md":
+      { owner: "first-party", license: "Apache-2.0" },
+    "onboard/runtime/templates/skills/project-validation/references/testing-gates.md":
+      { owner: "first-party", license: "Apache-2.0" },
+    "onboard/runtime/templates/skills/project-validation/references/validation-evidence-contract.md":
+      { owner: "first-party", license: "Apache-2.0" },
+    "onboard/runtime/templates/skills/project-validation/references/validation-evidence.schema.json":
+      { owner: "first-party", license: "Apache-2.0" },
+    "onboard/runtime/templates/skills/project-validation/references/validation-evidence.v2.schema.json":
+      { owner: "first-party", license: "Apache-2.0" },
+    "onboard/runtime/templates/skills/project-validation/requirements.txt": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/templates/skills/project-validation/scripts/run_validation.py":
+      { owner: "first-party", license: "Apache-2.0" },
+    "onboard/runtime/templates/skills/project-validation/scripts/validate_validation_evidence.py":
+      { owner: "first-party", license: "Apache-2.0" },
+    "onboard/runtime/templates/skills/project-validation/SKILL.md": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/templates/skills/sbtd-task/LICENSE": {
+      owner: "first-party",
+      license: "Apache-2.0",
+      sha256:
+        "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    },
+    "onboard/runtime/templates/skills/sbtd-task/NOTICE": {
+      owner: "first-party",
+      license: "Apache-2.0",
+      sha256:
+        "8eba762aba6bfaea156420944c443c487ed36ea2471099f42dd834121f9545e4",
+    },
+    "onboard/runtime/templates/skills/sbtd-task/references/handoff.md": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/templates/skills/sbtd-task/references/methods.md": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/templates/skills/sbtd-task/references/presentation.md": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/templates/skills/sbtd-task/references/state.md": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/templates/skills/sbtd-task/references/strict.md": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/templates/skills/sbtd-task/references/task-data.schema.json":
+      { owner: "first-party", license: "Apache-2.0" },
+    "onboard/runtime/templates/skills/sbtd-task/references/tooling.md": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/templates/skills/sbtd-task/SKILL.md": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/templates/skills/seo-geo/examples/opc-skills-case-study.md":
+      { owner: "first-party", license: "Apache-2.0" },
+    "onboard/runtime/templates/skills/seo-geo/LICENSE": {
+      owner: "first-party",
+      license: "Apache-2.0",
+      sha256:
+        "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    },
+    "onboard/runtime/templates/skills/seo-geo/NOTICE": {
+      owner: "first-party",
+      license: "Apache-2.0",
+      sha256:
+        "7319148414e7fc5de4971c2d32f882070dd5d4dc9099a7300592b55dd2f5198b",
+    },
+    "onboard/runtime/templates/skills/seo-geo/references/commands.md": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/templates/skills/seo-geo/references/geo-research.md": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/templates/skills/seo-geo/references/google-docs-summary.md":
+      { owner: "first-party", license: "Apache-2.0" },
+    "onboard/runtime/templates/skills/seo-geo/references/platform-algorithms.md":
+      { owner: "first-party", license: "Apache-2.0" },
+    "onboard/runtime/templates/skills/seo-geo/references/platforms.md": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/templates/skills/seo-geo/references/schema-templates.md": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/templates/skills/seo-geo/references/seo-checklist.md": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/templates/skills/seo-geo/references/static-templates.md": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/templates/skills/seo-geo/references/tools-and-apis.md": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/templates/skills/seo-geo/scripts/autocomplete_ideas.py": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/templates/skills/seo-geo/scripts/backlinks.py": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/templates/skills/seo-geo/scripts/competitor_gap.py": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/templates/skills/seo-geo/scripts/credential.py": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/templates/skills/seo-geo/scripts/dataforseo_api.py": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/templates/skills/seo-geo/scripts/domain_overview.py": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/templates/skills/seo-geo/scripts/keyword_research.py": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/templates/skills/seo-geo/scripts/related_keywords.py": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/templates/skills/seo-geo/scripts/seo_audit.py": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/templates/skills/seo-geo/scripts/serp_analysis.py": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/templates/skills/seo-geo/SKILL.md": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/templates/skills/web-ui-autotest-generator/assets/templates/auth-fixture.ts.template":
+      { owner: "first-party", license: "Apache-2.0" },
+    "onboard/runtime/templates/skills/web-ui-autotest-generator/assets/templates/github-actions-e2e.yml.template":
+      { owner: "first-party", license: "Apache-2.0" },
+    "onboard/runtime/templates/skills/web-ui-autotest-generator/assets/templates/package-scripts.json.template":
+      { owner: "first-party", license: "Apache-2.0" },
+    "onboard/runtime/templates/skills/web-ui-autotest-generator/assets/templates/page-object.ts.template":
+      { owner: "first-party", license: "Apache-2.0" },
+    "onboard/runtime/templates/skills/web-ui-autotest-generator/assets/templates/page-spec.ts.template":
+      { owner: "first-party", license: "Apache-2.0" },
+    "onboard/runtime/templates/skills/web-ui-autotest-generator/assets/templates/playwright.config.ts.template":
+      { owner: "first-party", license: "Apache-2.0" },
+    "onboard/runtime/templates/skills/web-ui-autotest-generator/assets/templates/summary.zh-CN.md.template":
+      { owner: "first-party", license: "Apache-2.0" },
+    "onboard/runtime/templates/skills/web-ui-autotest-generator/gitignore.template":
+      { owner: "first-party", license: "Apache-2.0" },
+    "onboard/runtime/templates/skills/web-ui-autotest-generator/LICENSE": {
+      owner: "first-party",
+      license: "Apache-2.0",
+      sha256:
+        "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    },
+    "onboard/runtime/templates/skills/web-ui-autotest-generator/NOTICE": {
+      owner: "first-party",
+      license: "Apache-2.0",
+      sha256:
+        "8eba762aba6bfaea156420944c443c487ed36ea2471099f42dd834121f9545e4",
+    },
+    "onboard/runtime/templates/skills/web-ui-autotest-generator/references/coverage-rubric.md":
+      { owner: "first-party", license: "Apache-2.0" },
+    "onboard/runtime/templates/skills/web-ui-autotest-generator/references/output-contract.md":
+      { owner: "first-party", license: "Apache-2.0" },
+    "onboard/runtime/templates/skills/web-ui-autotest-generator/scripts/analyze_failures.py":
+      { owner: "first-party", license: "Apache-2.0" },
+    "onboard/runtime/templates/skills/web-ui-autotest-generator/scripts/audit_selectors.py":
+      { owner: "first-party", license: "Apache-2.0" },
+    "onboard/runtime/templates/skills/web-ui-autotest-generator/scripts/check_coverage.py":
+      { owner: "first-party", license: "Apache-2.0" },
+    "onboard/runtime/templates/skills/web-ui-autotest-generator/scripts/generate_manifest.py":
+      { owner: "first-party", license: "Apache-2.0" },
+    "onboard/runtime/templates/skills/web-ui-autotest-generator/SKILL.md": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "onboard/runtime/upgrade.schema.json": {
+      owner: "first-party",
+      license: "Apache-2.0",
+    },
+    "THIRD_PARTY_NOTICES.md": { owner: "first-party", license: "Apache-2.0" },
+  },
+  overlayPaths: [
+    "AGENTS.global.md",
+    "AGENTS.project-root.md",
+    "onboard/runtime/catalog.json",
+    "onboard/runtime/catalog.schema.json",
+    "onboard/runtime/SKILL.md",
+    "onboard/runtime/templates/project/gitignore.template",
+    "onboard/runtime/templates/skills/gherkin-bdd/references/sync.md",
+    "onboard/runtime/templates/skills/seo-geo/examples/opc-skills-case-study.md",
+    "onboard/runtime/templates/skills/seo-geo/references/schema-templates.md",
+  ],
+  ledger: {
+    schemaVersion: 1,
+    repositories: {
+      "mattpocock-skills": {
+        url: "https://github.com/mattpocock/skills.git",
+        revision: "de544d8daf3a6da0c6e55fee8b0c136bef0b1b8e",
+        license: "MIT",
+        upstreamBaseTag: "v1.3.2",
+        syncedAt: "2026-12-11",
+        licenseFiles: [
+          {
+            source: "LICENSE",
+            stablePath: "licenses/mattpocock-skills-LICENSE",
+          },
+        ],
+      },
+      impeccable: {
+        url: "https://github.com/pbakaus/impeccable.git",
+        revision: "bc91dceb9443dfa14e8c2f4b1e50cfeb30a8d382",
+        license: "Apache-2.0",
+        upstreamBaseTag: "skill-v4.13.8",
+        syncedAt: "2026-12-11",
+        licenseFiles: [
+          {
+            source: "LICENSE",
+            stablePath: "licenses/impeccable-LICENSE",
+          },
+          {
+            source: "NOTICE.md",
+            stablePath: "licenses/impeccable-NOTICE.md",
+          },
+        ],
+      },
+      "shadcn-ui": {
+        url: "https://github.com/shadcn-ui/ui.git",
+        revision: "c666d3cf934de461faf5ebfb24717cf06ab3bbd5",
+        license: "MIT",
+        upstreamBaseTag: "shadcn@4.24.1",
+        syncedAt: "2026-12-11",
+        licenseFiles: [
+          {
+            source: "LICENSE.md",
+            stablePath: "licenses/shadcn-ui-LICENSE.md",
+          },
+        ],
+      },
+      ponytail: {
+        url: "https://github.com/DietrichGebert/ponytail.git",
+        revision: "14f133a35df6c6e629faaec19135c0aa79d05665",
+        license: "MIT",
+        upstreamBaseTag: "v5.3.3",
+        syncedAt: "2026-12-11",
+        licenseFiles: [
+          {
+            source: "LICENSE",
+            stablePath: "licenses/ponytail-LICENSE",
+          },
+        ],
+      },
+    },
+    skills: {
+      "diagnosing-bugs": {
+        repository: "mattpocock-skills",
+        sourceSubpath: "skills/engineering/diagnosing-bugs",
+        stablePath: "skills/diagnosing-bugs",
+        treeSha256:
+          "c6aad93451994c956dc4faca593b5ad4852e350e05c94e792c5c1f33d1d15972",
+        upstreamTreeSha256:
+          "d4e28933e6a142aebfb6923e97a38988dde07e43fc32c679398f1af4ca0fc3c7",
+        overlayId: "diagnosing-bugs.v1",
+      },
+      tdd: {
+        repository: "mattpocock-skills",
+        sourceSubpath: "skills/engineering/tdd",
+        stablePath: "skills/tdd",
+        treeSha256:
+          "965fe6c1d497acf7c5bdfbf295750911e8b76d35cb940177d067de905d572fba",
+        upstreamTreeSha256:
+          "bb489703746482dfa35d42352e71c582a600cc1d263bd912c8cd3f3bbaf95358",
+        overlayId: "tdd.v1",
+      },
+      "grill-me": {
+        repository: "mattpocock-skills",
+        sourceSubpath: "skills/productivity/grill-me",
+        stablePath: "skills/grill-me",
+        treeSha256:
+          "4e7ecff1168bbfea9224fe8e5d5c8eef0436362075a8a27cf064b70f0440f6e5",
+        upstreamTreeSha256:
+          "1d7b1f48eb68647a94058d75d80902c351adb013a93bdb98c1218fffb2896bc3",
+        overlayId: "grill-me.v1",
+      },
+      "grill-with-docs": {
+        repository: "mattpocock-skills",
+        sourceSubpath: "skills/engineering/grill-with-docs",
+        stablePath: "skills/grill-with-docs",
+        treeSha256:
+          "679f0691b760a97f6bd369bf3f6676199b78c2c2d2dbe9c7e26c1324be74a1fb",
+        upstreamTreeSha256:
+          "04ba6a6139df57e6a011eb79311212fa5f3dc47ec6177845d1defea19c68bb60",
+        overlayId: "grill-with-docs.v1",
+      },
+      grilling: {
+        repository: "mattpocock-skills",
+        sourceSubpath: "skills/productivity/grilling",
+        stablePath: "skills/grilling",
+        treeSha256:
+          "3b0a2e8299606f028283f3a701854ebf0d925b9d58984aa7dab5a1d40458af56",
+        upstreamTreeSha256:
+          "693e30fe438876c09a3fbba09701b3b6dc62aed6a0c8b65661ef6aef60c0a3ef",
+        overlayId: "grilling.v1",
+      },
+      "domain-modeling": {
+        repository: "mattpocock-skills",
+        sourceSubpath: "skills/engineering/domain-modeling",
+        stablePath: "skills/domain-modeling",
+        treeSha256:
+          "b753bd7880c6dc68a9e67577fdb4d90b88d88df08b2ce915b0171fb9e4d1daf9",
+        upstreamTreeSha256:
+          "bd0b035f3da9ef89e36a69ccf8e6421b8aab7d5c55b8a2aec37805c6161a27aa",
+        overlayId: "domain-modeling.v1",
+      },
+      "codebase-design": {
+        repository: "mattpocock-skills",
+        sourceSubpath: "skills/engineering/codebase-design",
+        stablePath: "skills/codebase-design",
+        treeSha256:
+          "b9703215f35f6132582764f0114a569af9aeaee439e17be5966dc18a35e75693",
+        upstreamTreeSha256:
+          "5c0afe7f4a973e359b43b3b0fe56ec5bc64d7e09e3b709f9c539324c66a51760",
+        overlayId: "codebase-design.v1",
+      },
+      handoff: {
+        repository: "mattpocock-skills",
+        sourceSubpath: "skills/productivity/handoff",
+        stablePath: "skills/handoff",
+        treeSha256:
+          "4afbfc883da8fd0ac2092c2e4e7bc111b0f7f893f2b06c7eb9886b859e9b5cac",
+        upstreamTreeSha256:
+          "f4393e32d056af72b0f93d0ba37168617a99df2109430f87abfb60c68b1f9ef8",
+        overlayId: "handoff.v1",
+      },
+      "writing-for-agents": {
+        repository: "mattpocock-skills",
+        sourceSubpath: "skills/productivity/writing-for-agents",
+        stablePath: "skills/writing-for-agents",
+        treeSha256:
+          "d8b16f721bacbab3f94b0c9dc8cc946cb40541bb5910215602e856f5d8d98fce",
+        upstreamTreeSha256:
+          "4ea87a30fea2e91ac4a24fb3f0aa2a2ba3bc5273634fb573cfdb254781f34713",
+        overlayId: "writing-for-agents.v1",
+      },
+      "to-spec": {
+        repository: "mattpocock-skills",
+        sourceSubpath: "skills/engineering/to-spec",
+        stablePath: "skills/to-spec",
+        treeSha256:
+          "8f5e333a6d2a5ccb3e1001a57eb32d23b65bd2d422903ad7a10942cc21d43d91",
+        upstreamTreeSha256:
+          "b913e4b0bdffff43ea38fc6874d238663039eb8ab73755fc300a541df877d1a9",
+        overlayId: "to-spec.v1",
+      },
+      "to-tickets": {
+        repository: "mattpocock-skills",
+        sourceSubpath: "skills/engineering/to-tickets",
+        stablePath: "skills/to-tickets",
+        treeSha256:
+          "19fc429117ea3a13c6c97024ff7b7fc961828ed714d9b0fea66daac7ef3c471c",
+        upstreamTreeSha256:
+          "51b47f12355703718b01d40f0c9ffa04d2dc471a967f8da8056bcd5cbae79ee4",
+        overlayId: "to-tickets.v1",
+      },
+      impeccable: {
+        repository: "impeccable",
+        sourceSubpath: "plugin/skills/impeccable",
+        stablePath: "skills/impeccable",
+        treeSha256:
+          "fd17e97b3be89640c6ec9775ba7d9d8aa326d5b5f84f9797c687eeefa07a012d",
+        upstreamTreeSha256:
+          "db8f041fdf37fd521229b386bc43ef217aac5a53db5b8fada5fa1f5cf00b695c",
+        overlayId: "impeccable.v1",
+      },
+      shadcn: {
+        repository: "shadcn-ui",
+        sourceSubpath: "skills/shadcn",
+        stablePath: "skills/shadcn",
+        treeSha256:
+          "b90d9c714f9ae04fafb3f62dbfb5698491185b0a27b1aba8410984e424a07df1",
+        upstreamTreeSha256:
+          "fa2948b57a56cca2931df21d0b3d3498bb42e68afa1b3d55d6df8e7710f99023",
+        overlayId: "shadcn.v1",
+      },
+      "ponytail-audit": {
+        repository: "ponytail",
+        sourceSubpath: "skills/ponytail-audit",
+        stablePath: "skills/ponytail-audit",
+        treeSha256:
+          "841124c996bada9982fe01e116f9c9283ac16713304ac85093b343e6d2e4b223",
+        upstreamTreeSha256:
+          "a01e898a4683081ffd344fbdf012a079600ca6e55abc6ab57f4b0fff355e9cd3",
+        overlayId: "ponytail-audit.v1",
+      },
+    },
+  },
+  topNoticeParts: {
+    beforeRevision:
+      "# Third-Party Notices\n\n## SBTD Workflow Onboard\n\n- Source: https://github.com/KunoLu/640-skills@",
+    betweenRevisionAndStableSet:
+      "\n- License: Apache-2.0\n- Retained license: onboard/runtime/LICENSE\n- Retained notice: onboard/runtime/NOTICE\n\n## Home Repo\n\n- License: Apache-2.0\n- Retained license: onboard/runtime/templates/skills/home/LICENSE\n- Retained notice: onboard/runtime/templates/skills/home/NOTICE\n\n## Stable External Skills (stable set ",
+    afterStableSet:
+      ")\n\n### mattpocock-skills\n\n- Source: https://github.com/mattpocock/skills.git@de544d8daf3a6da0c6e55fee8b0c136bef0b1b8e\n- License: MIT\n- Retained license: onboard/runtime/assets/external-skills/stable/licenses/mattpocock-skills-LICENSE\n\n### impeccable\n\n- Source: https://github.com/pbakaus/impeccable.git@bc91dceb9443dfa14e8c2f4b1e50cfeb30a8d382\n- License: Apache-2.0\n- Retained license: onboard/runtime/assets/external-skills/stable/licenses/impeccable-LICENSE\n- Retained license: onboard/runtime/assets/external-skills/stable/licenses/impeccable-NOTICE.md\n\n### shadcn-ui\n\n- Source: https://github.com/shadcn-ui/ui.git@c666d3cf934de461faf5ebfb24717cf06ab3bbd5\n- License: MIT\n- Retained license: onboard/runtime/assets/external-skills/stable/licenses/shadcn-ui-LICENSE.md\n\n### ponytail\n\n- Source: https://github.com/DietrichGebert/ponytail.git@14f133a35df6c6e629faaec19135c0aa79d05665\n- License: MIT\n- Retained license: onboard/runtime/assets/external-skills/stable/licenses/ponytail-LICENSE\n",
+  },
+  stableNotice:
+    "# Stable External Skills\n\nThis directory contains OMP installation fallbacks. Retained files are\nbyte-identical to the stable supplier; the OMP projection omits selected\nhost descriptors and optional tooling. `MANIFEST.json` binds the actual\ninstalled tree and retains the upstream source identity and attribution.\n\n| Repository | License | Included notices |\n|---|---|---|\n| `mattpocock/skills` | MIT | `licenses/mattpocock-skills-LICENSE` |\n| `pbakaus/impeccable` | Apache-2.0 | `licenses/impeccable-LICENSE`, `licenses/impeccable-NOTICE.md` |\n| `shadcn-ui/ui` | MIT | `licenses/shadcn-ui-LICENSE.md` |\n| `DietrichGebert/ponytail` | MIT | `licenses/ponytail-LICENSE` |\n",
+  projection: {
+    policyVersion: 1,
+    counts: {
+      included: 287,
+      omitted: 38,
+      replaced: 9,
+    },
+  },
+};

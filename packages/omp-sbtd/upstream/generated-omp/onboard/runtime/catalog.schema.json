@@ -1,17 +1,22 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:sbtd:workflow-onboard:catalog:schema:1",
+  "$id": "urn:sbtd:workflow-onboard:catalog:schema:2",
   "title": "SBTD Workflow Onboard Catalog",
   "type": "object",
   "additionalProperties": false,
-  "required": ["$schema", "schemaVersion", "name", "entries"],
+  "required": [
+    "$schema",
+    "schemaVersion",
+    "name",
+    "entries"
+  ],
   "properties": {
     "$schema": {
       "type": "string"
     },
     "schemaVersion": {
       "type": "integer",
-      "const": 1
+      "const": 2
     },
     "name": {
       "type": "string",
@@ -45,7 +50,11 @@
     "externalSource": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["repo", "subpath", "aliases"],
+      "required": [
+        "repo",
+        "subpath",
+        "aliases"
+      ],
       "properties": {
         "repo": {
           "type": "string",
@@ -68,11 +77,16 @@
     "entry": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "kind", "source", "targetRole"],
+      "required": [
+        "id",
+        "kind",
+        "source",
+        "targetRole"
+      ],
       "properties": {
         "id": {
           "type": "string",
-          "pattern": "^(agent|project|skill):[a-z0-9][a-z0-9-]*$"
+          "pattern": "^(agent|project|skill|omp-command):[a-z0-9][a-z0-9-]*$"
         },
         "kind": {
           "type": "string",
@@ -80,7 +94,8 @@
             "agent-template",
             "project-template",
             "bundled-skill",
-            "external-skill"
+            "external-skill",
+            "omp-command"
           ]
         },
         "source": {
@@ -96,6 +111,16 @@
         "targetRole": {
           "type": "string",
           "minLength": 1
+        },
+        "manualOnly": {
+          "type": "boolean"
+        },
+        "installScope": {
+          "type": "string",
+          "enum": [
+            "workspace",
+            "user-global"
+          ]
         }
       },
       "allOf": [
@@ -106,7 +131,9 @@
                 "const": "agent-template"
               }
             },
-            "required": ["kind"]
+            "required": [
+              "kind"
+            ]
           },
           "then": {
             "properties": {
@@ -117,7 +144,9 @@
                 "$ref": "#/$defs/relativeContainedPath"
               },
               "targetRole": {
-                "enum": ["project-agents"]
+                "enum": [
+                  "project-agents"
+                ]
               }
             }
           }
@@ -129,7 +158,9 @@
                 "const": "project-template"
               }
             },
-            "required": ["kind"]
+            "required": [
+              "kind"
+            ]
           },
           "then": {
             "properties": {
@@ -152,7 +183,9 @@
                 "const": "bundled-skill"
               }
             },
-            "required": ["kind"]
+            "required": [
+              "kind"
+            ]
           },
           "then": {
             "properties": {
@@ -163,7 +196,10 @@
                 "$ref": "#/$defs/relativeContainedPath"
               },
               "targetRole": {
-                "enum": ["skill", "skill:sbtd-workflow-onboard"]
+                "enum": [
+                  "skill",
+                  "skill:sbtd-workflow-onboard"
+                ]
               }
             }
           }
@@ -175,7 +211,9 @@
                 "const": "external-skill"
               }
             },
-            "required": ["kind"]
+            "required": [
+              "kind"
+            ]
           },
           "then": {
             "properties": {
@@ -187,6 +225,31 @@
               },
               "targetRole": {
                 "const": "external-skill"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "omp-command"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "id": {
+                "pattern": "^omp-command:"
+              },
+              "source": {
+                "$ref": "#/$defs/relativeContainedPath"
+              },
+              "targetRole": {
+                "const": "omp-command"
               }
             }
           }

@@ -1,14 +1,15 @@
 ---
 name: knowledge-base-integration
-description: Use when configuring or running product-level Knowledge Ingest,
-  target-ref Feature catalogs, Evidence Policy decisions, Revision Sets,
-  idempotent smoke, or local/remote knowledge runners across repositories.
+description: Manual-only (/knowledge-base-integration or
+  $knowledge-base-integration). Never auto-invoke. Run product Knowledge Ingest,
+  Evidence decisions, and knowledge runners.
 license: Apache-2.0
 allowed-tools: read grep glob bash
+disable-model-invocation: true
 metadata:
   sbtd.category: knowledge
   sbtd.portable: "true"
-  sbtd.source-revision: 170dc77a44b4064defbe1d220d65bec926960d26
+  sbtd.source-revision: 29c001ada4f97d0bdc90dbbc6824543b325efd49
 compatibility: Requires Python 3.10+, PyYAML, jsonschema, and configured
   repositories or runner adapters.
 ---

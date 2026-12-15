@@ -18,7 +18,10 @@ export const stableProvenanceRepositorySchema = z
       .string()
       .regex(/^[A-Za-z0-9][A-Za-z0-9._/@+-]*$/)
       .optional(),
-    syncedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    syncedAt: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .optional(),
   })
   .strict();
 

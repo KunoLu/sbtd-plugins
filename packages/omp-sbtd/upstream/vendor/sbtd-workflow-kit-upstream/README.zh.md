@@ -4,7 +4,7 @@
 
 **面向循证开发的 Agent 规则、Skills 与环境初始化工具。**
 
-[![内置技能](https://img.shields.io/badge/bundled_skills-14-7c3aed?style=flat-square)](#skills) [![外部技能](https://img.shields.io/badge/external_skills-19-0d9488?style=flat-square)](#external-skills) [![许可证](https://img.shields.io/badge/license-Apache_2.0-blue?style=flat-square)](LICENSE)
+[![内置技能](https://img.shields.io/badge/bundled_skills-15-7c3aed?style=flat-square)](#skills) [![外部技能](https://img.shields.io/badge/external_skills-15-0d9488?style=flat-square)](#external-skills) [![许可证](https://img.shields.io/badge/license-Apache_2.0-blue?style=flat-square)](LICENSE)
 
 [English](README.md) · **简体中文**
 
@@ -14,11 +14,11 @@
 
 SBTD 将**规格、行为、测试与领域语言**连接起来。Coding Agent 负责执行，工作流负责把范围、授权和验证说清楚。
 
-本仓库是**配置与 Skill 的摘录／同步源**，不是真实业务应用。工作流主线面向 **Codex 与 Oh My Pi（OMP）**；安装器也提供 Claude Code、Kimi 适配入口。有适配入口，不等于各宿主行为已取得同等验证。
+本仓库是**配置与 Skill 的摘录／同步源**，不是真实业务应用。Onboard 支持 Codex、Oh My Pi（OMP）、Antigravity、Claude Code 与 Kimi。安装器支持不代表各宿主以相同方式加载文件。
 
-> **正式版：[v2.2.0](https://github.com/KunoLu/640-skills/releases/tag/v2.2.0)。** 当前 catalog 包含 14 个 bundled Skills 和 19 个 required external Skills。详见[中文变更日志](CHANGELOG.zh.md)或[英文版](CHANGELOG.md)。
+> **正式版：[v2.3.0](https://github.com/KunoLu/640-skills/releases/tag/v2.3.0)。** 目录包含 15 个内置和 15 个外部技能；其中 9 个内置、6 个外部可自动路由，合计 15 个。详见[中文变更日志](CHANGELOG.zh.md)或[英文版](CHANGELOG.md)。
 >
-> **从 v2.1.0 升级？** v2.2.0 将 [rc.3](https://github.com/KunoLu/640-skills/releases/tag/v2.2.0-rc.3) 晋升为正式版，没有改变其运行时。它从工作流移除 Graft，不会从你的机器上卸载 Graft。若宿主仍依赖旧启动器，请先阅读[退役说明](#graft-retirement)，再替换 Onboard。本版不新增 Antigravity CLI 适配器。
+> **从 v2.2.0 升级？** v2.3.0 将 [rc.3](https://github.com/KunoLu/640-skills/releases/tag/v2.3.0-rc.3) 晋升为正式版，不改变其运行时。请先查看明确的[升级计划](#onboard-prompts)，另行[预览受管技能退役](sbtd-workflow-onboard/REFERENCE.md#retired-skills)。发布不会更新或清理既有安装。
 
 | [首次安装](#install) | [已经安装](#onboard-prompts) | [开始任务](#task-prompts) |
 |---|---|---|
@@ -32,7 +32,7 @@ SBTD 将**规格、行为、测试与领域语言**连接起来。Coding Agent �
 将下面的提示词交给 Coding Agent；需要时替换目标 Agent：
 
 ```text
-请从 KunoLu/640-skills 的 v2.2.0 tag 只安装 sbtd-workflow-onboard，
+请从 KunoLu/640-skills 的 v2.3.0 tag 只安装 sbtd-workflow-onboard，
 目标是 Codex 用户级全局 Skills 目录，不是当前项目。
 先解析并确认该 revision 存在；不得静默替换为 main 或 v1 包。
 使用官方 skills CLI 复制整个目录，报告实际来源与目标路径。
@@ -42,16 +42,18 @@ SBTD 将**规格、行为、测试与领域语言**连接起来。Coding Agent �
 偏好终端操作？在已有 Node/npm 的环境中，使用[官方 Skills CLI](https://github.com/vercel-labs/skills)：
 
 ```bash
-npx --yes skills@latest add 'KunoLu/640-skills#v2.2.0@sbtd-workflow-onboard' \
-  --global --agent codex --yes --copy
+npx --yes skills@latest add 'KunoLu/640-skills#v2.3.0' \
+  --skill sbtd-workflow-onboard --global --agent codex --yes --copy
 npx skills list --global --agent codex
 ```
 
-此命令用于全新安装。如果 Codex 或 OMP 仍在使用已安装 Skill 中的 Graft 启动器，请保留原件，从独立的 v2.2.0 副本预览退役。
+此命令用于标签发布后的全新安装。如果 Codex 或 OMP 仍依赖已安装 Skill 中的 Graft 启动器，请保留原件，按 [Graft 退役说明](#graft-retirement)处理后再替换。
 
-`skills@latest` 选择的是 CLI 版本，**不是 Skill 发布版本**。未固定 ref 的仓库源读取默认分支，而非最新 tag。固定来源的语法为 `'KunoLu/640-skills#<reviewed-ref>@sbtd-workflow-onboard'`：将 `<reviewed-ref>` 替换为已存在的 v2 tag 或已审阅 commit，并遵循该 revision 的文档。**不要将历史 v1 包与下文 v2 初始化提示词混用**：旧版初始化可能安装或调用已退役的 Trellis／GitNexus 工作流。已有 v1 数据应使用下方迁移提示词，不用 init/reset 代替。
+`skills@latest` 选择的是 CLI 版本，**不是 Skill 发布版本**。未固定 ref 的仓库源读取默认分支，而非最新 tag。用 `'KunoLu/640-skills#<reviewed-ref>'` 固定来源，用 `--skill sbtd-workflow-onboard` 选择技能。使用已存在的 v2 tag 或已审阅 commit，并遵循该 revision 的文档。**不要将历史 v1 包与下文 v2 初始化提示词混用**：旧版初始化可能安装或调用已退役的 Trellis／GitNexus 工作流。已有 v1 数据应使用下方迁移提示词，不用 init/reset 代替。
 
 **安装入口 Skill 不等于完成初始化。** 这一步只复制自包含的 Onboard 包，不运行 `onboard.py`、不安装其他 Skills 或 Python 依赖、不配置 MCP，也不初始化项目。应定位实际安装目录，不猜测 HOME 下的路径。为 OMP 或其他宿主安装时，先确认 Skills CLI 支持的 Agent 标识和发现路径，不要假设它与 Onboard 的 platform 名称相同。
+
+Onboard 安装时会让已安装 Onboard 包内的内置与 stable 技能入口不被宿主扫描，独立技能仍使用 `SKILL.md`。第三方工具原样复制的引导包在初始化前可能暴露嵌套入口；请从该副本运行 `init`，或通过已审阅的升级替换另一处旧安装。
 
 ### 2. 审阅计划，再初始化明确选择的项目
 
@@ -64,7 +66,7 @@ npx skills list --global --agent codex
 逐项目报告实际写入、备份、跳过的检查与剩余操作。
 ```
 
-OMP 初始化将 `codex` 改为 `omp`。多个项目路径用英语逗号分隔。正常初始化会把 **14 个 bundled + 19 个 required external Skills 安装到全局目录**；可选工具仍遵守各自的确认门。
+OMP 选 `omp`，Antigravity 选 `agy`。多个项目路径用英文逗号分隔。正常初始化会把 bundled 与 required external Skills 安装到全局目录；可选工具仍须单独确认。
 
 Onboard 的契约、状态与迁移校验需要 **Python 3.10+** 和声明依赖。审阅并授权依赖安装后，使用实际执行已安装副本的解释器运行：
 
@@ -72,9 +74,11 @@ Onboard 的契约、状态与迁移校验需要 **Python 3.10+** 和声明依赖
 python -m pip install -r /path/to/installed/sbtd-workflow-onboard/requirements.txt
 ```
 
-> **先看清写入范围。** 正常 `init`/`reset` 默认写入 Codex 全局规则；omp 全局规则文件的目标遵守 omp 18.19.0 自身的解析：`PI_CODING_AGENT_DIR` 非空时备份并覆盖 `<变量目录>/AGENTS.md`（相对值——包括开头的 `~`——按进程当前目录解析，`~/x` 指当前目录下名为 `~` 的目录；目录缺失时创建）；命名 profile（`OMP_PROFILE` 优先于 `PI_PROFILE`）生效时目标为 `profiles/<名>/agent/AGENTS.md` 并忽略该变量；否则回退 `~/.omp/agent/AGENTS.md` 且仅当 `~/.omp` 已存在才写入，`PI_CONFIG_DIR` 指定替换 `.omp` 的 home 下子目录名（绝对值也同样拼到 home 下，不作为绝对路径使用）。选择 platform 不等于选择全局 AGENTS 目标；`--global-agents-path` 只改变 Codex 目标。不希望全局写入时，使用 project-only 模式。
+> **先看清写入范围。** `init` 或 `reset` 前先启动或初始化所选宿主。即使 CLI 可用，Onboard 仍要求原生配置根已存在。Antigravity 只有 App、有 `~/.gemini/config/` 即可；默认 Skill 目标为 `~/.gemini/config/skills/`。Onboard 不经 npm 安装 `agy`，也不写它的 MCP 配置。需要零全局写入时用 project-only。
 
-若默认 Codex `AGENTS.md` 是指向另一份已选规则文件的符号链接，请在计划中核对两个目标。普通安装会备份链接本身，并分别写入各目标对应的模板；重复选择同一个目录项仍只写一次。
+[五端全局规则计划（D6-A）](sbtd-workflow-onboard/REFERENCE.md#global-rules)列出原生目标、路径来源及可能的加载冲突，不为缺失宿主创建配置根。`--yes` 不弹出跨宿主同步确认，也不创建其他宿主缺失的规则或覆盖其自定义规则。须加 `--sync-detected-hosts`，或在交互运行中单独批准。显式选择平台时，Skill 目录依次取 `--global-skills-dir`、`$AGENT_SKILLS_DIR`、所选平台默认目录。
+
+`--global-agents-path` 独占规则文件，不授权新的 Skill 目标。Onboard 跳过同字节文件，拒绝规则路径上的链接和无法安全重放的权限，并在私有 vault 保存原件。用回执和 `rollback-global-agents --receipt <path> --yes` 恢复有写入证明且未漂移的文件。
 
 [Bootstrap 说明](sbtd-workflow-onboard/REFERENCE.md#official-skills-cli-bootstrap) · [初始化契约](sbtd-workflow-onboard/REFERENCE.md#two-execution-modes) · [路径解析](sbtd-workflow-onboard/REFERENCE.md#paths)
 
@@ -103,7 +107,7 @@ PowerShell 的 `-DryRun` 不是工作流预览。与 `-WorkflowMode` 同用时�
 <details>
 <summary><strong>旧项目：移除 Graft 是不兼容改动（breaking change）</strong></summary>
 
-rc.3 从工作流移除 Graft。没有 `install-graft`，也没有 `--graft-*`。替换 Onboard，包括 `npx skills add`，可能留下仍指向已删除启动器的 Codex 或 OMP 条目。宿主启动时可能告警。告警不致命，也不是删除该条目的同意。本节不宣称你的环境已升级、宿主已验收，也不宣称支持 Antigravity CLI。
+v2.2.0 从工作流移除了 Graft。没有 `install-graft`，也没有 `--graft-*`。替换 Onboard，包括 `npx skills add`，可能留下仍指向已删除启动器的 Codex 或 OMP 条目。宿主启动时可能告警。告警不致命，也不是删除该条目的同意。本节不宣称你的环境已升级或宿主已验收。
 
 `check`、`plan` 和 `reset` 对选定配置域报告 `graftRetirement`。`status: dangling` 表示识别到的条目所引用的启动器已缺失，**不代表 Onboard 拥有条目**。只有绑定的写入回执与当前字节匹配，才是 `verification: proven`。归属未证实或已漂移的条目保留；若指向缺失或即将被替换的启动器，reset 和 upgrade 停止。退役已证明归属的条目仍须确认和私有备份。全局宿主变更影响使用该配置域的所有项目。
 
@@ -445,15 +449,15 @@ Windows 后续批次使用调和证据时，保管要求取决于记录中的观
 | 高风险或需要完整审计的交付 | “使用 sbtd-task 的 **strict** 模式完成[目标]。检出新分支，记录需求与验收，给出 Book Gate Plan，完成适用门禁和独立复核后报告证据。” |
 | 需求尚不清晰 | “对[想法]使用 **grill-with-docs**。先读仓库事实，澄清决策并记录领域语言。完整访谈后调用 **book-ddd-distilled-modeling**，单独输出 DDD Boundary Review，通过后再设计或实现。” |
 | 可复现故障 | “使用 **diagnosing-bugs** 分析[观察到的故障]。先建立可失败的反馈回路、定位根因，再按需使用 **tdd** 保留回归测试；同时验证修复与原有应保留行为。” |
-| UI 与回归 | “对[页面／流程]使用 **ui-ux-pro-max**；项目已有 shadcn 时使用 **shadcn**，视觉复核使用 **impeccable**。调用 **gherkin-bdd** 和 **project-validation**；只有输入稳定可维护时，才用 **web-ui-autotest-generator** 沉淀 Playwright 资产。” |
+| UI 与回归 | “使用 **impeccable**，优先遵循现有设计系统。存在 `components.json` 或请求显式提到 shadcn／`--preset` 时使用 **shadcn**。调用 **gherkin-bdd** 和 **project-validation**；只在输入可维护时沉淀 Playwright 资产。” |
 | Mobile / Hybrid | “使用 **maestro-mobile-e2e** 验证[iOS/Android]上的[旅程]。生成 flow 前确认 BDD 来源、app、设备、后端、账号和 selector。执行适用 Maestro 验证，保留原生报告及中文汇总。” |
-| 简化审查 | “使用 **ponytail-review** 审查本次 diff，建议可删除内容和更简单的原生方案，不牺牲正确性、可读性与安全。”全仓审计用 **ponytail-audit**，已有延后标记的清单用 **ponytail-debt**。 |
+| 全仓审计 | 显式调用 `/ponytail-audit`（或 `$ponytail-audit`）进行只读全仓审计。 |
 | 续作或交接 | “继续 SBTD 任务[task ID]。核对 root、branch 和有效 mode；保留原模式，多候选或冲突时询问。”／“为[task ID]准备 **sbtd-task** handoff，保留完成内容、证据、下一步与限制。” |
 | 将行为读取到知识库 | “使用 **knowledge-base-integration**，读取[已配置产品／仓库]在[目标 ref]下的行为。解析精确 SHA，生成行为目录并报告缺失映射。**Mutation: none**；不改写 `.feature`，不发布 evidence。” |
 
 需要工单产物？明确请求 **to-spec** 或 **to-tickets**，指定 tracker 并授权发布。它们不替代本地 task 状态；Onboard 也不会自动提供它们需要的 tracker 配置。
 
-需要调整回复风格？`adhd mode` 显式启用 **i-have-adhd**；Caveman 可用时，`/caveman` 请求精简回复；`normal mode` 同时退出两者。**输出风格不改变 default/lite/strict 的执行义务。**
+需要调整回复风格？`adhd mode` 显式启用 **i-have-adhd**。`normal mode` 退出该结构。RTK 可压缩普通终端输出，不改变执行模式。**输出风格不改变 default/lite/strict 的执行义务。**
 
 <a id="workflow"></a>
 ## 工作流如何配合
@@ -505,7 +509,9 @@ Strict 门禁由事实触发：领域歧义、持久／共享数据、不明确�
 
 **成套安装，按需使用。** 正常 Onboard `init`/`reset` 面向全局 Skills。仅 bootstrap 或 project-only 初始化，不会安装或激活完整全局工作流。成员以 [catalog](sbtd-workflow-onboard/catalog.json) 为准；点击 Skill 可查看完整说明与 references。
 
-### 14 个 bundled Skills
+### 15 个 bundled Skills
+
+六个内置技能须显式调用：`sbtd-workflow-onboard`、`knowledge-base-integration`、`web-ui-autotest-generator`、`maestro-mobile-e2e`、`seo-geo` 和 `home`。这些技能仍会安装。9 个内置加 6 个外部技能可自动路由。`init` 可能跳过合法旧技能壳；已有副本应通过经过审阅的升级对齐。
 
 | Skill | 职责／使用时机 |
 |---|---|
@@ -523,14 +529,20 @@ Strict 门禁由事实触发：领域歧义、持久／共享数据、不明确�
 | [book-refactoring-pass](sbtd-workflow-onboard/templates/skills/book-refactoring-pass/SKILL.md) | 生产代码编辑前，审核最小且安全的结构变化 |
 | [book-release-readiness](sbtd-workflow-onboard/templates/skills/book-release-readiness/SKILL.md) | 必需验证后审核运行风险与回滚能力 |
 | [seo-geo](sbtd-workflow-onboard/templates/skills/seo-geo/SKILL.md) | 公开 Web 资产的搜索／AI 可见性检查，不替代内部应用或 API 回归 |
+| [home](sbtd-workflow-onboard/templates/skills/home/SKILL.md) | 管理显式选定的多仓工作区；写入前预览并审批 |
+
+#### 调用 Home Repo
+
+Home Repo 仅手动调用。OMP 用 `/skill:home <args>`，Codex 用 `$home <args>`（或在 `/skills` 选择 `home`），Antigravity、Claude Code 和 Kimi Code 用 `/home <args>`。Kimi Code 也支持 `/skill:home <args>`。安装不激活技能，也不创建 Home Repo。Home 先预览写入并等待显式批准，不修改既有子仓。
+
+用户裁定 **方案 1A + 预留 `omp-command`** 取代 PRD v1.3（SHA-256 `d1840859da731b6bc4a473c1839ad5a7785c6aa47d4818f706eccd3bc076df79`）的 OMP Markdown wrapper 要求。OMP 原生调用保留带引号的参数边界。Onboard 不分发或写入 wrapper，不注册 `omp-command`，schema 保留该预留类型。见 [Home Repo 契约](sbtd-workflow-onboard/templates/skills/home/references/home-repo-spec.md)。
 
 <a id="external-skills"></a>
-### 19 个 required external Skills
+### 15 个 required external Skills
 
-这些是经过审阅的**上游原样镜像**，不是本地 fork。`auto` 与 `stable` 从包内快照安装，不获取上游；只有显式选择 `upstream` 才进入当前上游评估。精确 revision、checksum 与许可证见 [stable manifest](sbtd-workflow-onboard/assets/external-skills/stable/MANIFEST.json)。
+维护中的目录有 6 个自动／模型可调用外部技能、9 个纯手动技能。`auto` 与 `stable` 从包内快照安装，不获取上游。只有显式指定 `upstream` 才获取上游评估。[Stable manifest](sbtd-workflow-onboard/assets/external-skills/stable/MANIFEST.json) 锁定精确提交、许可证和[可重放 Overlay](sbtd-workflow-onboard/REFERENCE.md#stable-mirror-replay) 前后的指纹。
 
-独立安装的外部技能在 `SBTD-NOTICES/` 中携带适用的仓库许可证和通知。`ui-ux-pro-max` 的 Phosphor 图标元数据，以及 Impeccable 的 iOS、Android 参考文档所依据的原作，分别随对应技能携带 MIT。镜像校验和仍覆盖未改写的来源，不是附有通知的安装目录摘要。
-显式 `upstream` 安装这两个技能时，若适用文件改名、内容变化或仓库许可／通知变化，须重新核对归属后才能安装；不相关文件更新不要求提交 SHA 相同。
+独立安装在 `SBTD-NOTICES/` 中携带适用的许可证和通知，包括 Impeccable 的 iOS、Android 参考文档原作的 MIT 许可。最终镜像指纹不含安装时注入的通知。显式 `upstream` 安装时，如适用文件或仓库许可／通知变化，须重新核对归属。
 
 外部技能安装报告清理未完成时，通过 `transaction.retainedPaths` 定位遗留的来源工作目录、暂存或备份目录。安装已经提交也可能因清理失败而非零退出；重试前请先核对回执。
 
@@ -540,12 +552,14 @@ Strict 门禁由事实触发：领域歧义、持久／共享数据、不明确�
 | 规格 | [to-spec](sbtd-workflow-onboard/assets/external-skills/stable/skills/to-spec/SKILL.md)、[to-tickets](sbtd-workflow-onboard/assets/external-skills/stable/skills/to-tickets/SKILL.md) | 将已达成共识的讨论转为 tracker 规格与带依赖的工作切片 |
 | 设计 | [domain-modeling](sbtd-workflow-onboard/assets/external-skills/stable/skills/domain-modeling/SKILL.md)、[codebase-design](sbtd-workflow-onboard/assets/external-skills/stable/skills/codebase-design/SKILL.md) | 统一语言、context 决策、模块接口与测试 seam |
 | 调试与测试 | [diagnosing-bugs](sbtd-workflow-onboard/assets/external-skills/stable/skills/diagnosing-bugs/SKILL.md)、[tdd](sbtd-workflow-onboard/assets/external-skills/stable/skills/tdd/SKILL.md) | 证据优先诊断与红—绿反馈回路 |
-| UI | [ui-ux-pro-max](sbtd-workflow-onboard/assets/external-skills/stable/skills/ui-ux-pro-max/SKILL.md)、[impeccable](sbtd-workflow-onboard/assets/external-skills/stable/skills/impeccable/SKILL.md)、[shadcn](sbtd-workflow-onboard/assets/external-skills/stable/skills/shadcn/SKILL.md) | UX／设计系统、视觉打磨与 shadcn/ui 专项实现 |
-| 简化 | [ponytail](sbtd-workflow-onboard/assets/external-skills/stable/skills/ponytail/SKILL.md)、[ponytail-review](sbtd-workflow-onboard/assets/external-skills/stable/skills/ponytail-review/SKILL.md)、[ponytail-audit](sbtd-workflow-onboard/assets/external-skills/stable/skills/ponytail-audit/SKILL.md)、[ponytail-debt](sbtd-workflow-onboard/assets/external-skills/stable/skills/ponytail-debt/SKILL.md) | 最小实现、diff 审查、全仓审计与延后事项清单 |
+| UI | [impeccable](sbtd-workflow-onboard/assets/external-skills/stable/skills/impeccable/SKILL.md)、[shadcn](sbtd-workflow-onboard/assets/external-skills/stable/skills/shadcn/SKILL.md) | 视觉打磨与 shadcn/ui 专项实现 |
+| 审计 | [ponytail-audit](sbtd-workflow-onboard/assets/external-skills/stable/skills/ponytail-audit/SKILL.md) | 纯手动、只读全仓审计 |
 | Agent 协作 | [handoff](sbtd-workflow-onboard/assets/external-skills/stable/skills/handoff/SKILL.md)、[writing-for-agents](sbtd-workflow-onboard/assets/external-skills/stable/skills/writing-for-agents/SKILL.md) | 通用交接摘要与 Agent 文档写作；SBTD 状态仍由 sbtd-task 管理 |
 | 回复结构 | [i-have-adhd](sbtd-workflow-onboard/assets/external-skills/stable/skills/i-have-adhd/SKILL.md) | 显式启用、会话级、行动优先的回复结构；安装不等于启用 |
 
 Onboard 使用 **Ponytail skill-only provider**。官方 Ponytail plugin 已启用时属于冲突，不代表获准禁用它；plugin 管理及 `ponytail-gain`／`ponytail-help` 不归 Onboard 负责。[Provider 边界](sbtd-workflow-onboard/REFERENCE.md#ponytail-provider-boundary)
+
+`ponytail`、`ponytail-review`、`ponytail-debt`、`ui-ux-pro-max` 与已审 Caveman 家族不安装。`check`、`plan`、`init`、`reset` 以及所选 upgrade 的 Skills 根只报告它们。移除须确认后的 `cleanup-legacy`。[退役技能](sbtd-workflow-onboard/REFERENCE.md#retired-skills)
 
 <a id="verification"></a>
 ## 工具分工与验证边界
@@ -557,11 +571,15 @@ Onboard 使用 **Ponytail skill-only provider**。官方 Ponytail plugin 已启�
 | Playwright MCP | 页面探索与 locator 辅助 | 项目 Playwright suite 已通过 |
 | Playwright CLI | 项目级 Web 回归与 E2E | 只有 mock／contract 时的真实 full-stack 行为 |
 | Maestro CLI / MCP | Mobile／Hybrid flow、设备与 flow 诊断、可选 Web smoke | Web 回归主责或缺失设备上的真实行为 |
-| RTK / Caveman | 终端输出／对话压缩 | 测试执行、报告生成或工作流义务降低 |
+| RTK | 普通终端输出压缩 | 测试执行、报告生成或工作流义务降低 |
 
 只读已授权的单仓根。不上传代码、diff 或作者信息，不启用 LLM／cloud。受管宿主条目的退役是另一次确认操作，见[旧项目：移除 Graft](#graft-retirement)。
 
 **只报告实际执行结果。** 报告型测试优先原生命令；保留失败轮次、命名后的 native／raw 报告及同 stem **中文**汇总。区分 `full-stack`、`contract-backed`、`mock-backed`／`app-mocked`、`backend-only`、`smoke-only` 和 `blocked`；报告已生成不等于测试通过。dirty 本地证据不代表精确 PR head 的 CI 证明。
+
+非交互检查输出过长时，[有界验证输出](sbtd-workflow-onboard/templates/skills/project-validation/references/test-reports.md#bounded-terminal-output)在通过时仅显示短汇总，失败时显示摘录及私有完整日志路径。它不替代 runner 的正式报告。
+
+**UI 视觉验收须看真图。** 查看真实渲染的 PNG 或截图，确认无裁切、断行或越界。源码或 DOM 检查不能单独通过视觉验收。
 
 Agent 编写的执行汇总统一使用[固定中文报告模板](sbtd-workflow-onboard/templates/skills/project-validation/references/run-summary.zh-CN.md.template)：结论与统计、运行信息、命令、BDD／范围、逐例结果、失败与复跑、API URI 覆盖、产物与状态、限制。保留失败轮次及源码／部署边界；无法提供的字段必须写原因，不填造数值。覆盖率评分作为附录，不能替代执行结果。历史报告不改写；已有证据的重新排版须另存并标明预览，不代表新的测试运行。
 
@@ -580,8 +598,8 @@ Agent 编写的执行汇总统一使用[固定中文报告模板](sbtd-workflow-
 <details>
 <summary><strong>可选工具与常见误区</strong></summary>
 
-- Playwright 是项目依赖。Java 17+ 与 Maestro、可选 MCP、RTK、Caveman 遵守相应安装选择；Skill 存在不证明其 CLI／server 在当前会话可调用。
-- Caveman 可按全局 auto-lite 规则压缩重复进度；`normal mode` 在当前任务退出自动压缩。ADHD 结构只能显式启用。详见[表达规则](sbtd-workflow-onboard/templates/skills/sbtd-task/references/presentation.md)。
+- Playwright 是项目依赖。Java 17+ 与 Maestro、可选 MCP 和 RTK 遵守相应安装选择；Skill 存在不证明其 CLI／server 在当前会话可调用。
+- ADHD 结构只能显式启用。RTK 只压缩终端输出。详见[表达规则](sbtd-workflow-onboard/templates/skills/sbtd-task/references/presentation.md)。
 - React Bits 是可选项目增强，不是 shadcn 必装依赖。Free registry 必须明确；付费 tier 需要已有授权及本地 key 处理。密钥不得写入聊天、示例或报告。[React Bits 范围](sbtd-workflow-onboard/REFERENCE.md#react-bits)
 - `init` 不等于内容对齐；`reset` 不等于带恢复保证的升级。升级验收分别报告磁盘、协议和真实宿主加载；保留定制差异不等于完全对齐。
 - 旧 Trellis／GitNexus 是迁移输入，不是当前工作流。正常初始化不建立 Trellis，也不执行旧资产清理。清理须展示清单再确认；备份保留与销毁另有边界。
@@ -637,6 +655,7 @@ Project-only 使用 `bash install.sh --platform codex --init-projects /abs/proje
 |---|---|
 | `README.md`／`README.zh.md` | 英文与中文阅读入口；详细契约留在链接指向的源文件 |
 | `sbtd-workflow-onboard/` | 自包含可安装 Skill：运行实现 `scripts/`、载荷 `templates/`、镜像 `assets/`、catalog 与参考说明 |
+| `sbtd-workflow-onboard/templates/skills/home/` | 内置 [Home Repo 技能与 CLI 契约](sbtd-workflow-onboard/templates/skills/home/references/home-repo-spec.md)；仅限显式调用 |
 | `sbtd-runtime/` | 可选的本地统计运行时与契约，含可运行的 Dashboard `serve`（[安装与使用](sbtd-runtime/docs/install-and-use.md)）。不随 Onboard 安装或复制；须安装文档所列依赖后，从仓库根目录手动启动 |
 | `install.sh`／`install.ps1` | 根安装入口；source root 是 Onboard 目录 |
 | `ENTRYPOINT.md` | 已追踪的版本监控基线与可恢复维护入口 |
@@ -666,6 +685,8 @@ AGENTS.md
 Ignore 不会脱敏、不取消已有 tracked 状态，也不授权删除。任务报告默认本地留存；发布证据必须先脱敏并单独确认目标位置。**本配置源仓不生成 `.feature` 文件**；持久行为规格使用 Markdown 与现有测试。
 
 源文件变化时，同轮评估两种语言的 README、[英文 CHANGELOG](CHANGELOG.md)、[中文变更日志](CHANGELOG.zh.md)和[版本化 automation prompt](prompts/automations/sbtd-workflow-tools-version-check.md)。两份变更日志逐条对应，版本、日期、顺序、事实、URL、提交SHA和代码标识相同，仅正文语言不同；同步更新最上方未发布章节，保留已发布历史。普通改动**不**同步已安装副本或 live automation。仓库维护 `sync`／`同步` 需要明确授权；`update`／`更新` 推进监控基线并归档已分析更新。它们不是 Onboard upgrade，也不是 BDD sync。
+
+仓库固定 `sync` 范围可以复制包含 Home 载荷的 Onboard 包，但不会单独安装或激活 `home`，不会写入 OMP 命令，也不证明宿主已加载。安装使用 Onboard 的正常 catalog 流程。
 
 版本检查自动化采用精简主prompt、每轮权限清单及按需影响检查。先核对Orca分配的工作区并保护已有改动，区分证据不可用与“没有更新”，官方工具始终以 `ENTRYPOINT.md` 为固定基线。原始tag与比较版本分别记录。没有已确认的未发布CHANGELOG章节时，发布条目建议留在 `UPDATE.md` 或本轮输出，不由自动化猜下一tag。修改这些源文件不会更新live automation，后者仍须明确 `sync`。
 

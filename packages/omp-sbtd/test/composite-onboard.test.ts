@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
+import { loadEmbeddedKit } from "../src/kit/index.ts";
 import {
   type CompositeOnboardIdentity,
   createCompositeOnboardService,
@@ -122,11 +123,10 @@ const identity: CompositeOnboardIdentity = {
   canonicalRuntimeSha256: digest,
 };
 
-const runtimeRoot = resolve(
-  "upstream/vendor/sbtd-workflow-kit-upstream/sbtd-workflow-onboard",
-);
-const runtimeScriptSha256 =
-  "aea510c50475cfd68d0b79acd5203b9f072ed3d552e348b69723366c6aea797a";
+const { onboardRuntime } = await loadEmbeddedKit();
+if (onboardRuntime === undefined)
+  throw new Error("Embedded Kit is missing the canonical Onboard runtime");
+const { root: runtimeRoot, scriptSha256: runtimeScriptSha256 } = onboardRuntime;
 
 function createVerifiedTestRuntime(handlers: {
   readonly cliVersion?: string;
@@ -726,11 +726,6 @@ describe("Feature: SBTD 控制引导", () => {
       },
     };
     const invokedCommands: string[][] = [];
-    const runtimeRoot = resolve(
-      "upstream/vendor/sbtd-workflow-kit-upstream/sbtd-workflow-onboard",
-    );
-    const runtimeScriptSha256 =
-      "aea510c50475cfd68d0b79acd5203b9f072ed3d552e348b69723366c6aea797a";
     const runtime = await createCanonicalOnboardRuntime({
       runtimeRoot,
       runtimeScriptSha256,
@@ -949,11 +944,6 @@ describe("Feature: SBTD 控制引导", () => {
         return baseAgents.apply(plan, approved);
       },
     };
-    const runtimeRoot = resolve(
-      "upstream/vendor/sbtd-workflow-kit-upstream/sbtd-workflow-onboard",
-    );
-    const runtimeScriptSha256 =
-      "aea510c50475cfd68d0b79acd5203b9f072ed3d552e348b69723366c6aea797a";
     const runtime = await createCanonicalOnboardRuntime({
       runtimeRoot,
       runtimeScriptSha256,

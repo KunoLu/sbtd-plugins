@@ -9,7 +9,7 @@ allowed-tools: read grep glob bash
 metadata:
   sbtd.category: workflow
   sbtd.portable: "true"
-  sbtd.source-revision: 170dc77a44b4064defbe1d220d65bec926960d26
+  sbtd.source-revision: 29c001ada4f97d0bdc90dbbc6824543b325efd49
 compatibility: Requires a repository lessons layout (docs/spec/lessons.md and
   docs/lessons/) and developer identity (.sbtd/developer).
 ---

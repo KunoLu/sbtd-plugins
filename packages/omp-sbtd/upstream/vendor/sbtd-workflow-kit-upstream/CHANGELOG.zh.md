@@ -6,8 +6,78 @@
 
 中英文变更日志逐版本、逐条目保持一致，仅语言不同；版本号、日期、链接、提交SHA和代码标识保持一致。未发布内容在两份文件中同步维护，历史事实不因翻译改写。
 
+## v2.3.0（未发布）
 
-## v2.2.0（未发布）
+### 变更
+
+- 将 [v2.3.0-rc.3](https://github.com/KunoLu/640-skills/releases/tag/v2.3.0-rc.3) 晋升为正式版，安装指南改用 `v2.3.0`。相对 rc.3 仅更新发布文档；安装器、运行时和运行时契约发行标记均不变。运行时契约发行标记仍为 `v2.3.0-rc.3`。
+- **从 v2.2.0 升级：**15 个保留的外部技能锁定到 `2026-12-11` 基线。目录包含 15 个内置和 15 个外部技能，其中 9 个内置、6 个外部可自动路由，合计 15 个。先[预览受管退役](sbtd-workflow-onboard/REFERENCE.md#retired-skills)：`ui-ux-pro-max`、`ponytail`、`ponytail-review`、`ponytail-debt`，以及精确匹配的 14 个 `caveman`/`cavecrew` 目录。`cleanup-legacy` 仅在显式确认并私有备份后移除核验通过的副本，可凭匹配回执回滚。保留 `ponytail-audit` 与 `rtk`。
+- Antigravity App 与 `agy` CLI 成为 Onboard 一等平台。D6-A 新增五端全局规则安全落位。Home Repo 仅手动调用：OMP 用 `/skill:home <args>`，Codex 用 `$home`，Antigravity 用 `/home`。
+- 运行时验收钉为 `codex@0.177.4` 与 `omp@19.6.1`。OMP `19.6.1`、Codex `0.177.4` 与 Antigravity CLI `agy 1.5.30` 均在各自记录范围内通过真机核验，未单独实测 Antigravity App 界面。Claude Code 与 Kimi Code 的 CI 契约已通过，仍为 `pending-real-host-smoke`。
+
+### 修复
+
+- 结项 [impeccable#1408](https://github.com/pbakaus/impeccable/issues/1408) 的下游跟踪。同步基线包含上游对 live-poll 提示、过时注释和 Svelte 会话重置范围的修复。上游有意保留 Windows 的 `IMPECCABLE_DOWNLOAD_BASE` 覆写行为，下载仍须通过校验和验证。
+
+按 D4-A，[KunoLu/sbtd-plugins](https://github.com/KunoLu/sbtd-plugins) 的适配与发布独立进行，不阻断本次 GA。源码发布不会安装、同步、升级、迁移或清理既有宿主。下方 rc.1 至 rc.3 各节记录累计变化。
+
+## v2.3.0-rc.3（2026-12-15）
+
+本预发布更新了两端运行时验收钉并记录多仓验收证据。rc.3 发布时未标记为 Latest；当时 `v2.2.0` 仍是最新正式版。Claude Code 与 Kimi Code 的 CI 契约已通过，当时仍为 `pending-real-host-smoke`。按 D4-A，`sbtd-plugins` 迁移不阻断 `640-skills` GA。宿主边界与发布门禁见[候选验收记录](ai/tasks/v2.3.0-rc.3-stress-and-downstream/task.md)。
+
+标注标签对象 `ca337e76db0a4dbdc534fafb142bbacd22b4298c` 指向 [PR #249](https://github.com/KunoLu/640-skills/pull/249) 合入的 `8dc83349cc8ec8004e6b9c6bbaf422d569e9570f`。该提交的 [main 推送 CI #49513899088](https://github.com/KunoLu/640-skills/actions/runs/49513899088) 未受影响的 13/13 项作业全部通过。托管 [`macos-shards (1)` #152435419097](https://github.com/KunoLu/640-skills/actions/runs/49513899088/job/152435419097) 排队满 15 分钟被 GitHub 取消（`steps=0`），连带下游 `macos-bash-installer` 失败。在同一精确 SHA 的本机隔离 macOS 环境补跑 `compileall`、`/bin/bash -n install.sh`、macOS 分片 1 和 2 及 `--verify-reports`，每步退出码均为 `0`，共 1,225 项不重叠用例、0 失败。
+
+### 新增
+
+- 记录 T3.1 下游预验与迁移清单：`omp-sbtd` 四项投影或 Schema 阻断，以及 19 份 `dsh-sbtd` 手册对比（10 变、9 不变）。未运行下游迁移。
+- 记录 T3.2 多仓黄金路径、桌面和移动真图 PNG 视觉验货、多 worktree 锁竞争验收。披露 OMP、Codex 与 AGY 的访问限制，以及 Orca 的只读检查边界。
+
+### 变更
+
+- 运行时验收门禁要求 `codex@0.177.4` 和 `omp@19.6.1` 双端通过。双端已通过隔离只读冒烟与版本重放；证据不覆盖审批拒绝、MCP、失败或中断。旧冒烟记录保留在历史中。
+- OMP 导入 CLI 接受 `--host-version`。打开事件库前核对参数与会话版本；不传该参数时保留既有导入行为。
+- 四份运行时顶层契约对齐 `v2.3.0-rc.3`，Dashboard 随面板清单 `1.1.1` 重建。事件和 API schema、导出操作的发行标记均不变。
+
+## v2.3.0-rc.2（2026-12-15）
+
+本预发布新增了 Antigravity 接入、五端全局规则与纯手动 Home Repo 技能。没有改变运行时验收钉，也未自动更新既有宿主。Claude Code 与 Kimi Code 的 CI 契约已通过，当时仍为 `pending-real-host-smoke`。已验证的宿主边界见[候选验收记录](ai/tasks/v2.3.0-rc.2-release-acceptance/task.md)。标注标签对象 `b3cfd61cb0499be96d49b019a834b022401b3cd6` 指向 `b88ed3831ed199ff9fe1cf0cd495f92eb5e39e26`。
+
+### 新增
+
+- 支持原生配置根已存在的 Antigravity（`agy`），包括仅安装 App 的环境。Skill 单目录落位，只读提示潜在遮蔽，不写 MCP 配置，不经 npm 安装 CLI。
+- 预览五端全局规则目标。要求已有原生配置根，保护未获授权的自定义规则，并支持凭私有多文件回执回滚。对显式 `/home` 纳管的工作区豁免单仓联邦禁令，不绕过授权。
+- 将 `home` 纳入全局纯手动技能，支持只读 Git 寻址、绑定计划审批、私有团队路径与交接。它是第 15 个内置技能；自动路由仍为 9 个内置加 6 个外部。
+- 对 PRD v1.3（SHA-256 `d1840859da731b6bc4a473c1839ad5a7785c6aa47d4818f706eccd3bc076df79`）采用方案 1A + 预留 `omp-command`：OMP 使用原生 `/skill:home <args>` 保留引号。不分发或写入 Markdown wrapper，不注册 `omp-command`，保留 schema 预留类型。
+
+### 修复
+
+- `--yes` 不询问或隐式批准跨宿主同步；交互询问包含其他宿主缺失的规则。Skill 目录覆写优先于所选平台默认路径。写入前拒绝不安全路径或无法重放的规则权限。
+- Home Repo 可在 `.git` 已就位后继续完成经验证的中断 checkout。获批续接前不得按路径纳管或重建其软链。发布克隆前重新核对批准与 Git 忽略保护。按 manifest schema 的定位符规则验证 team origin 原值，不改写。
+- checkout 最后清理中断后仍可核验并续接。Windows 可清理废弃私有暂存中的只读 Git 文件；两种 Home scope 均允许无 origin 的仓库记录 `remote: null`。
+- 显式 `--global-agents-path` 将检查限制在选定规则范围内，不探测受保护的 Gemini 目标。
+- 隐藏已部署 Onboard 包内的嵌套技能入口，独立安装时恢复标准文件名，并在获批升级时移除旧嵌套入口。
+- 让 Shell 安装器引导兼容 macOS 系统 Python 3.9。Home 的只读 `launch` 接受 `antigravity` 作为 `agy` 的别名。记录 Codex 与 OMP 已验证的访问边界。`agy 1.5.30` 的 `--sandbox` 拒绝终端读写未登记的外部路径，但不限制默认或 `--mode auto` 会话通过内置文件工具访问。
+
+## v2.3.0-rc.1（2026-12-12）
+
+本预发布的标注标签对象 `bb4a1f01c3ccf24f37a2e2292cd13daa3a70a09f` 指向 `cf80e3a3e6ff13d33606922b89577c8c794a78c9`。
+
+### 变更
+
+- 将 15 个保留的外部技能锁定至 `2026-12-11` 上游提交。通过可重放 Overlay 校验原样树和分发树，将 9 个技能锁定为纯手动调用，并为 Impeccable 加入渲染证据要求。
+- 停止在 ENTRYPOINT 与版本检查自动化中监控 Caveman。保留 RTK 和 `ponytail-audit`。将退役的 `ponytail`、`ponytail-review`、`ponytail-debt`、`ui-ux-pro-max` 和精确匹配的 Caveman 家族报告为 `retiredSkills`。仅经确认的 `cleanup-legacy` 可以移除验证通过的副本，且先在私有 vault 备份。可凭回执回滚。
+- 允许已验证的退役技能含 Python 字节码，备份和回滚仍保留这些字节。遇到空缓存目录、含用户文件的缓存目录或自装同名技能时，阻断整批并保留原件；提示如何移开自装副本并重新规划。
+- 精简两份中文 AGENTS 模板，保留标题和安全门禁。移除退役技能路由，UI 视觉验收须查看真实渲染的 PNG 或截图。
+- 保留全部 14 个内置技能，将六个入口的细则下沉至引用文档。Onboard、知识库集成、Web UI 生成、Maestro 移动端 E2E 和 SEO/GEO 改为纯手动；自动路由仍为 9 个内置加 6 个外部技能。
+- Web 与移动端关键路径须查看真实 PNG 或截取帧进行视觉验收。记录图片路径或截图受阻原因；DOM 与源码检查不能替代阅图。
+- 为 `project-validation` 增加有界输出运行器：通过只显示一行短汇总；失败显示摘录并在私有目录保留完整 UTF-8/LF 日志。原生报告独立保留。
+
+### 修复
+
+- 修复 OMP `19.4.11+` 的 Onboard 与 upgrade 探针：原生扩展开关键缺失时继承；非空 `disabledExtensions` 叠加此前的禁用项；显式 `disabledExtensions: []` 重置禁用项；`enabledExtensions` 可局部重开扩展。每个原生开关都必须是由非空白字符串组成的单层列表。静态发现拒绝动态或不支持的扩展配置，不猜测哪些提供方已启用。([#241](https://github.com/KunoLu/640-skills/pull/241), `T1.5b`)
+
+
+## v2.2.0（2026-12-11）
 
 ### 变更
 

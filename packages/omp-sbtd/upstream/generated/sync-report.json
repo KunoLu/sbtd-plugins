@@ -4,12 +4,12 @@
   "removed": [],
   "unmapped": [],
   "inputReadSet": {
-    "sourceTreeSha256": "22b578ab39e0e72b07460e86c70f2ce948e573ee61f0621f8b58fd9d1016b932",
+    "sourceTreeSha256": "52fabe77f3b82ecc4c343f5958de4b8aa887b79292397aab05f92c826cd0820a",
     "mappingSha256": "3c9a0aac7d9cdebe107604567343c6965cdae1850e12e737c8f7d7458ce4bbc4",
     "overlayDigests": {
       "AGENTS.project-omp.md": "f98ae7958b2a00ebed2f03dfaf00801aea7d23196e0adb051cc5d26654c2c9e3"
     },
-    "stableManifestSha256": "66bc9e0c9bf0f962b474f89a105079e0e1ef5e764e9653b89c8fdc93da37eda1"
+    "stableManifestSha256": "8055b139dd5d37a56681c8fcf8c1f2d6f96cd9a3b9083b9cea9a3a433a24d680"
   },
-  "generatedSha256": "767848e0c55050f9c5b41b88a58a76bbed6a0507189b86897e73a3f7bcf304f8"
+  "generatedSha256": "f1c8764b56e49f5544aa7ccb4209f21248578083b0540c117861a6710afcd770"
 }

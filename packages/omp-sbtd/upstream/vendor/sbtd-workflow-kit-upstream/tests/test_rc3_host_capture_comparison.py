@@ -357,15 +357,44 @@ class WriteCaptureBoundaryTests(unittest.TestCase):
 
 
 class WriteCaptureRuleComparisonTests(unittest.TestCase):
+    def reverse_t14(self, raw, relative):
+        """Reverse only the reviewed T1.4 edits; leave all other bytes in place."""
+        # Like the tooling reversal below, this projects the current template
+        # to the historical contract; it does not widen the rc.2/rc.3 capture.
+        fixture = Path(__file__).with_name("fixtures") / "rc1-t14-agents-reverse.json"
+        hunks = json.loads(fixture.read_bytes())[relative]
+        lines = raw.splitlines(keepends=True)
+        for start, count, expected, original in reversed(hunks):
+            self.assertEqual(
+                write_capture.digest(b"".join(lines[start:start + count])),
+                expected,
+                f"{relative}:{start + 1}: T1.4 hunk differs",
+            )
+            lines[start:start + count] = original.encode("utf-8").splitlines(keepends=True)
+        return b"".join(lines)
+
+    def test_t14_reversal_rejects_edits_inside_an_allowed_hunk(self):
+        for relative in (write_capture.GLOBAL_RULES, write_capture.PROJECT_RULES):
+            with self.subTest(relative=relative):
+                raw = (write_capture.ROOT / write_capture.PACKAGE / relative).read_bytes()
+                self.assertIn(b"PNG", raw)
+                with self.assertRaisesRegex(AssertionError, "T1.4 hunk differs"):
+                    self.reverse_t14(raw.replace(b"PNG", b"JPG", 1), relative)
+
     def test_matching_the_candidate_source_does_not_allow_unrelated_rule_drift(self):
-        path = write_capture.ROOT / write_capture.PACKAGE / write_capture.GLOBAL_RULES
+        relative = write_capture.GLOBAL_RULES
+        path = write_capture.ROOT / write_capture.PACKAGE / relative
         raw = path.read_bytes()
         with tempfile.TemporaryDirectory() as directory:
-            altered = Path(directory) / path.name
-            altered.write_bytes(raw + b"\nUnrelated global policy drift.\n")
-            expected, unexpected = write_capture.file_row(path), write_capture.file_row(altered)
-            write_capture.normalize_copy(expected, path, write_capture.GLOBAL_RULES, "rc3")
-            write_capture.normalize_copy(unexpected, altered, write_capture.GLOBAL_RULES, "rc3")
+            original = Path(directory) / "original.md"
+            altered = Path(directory) / "altered.md"
+            original.write_bytes(self.reverse_t14(raw, relative))
+            altered.write_bytes(
+                self.reverse_t14(raw + b"\nUnrelated global policy drift.\n", relative)
+            )
+            expected, unexpected = write_capture.file_row(original), write_capture.file_row(altered)
+            write_capture.normalize_copy(expected, original, relative, "rc3")
+            write_capture.normalize_copy(unexpected, altered, relative, "rc3")
             with self.assertRaisesRegex(ValueError, "unexpected difference"):
                 write_capture.same(expected[3], unexpected[3], "retained rule body")
 
@@ -373,7 +402,7 @@ class WriteCaptureRuleComparisonTests(unittest.TestCase):
         relative = write_capture.GLOBAL_RULES
         path = write_capture.ROOT / write_capture.PACKAGE / relative
         changed = "空结果或exit 0不证明无影响".encode()
-        raw = path.read_bytes()
+        raw = self.reverse_t14(path.read_bytes(), relative)
         self.assertIn(changed, raw)
         with self.assertRaisesRegex(ValueError, "reviewed Graft rule hunk differs"):
             write_capture.rule_body(raw.replace(changed, b"unexpected", 1), relative, "rc3")
@@ -392,5 +421,31 @@ class WriteCaptureRuleComparisonTests(unittest.TestCase):
         self.assertEqual(released_bodies.keys(), write_capture.TEMPLATE_EDITS.keys())
         for relative, expected in released_bodies.items():
             with self.subTest(relative=relative):
-                current = (write_capture.ROOT / write_capture.PACKAGE / relative).read_bytes()
-                self.assertEqual(write_capture.digest(write_capture.rule_body(current, relative, "rc3")), expected)
+                current = (
+                    write_capture.ROOT / write_capture.PACKAGE / relative
+                ).read_bytes()
+                if relative == write_capture.TASK_TOOLING:
+                    # Reverse only the exact v2.3.0-rc.1 retirement paragraph.
+                    # Keep the released body pin and the rc.2/rc.3 allowlist intact.
+                    lines = current.splitlines(keepends=True)
+                    self.assertEqual(
+                        write_capture.digest(lines[10]),
+                        "9fbf8cfbeed64ef58fb11c8bb3cccc2e2bf01fd370d44689dbb793844fa11275",
+                    )
+                    lines[10] = (
+                        b"Onboard owns installation, update/reset, canonical Skills, paths and source integrity. "
+                        b"An ordinary task is not permission to install runtimes/global packages, overwrite global "
+                        b"rules, migrate user data or change an external provider. Preserve the managed stable "
+                        b"external set and licenses, the Ponytail provider-conflict boundary, optional Caveman "
+                        b"installation/known-family maintenance, and explicit style activation; do not fork mirrors "
+                        b"or silently switch to upstream/latest. Check is read-only, not repair.\n"
+                    )
+                    current = b"".join(lines)
+                elif relative in (write_capture.GLOBAL_RULES, write_capture.PROJECT_RULES):
+                    current = self.reverse_t14(current, relative)
+                self.assertEqual(
+                    write_capture.digest(
+                        write_capture.rule_body(current, relative, "rc3")
+                    ),
+                    expected,
+                )

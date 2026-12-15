@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import {
+  cp,
   mkdir,
   mkdtemp,
   readdir,
@@ -279,14 +280,18 @@ describe("OMP Distribution Projection", () => {
     });
 
     const scan = await scanForForbiddenToken(outputDirectory);
-    // p0-v4 (PRD D14): the digest-bound canonical onboard runtime package set
-    // is the only content allowed to carry the legacy token; the two
-    // generated metadata files may embed exempt-set path strings. Any drift
-    // of this footprint must be reviewed consciously.
+    // Only the digest-bound runtime and the reviewed rc.5 payloads may match.
     expect([...scan.pathMatches].sort()).toEqual([]);
     expect([...scan.payloadMatches].sort()).toEqual([
+      "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/animate.md",
+      "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/critique.md",
+      "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/generate.md",
+      "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/live.md",
+      "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/new-work-comp.md",
+      "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/new-work.md",
       "onboard/runtime/assets/migration-legacy-ownership.json",
       "onboard/runtime/onboard-contracts.schema.json",
+      "onboard/runtime/scripts/apply_external_overlays.py",
       "onboard/runtime/scripts/onboard.py",
       "onboard/runtime/scripts/onboard_arguments.py",
       "onboard/runtime/scripts/onboard_contracts.py",
@@ -294,6 +299,7 @@ describe("OMP Distribution Projection", () => {
       "onboard/runtime/scripts/sbtd_cleanup_targets.py",
       "onboard/runtime/scripts/sbtd_deployment.py",
       "onboard/runtime/scripts/sbtd_deployment_smoke.py",
+      "onboard/runtime/scripts/sbtd_global_agents.py",
       "onboard/runtime/scripts/sbtd_launcher_retirement.py",
       "onboard/runtime/scripts/sbtd_migration.py",
       "onboard/runtime/scripts/sbtd_migration_plan.py",
@@ -303,6 +309,9 @@ describe("OMP Distribution Projection", () => {
       "onboard/runtime/scripts/sbtd_upgrade.py",
       "onboard/runtime/scripts/sbtd_upgrade_hosts.py",
       "onboard/runtime/scripts/sbtd_upgrade_inventory.py",
+      "onboard/runtime/templates/skills/home/SKILL.md",
+      "onboard/runtime/templates/skills/home/references/home-repo-spec.md",
+      "onboard/runtime/templates/skills/home/scripts/home_repo.py",
       "onboard/runtime/upgrade.schema.json",
     ]);
     expect(report.forbiddenTokenScan).toMatchObject({
@@ -319,9 +328,37 @@ describe("OMP Distribution Projection", () => {
       readFile(join(outputDirectory, "onboard/runtime/scripts/onboard.py")),
     ]);
     expect(projectedRuntime.equals(canonicalRuntime)).toBe(true);
-    expect(manifest.assets["onboard/runtime/SKILL.md"]).toBeUndefined();
+    expect(manifest.overlayDigests["onboard/runtime/SKILL.md"]).toBeDefined();
     expect(manifest.runtime).toBe("omp");
     expect(manifest.schemaVersion).toBe(2);
+  });
+
+  it("rejects a changed payload at a reviewed path even when the source manifest claims it", async () => {
+    const root = await fixtureRoot();
+    const canonicalDirectory = join(root, "canonical");
+    await cp(join(packageRoot, "generated"), canonicalDirectory, {
+      recursive: true,
+    });
+    const asset =
+      "onboard/runtime/templates/skills/home/references/home-repo-spec.md";
+    const assetPath = join(canonicalDirectory, asset);
+    const tampered = `${await readFile(assetPath, "utf8")}\nCoDeX drift\n`;
+    await writeFile(assetPath, tampered);
+    const manifestPath = join(canonicalDirectory, "manifest.json");
+    const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+    manifest.assets[asset] = sha256(tampered);
+    await writeFile(manifestPath, JSON.stringify(manifest));
+
+    const error = await expectKitError(
+      () =>
+        generateOmpProjection({
+          packageRoot,
+          canonicalDirectory,
+          outputDirectory: join(root, "generated-omp"),
+        }),
+      "PROJECTION_FORBIDDEN_TOKEN",
+    );
+    expect(error.details).toMatchObject({ payloadViolations: [asset] });
   });
 
   it("Scenario: projection manifest v2 绑定 canonical 与 projection 双层 digest", async () => {
@@ -785,15 +822,18 @@ describe("OMP Distribution Projection", () => {
     const retainedRepositories = Object.keys(
       manifest.retainedProvenance.repositories,
     ).sort();
-    expect(retainedRepositories).toEqual(
-      ["mattpocock-skills", "ponytail", "ui-ux-pro-max-skill"].sort(),
+    expect(retainedRepositories).toEqual([
+      "impeccable",
+      "mattpocock-skills",
+      "ponytail",
+      "shadcn-ui",
+    ]);
+    expect(Object.keys(manifest.retainedProvenance.skills).sort()).toContain(
+      "impeccable",
     );
-    expect(
-      Object.keys(manifest.retainedProvenance.skills).sort(),
-    ).not.toContain("impeccable");
-    expect(
-      Object.keys(manifest.retainedProvenance.skills).sort(),
-    ).not.toContain("shadcn");
+    expect(Object.keys(manifest.retainedProvenance.skills).sort()).toContain(
+      "shadcn",
+    );
 
     const retainedStableManifestBytes = await readFile(
       join(outputDirectory, STABLE_MANIFEST_ASSET),
@@ -812,36 +852,39 @@ describe("OMP Distribution Projection", () => {
       await readFile(join(outputDirectory, STABLE_NOTICES_ASSET))
     ).toString();
     expect(stableNotices).toContain("mattpocock/skills");
-    expect(stableNotices).toContain("ui-ux-pro-max");
-    expect(stableNotices).toContain("ponytail");
-    expect(stableNotices).not.toContain("impeccable");
-    expect(stableNotices).not.toContain("shadcn");
+    expect(stableNotices).toContain("ponytail-LICENSE");
+    expect(stableNotices).toContain("impeccable-NOTICE.md");
+    expect(stableNotices).toContain("shadcn-ui-LICENSE.md");
 
     const topLevelNotices = (
       await readFile(join(outputDirectory, "THIRD_PARTY_NOTICES.md"))
     ).toString();
     expect(topLevelNotices).toContain("# Third-Party Notices");
     expect(topLevelNotices).toContain("SBTD Workflow Onboard");
-    expect(topLevelNotices).not.toContain("impeccable");
+    expect(topLevelNotices).toContain("templates/skills/home/NOTICE");
   });
 
-  it.each(["THIRD_PARTY_NOTICES.md", STABLE_NOTICES_ASSET])(
-    "rejects tampering in a derived retained notice: %s",
-    async (target) => {
-      const { kitRoot, canonicalDirectory, outputDirectory } =
-        await syntheticFixture({});
-      const options = { packageRoot: kitRoot, canonicalDirectory, outputDirectory };
-      await generateOmpProjection(options);
-      const path = join(outputDirectory, target);
-      const notice = await readFile(path, "utf8");
-      await writeFile(path, `${notice}Unreviewed attribution\n`);
-      const error = await expectKitError(
-        () => checkOmpProjection(options),
-        "GENERATED_DRIFT",
-      );
-      expect(error.details).toMatchObject({ target });
-    },
-  );
+  it.each([
+    "THIRD_PARTY_NOTICES.md",
+    STABLE_NOTICES_ASSET,
+  ])("rejects tampering in a derived retained notice: %s", async (target) => {
+    const { kitRoot, canonicalDirectory, outputDirectory } =
+      await syntheticFixture({});
+    const options = {
+      packageRoot: kitRoot,
+      canonicalDirectory,
+      outputDirectory,
+    };
+    await generateOmpProjection(options);
+    const path = join(outputDirectory, target);
+    const notice = await readFile(path, "utf8");
+    await writeFile(path, `${notice}Unreviewed attribution\n`);
+    const error = await expectKitError(
+      () => checkOmpProjection(options),
+      "GENERATED_DRIFT",
+    );
+    expect(error.details).toMatchObject({ target });
+  });
 
   it("Scenario: stable Skill 部分保留或孤儿 license 阻断 projection", async () => {
     const stable: FixtureStableManifest = {
@@ -1019,14 +1062,24 @@ describe("OMP Distribution Projection", () => {
     const ids = catalog.entries.map((entry: { id: string }) => entry.id);
     expect(ids).not.toContain("agent:codex-global");
     expect(ids).not.toContain("agent:project");
-    expect(ids).not.toContain("skill:impeccable");
-    expect(ids).not.toContain("skill:shadcn");
+    expect(catalog.schemaVersion).toBe(2);
+    expect(ids).toContain("skill:impeccable");
+    expect(ids).toContain("skill:shadcn");
+    expect(catalog.entries).toContainEqual({
+      id: "skill:home",
+      kind: "bundled-skill",
+      source: "templates/skills/home",
+      targetRole: "skill",
+      manualOnly: true,
+      installScope: "user-global",
+    });
+    expect(ids.some((id: string) => id.startsWith("omp-command:"))).toBe(false);
     // p0-v4 (PRD D14): upstream v2.0.2 deleted both trellis entities; the
     // overlay catalog carries skill:sbtd-task instead.
     expect(ids).not.toContain("skill:trellis-workflow");
     expect(ids).not.toContain("skill:trellis-channel");
     expect(ids).toContain("skill:sbtd-task");
-    expect(ids).toContain("skill:ui-ux-pro-max");
+    expect(ids).toContain("skill:ponytail-audit");
 
     const schema = JSON.parse(
       (

@@ -16,8 +16,10 @@
 | 安装入口与目录 | `install.sh`、`install.ps1`、`installer_source_check.py`、`sbtd-workflow-onboard/catalog.json`、`sbtd-workflow-onboard/catalog.schema.json`、`sbtd-workflow-onboard/SKILL.md`、`sbtd-workflow-onboard/REFERENCE.md`、`sbtd-workflow-onboard/requirements.txt` |
 | 入口/状态运行模块 | 下表“运行模块”中列出的文件 |
 | 迁移资产 | `sbtd-workflow-onboard/assets/migration-local-ignore.txt`、`migration-paused-agents.txt`、`migration-legacy-ownership.json`（后两项在同一assets目录） |
+| 退役归属证据 | `sbtd-workflow-onboard/assets/retired-skill-fingerprints.json`；仅静态核对精确目录与已发布树哈希，不改指纹或探测真实 Skills 根 |
 | 交换schema | `sbtd-workflow-onboard/onboard-contracts.schema.json`、`sbtd-workflow-onboard/upgrade.schema.json` |
 | 模板/Skill | `sbtd-workflow-onboard/templates/agents/**`、`sbtd-workflow-onboard/templates/skills/**`、`sbtd-workflow-onboard/templates/project/.gitignore`；排除生成缓存及报告，只读被追踪的源文件 |
+| Home Repo Skill | `sbtd-workflow-onboard/templates/skills/home/**` 中被追踪的入口、策略、源码、规格、模板及许可；只读核对手动调用与安装生命周期，不执行宿主探针 |
 | 固定第三方来源 | `sbtd-workflow-onboard/assets/external-skills/stable/MANIFEST.json`、`THIRD_PARTY_NOTICES.md`、`licenses/**`、`skills/**`（后三项相对同一stable目录）；只读与变更涉及的catalog条目对应的镜像/许可证，不默认全文读取或修改镜像 |
 | 源码验证 | 被追踪的 `tests/**` 源码/fixture，排除报告、缓存、凭据；`.gitignore`、`.gitattributes`、`.github/workflows/validation.yml`、`.github/test-weights.json`、`tests/run_ci.py`、`tests/test_ci_selection.py` |
 
@@ -32,6 +34,7 @@
 - `sbtd_upgrade.py`、`sbtd_upgrade_inventory.py`、`sbtd_upgrade_hosts.py`、`sbtd_upgrade_cli.py`、`sbtd_upgrade_paths.py`、`sbtd_probe_links.py`。
 - `sbtd_omp_sources.py`、`sbtd_deployment.py`、`sbtd_deployment_smoke.py`、`sbtd_retirement.py`、`sbtd_onboard_retirement.py`、`sbtd_launcher_retirement.py`、`sbtd_retirement_paths.py`、`sbtd_retirement_permissions.py`。按实际导入只读核对配置来源、部署验证、逐域退役回执与权限保真，不执行接线或探针。
 - `sbtd_installer_omp.py`：只读核对 Bash 和 PowerShell 安装器对已预览 OMP 配置目标的写入契约，不运行安装器或接线。
+- `sbtd_global_agents.py`：只读核对五端原生规则目标、跨宿主确认、权限预检与私有回执，不执行写入或回滚。
 
 命中未列出的新消费者，只报告所缺影响扫描范围；不得顺着引用自动扩展到本机HOME、其他项目、其他账户或未批准私有材料。仓库内文件缺失时报告具体缺失，不以本机安装副本替代基线。
 
