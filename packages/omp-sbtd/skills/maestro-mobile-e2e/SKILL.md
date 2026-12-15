@@ -8,7 +8,7 @@ allowed-tools: read grep glob bash
 metadata:
   sbtd.category: testing
   sbtd.portable: "true"
-  sbtd.source-revision: 1d82494d74f6df9bca7dccef2da409f87091883e
+  sbtd.source-revision: 170dc77a44b4064defbe1d220d65bec926960d26
 compatibility: Requires Java 17+, Maestro CLI, a device, an app artifact, and
   the scenario environment including account and backend prerequisites.
 ---

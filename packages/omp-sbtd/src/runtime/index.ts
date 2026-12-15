@@ -12,6 +12,7 @@ import type {
   ToolCallEvent,
   ToolCallEventResult,
   ToolResultEvent,
+  ToolResultEventResult,
   TurnEndEvent,
   TurnStartEvent,
 } from "@oh-my-pi/pi-coding-agent";
@@ -62,6 +63,7 @@ export interface RuntimeControllerHandlers {
   readonly beforeToolCall: (
     event: ToolCallEvent,
     ctx: ExtensionContext,
+    rawInput?: unknown,
   ) => Promise<ToolCallEventResult | undefined>;
   readonly preserveCompaction: (
     event: SessionCompactingEvent,
@@ -74,7 +76,7 @@ export interface RuntimeControllerHandlers {
   readonly toolResult: (
     event: ToolResultEvent,
     ctx: ExtensionContext,
-  ) => Promise<void>;
+  ) => Promise<ToolResultEventResult | undefined> | Promise<void>;
   readonly turnStart: (
     event: TurnStartEvent,
     ctx: ExtensionContext,
@@ -248,14 +250,19 @@ export function registerRuntimeController(
         ),
       ),
     );
-    subscribeRequired("tool_call", (event, ctx) =>
-      serialize(ctx, () =>
+    subscribeRequired("tool_call", (event, ctx) => {
+      const rawInput =
+        typeof event === "object" && event !== null
+          ? (event as { readonly input?: unknown }).input
+          : undefined;
+      return serialize(ctx, () =>
         handlers.beforeToolCall(
           validateOmpExtensionV2Event("tool_call", event),
           ctx,
+          rawInput,
         ),
-      ),
-    );
+      );
+    });
     subscribeRequired("tool_approval_resolved", (event, ctx) =>
       serialize(ctx, () =>
         handlers.approvalResolved(
@@ -265,11 +272,13 @@ export function registerRuntimeController(
       ),
     );
     subscribeRequired("tool_result", (event, ctx) =>
-      serialize(ctx, () =>
-        handlers.toolResult(
-          validateOmpExtensionV2Event("tool_result", event),
-          ctx,
-        ),
+      serialize(
+        ctx,
+        async () =>
+          (await handlers.toolResult(
+            validateOmpExtensionV2Event("tool_result", event),
+            ctx,
+          )) ?? undefined,
       ),
     );
     subscribeRequired("turn_start", (event, ctx) =>

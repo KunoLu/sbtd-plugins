@@ -1,7 +1,7 @@
 <p align="center">
-  <a href="https://github.com/KunoLu/sbtd-plugins/blob/dsh-sbtd-v0.2.0-rc.3/packages/dsh-sbtd/README.md">EN</a>
+  <a href="https://github.com/KunoLu/sbtd-plugins/blob/dsh-sbtd-v0.2.0-rc.4/packages/dsh-sbtd/README.md">EN</a>
   ·
-  <a href="https://github.com/KunoLu/sbtd-plugins/blob/dsh-sbtd-v0.2.0-rc.3/packages/dsh-sbtd/README.zh.md">中文</a>
+  <a href="https://github.com/KunoLu/sbtd-plugins/blob/dsh-sbtd-v0.2.0-rc.4/packages/dsh-sbtd/README.zh.md">中文</a>
 </p>
 
 # @kunolu/dsh-sbtd
@@ -12,26 +12,27 @@ DSH 宿主上的 SBTD workflow 适配器，提供短中文 sbtd section、hooks�
 
 | 插件版本 | 发布状态 |
 | --- | --- |
-| `0.2.0-rc.3` | 已于 2026-11-18 发布 |
+| `0.2.0-rc.4` | 准备中（尚未发布） |
+| `0.2.0-rc.3` | 已于 2026-11-18 发布（历史） |
 | `0.2.0-rc.2` | 已于 2026-10-23 发布（历史） |
 
-顶部语言链接指向已存在的 annotated tag `dsh-sbtd-v0.2.0-rc.3` 及其 GitHub prerelease。
+顶部语言链接指向规划中的 annotated tag `dsh-sbtd-v0.2.0-rc.4`（须另行获准后打标发布）；`0.2.0-rc.4` 当前尚未打标或发布。
 
 ## 环境要求
 
-- 目标与开发宿主：`@deepseek-ai/dsh@0.2.0-rc.2`。
-- `peerDependencies` 与 `engines.dsh` 均声明 `>=0.2.0-rc.2 <0.3.0-0`；本次发布不改变该范围。
-- MCP 可选，缺失时降级。Graft 查询走已接线的 managed launcher；插件不初始化 Graft，也不写 MCP 配置。
+- 支持宿主范围：`peerDependencies["@deepseek-ai/dsh"]` 与 `engines.dsh` 均声明 `>=0.2.0-rc.2 <0.4.0-0`（兼容下限 `@deepseek-ai/dsh@0.2.0-rc.2`，开发宿主钉 `@deepseek-ai/dsh@0.3.0-rc.1`；REQUIRED 宿主兼容矩阵覆盖 `0.2.0-rc.2`、`0.2.1-rc.2` 与 `0.3.0-rc.1`）。
+- 不需要 Graft 后端或 MCP 图启动器：`0.2.0-rc.4` 已按 `640-skills v2.2.0` 退役 Graft 集成。结构证据优先基于实际源码、LSP 与 contract，按需使用本机已装的 `ast-grep` 或 `rg`。
 
-搭配 `@deepseek-ai/dsh@0.2.1-rc.2` 时，npm 默认 peer 解析不包含跨 patch 预发布版本，可能报 `ERESOLVE`。推荐 pnpm 或 dsh 插件管理器；详见 [CHANGELOG.zh.md 的部署边界](CHANGELOG.zh.md#部署边界)。
+搭配 `@deepseek-ai/dsh@0.2.1-rc.2` 或 `@deepseek-ai/dsh@0.3.0-rc.1` 时，npm 默认 peer 解析不包含跨 patch/minor 预发布版本，可能报 `ERESOLVE`。推荐 pnpm 或 dsh 插件管理器；详见 [CHANGELOG.zh.md 的部署边界](CHANGELOG.zh.md#部署边界)。
 
 ## 安装
 
-从 dist-tag `next` 安装。
+发布获批后从 dist-tag `next` 安装。
 
-当前版本：`0.2.0-rc.3` 已于 2026-11-18 20:28:55 +08:00 发布到 npm；GitHub prerelease [`dsh-sbtd-v0.2.0-rc.3`](https://github.com/KunoLu/sbtd-plugins/releases/tag/dsh-sbtd-v0.2.0-rc.3) 发布于 2026-11-18 20:41:17 +08:00。
+当前仓库候选：`0.2.0-rc.4` 处于准备中，尚未发布。
+最近已发布历史版本：`0.2.0-rc.3` 已于 2026-11-18 20:28:55 +08:00 发布到 npm；GitHub prerelease [`dsh-sbtd-v0.2.0-rc.3`](https://github.com/KunoLu/sbtd-plugins/releases/tag/dsh-sbtd-v0.2.0-rc.3) 发布于 2026-11-18 20:41:17 +08:00。
 2026-11-26 查询发现 `next` 与 `latest` 均指向 `0.2.0-rc.3`。
-历史版本：`0.2.0-rc.2` 已于 2026-10-23 17:08:50 +08:00 发布到 npm；当日记录的查询发现 `next` 与 `latest` 均指向该版本。
+更早历史版本：`0.2.0-rc.2` 已于 2026-10-23 17:08:50 +08:00 发布到 npm；当日记录的查询发现 `next` 与 `latest` 均指向该版本。
 历史 GitHub prerelease：[`dsh-sbtd-v0.2.0-rc.2`](https://github.com/KunoLu/sbtd-plugins/releases/tag/dsh-sbtd-v0.2.0-rc.2)。
 
 使用 `@next`，不要使用裸包名、`@latest` 或 GitHub 路径：
@@ -40,7 +41,7 @@ DSH 宿主上的 SBTD workflow 适配器，提供短中文 sbtd section、hooks�
 dsh plugin --profile web add @kunolu/dsh-sbtd@next
 ```
 
-加载时 `apply()` 注册短中文 sbtd section（name `sbtd`，order 50）、hooks、下述全部九个工具与 `/sbtd`。注册不写用户文件或 `AGENTS.md`。插件不修改 `640-skills` 源仓、不执行 `trellis init`、不静默安装 app/JDK/Maestro，也不改宿主钉。
+加载时 `apply()` 注册短中文 sbtd section（name `sbtd`，order 50）、hooks、下述全部九个工具与 `/sbtd`。注册不写用户文件或 `AGENTS.md`。插件不修改 `640-skills` 源仓、不执行 `trellis init`、不静默安装 app/JDK/Maestro，也不自动修改宿主上既有的 Graft 配置。
 
 ## 内嵌工作流
 
@@ -91,15 +92,15 @@ await sbtd_review({
 ### 其他工具
 
 - `sbtd_plan` 建立会话 Book Gate Plan。`sbtd_spec` 与 `sbtd_tickets` 只返回草稿，不写任务文件。任务记录的所有权仍属于 sbtd-task 的 TaskStore。
-- `sbtd_validate` 使用项目测试与可选 Graft 证据运行 pre/post 验证。Graft 缺失记为 `skipped`，不是 passed；strict 下该证据为未证明。空图不代表无影响。
+- `sbtd_validate` 运行项目测试并按 `v2.2.0` 输出 `structuralEvidence` 核查指引（优先实际源码、LSP 与 contract，按需使用已装 `ast-grep` / `rg`；空结果或 exit 0 不证明无影响）。已移除退役的 Graft 后端及 `graft` / `graftEvidence` 字段。
 - `sbtd_bdd` 支持 feature 发现与生成；`sbtd_e2e` 在本地前置条件与宿主提供的信任边界内支持 Web/Mobile 测试生成和执行。这些工具可写选定的 feature/test/report 文件，不静默安装缺失依赖。
-- `sbtd_lessons` 匹配、读取与记录 lessons。身份来自 `.sbtd/developer`，不猜名字。写入使用 v2 分层库 `docs/lessons/{index,topics,archive}` 或已有 `docs/spec/lessons.md` 短入口，不新建短入口。旧 flat `docs/lessons.md` 与 `.trellis/lessons` 仍可读，但 record 要求迁移，不自动转换。
+- `sbtd_lessons` 匹配、读取与记录 lessons。写入事件五枚举为 `bug-fix`、`rollback`、`tool-misjudge`、`validation-fail`、`structural-mismatch`（已退役的 `graft-mismatch` 写入将被拒绝，历史记录在 match/read 下保持只读兼容）。身份来自 `.sbtd/developer`，不猜名字。写入使用 v2 分层库 `docs/lessons/{index,topics,archive}` 或已有 `docs/spec/lessons.md` 短入口，不新建短入口。旧 flat `docs/lessons.md` 与 `.trellis/lessons` 仍可读，但 record 要求迁移，不自动转换。
 
 ### 手册
 
-`manuals/` 是 [PR127](https://github.com/KunoLu/sbtd-plugins/pull/127) 从 `KunoLu/640-skills` **v2.1.0**（sourceRevision `3c835303c23d59d3157ca84121a92f1bd87d4997`）只读同步的 skill 正文。本版本保留十二项白名单与十九个文件。每个 skill 只拷贝 `SKILL.md` 与该 skill 自己的 `references/`。不要手改 manuals 正文。
+`manuals/` 是从 `KunoLu/640-skills` **v2.2.0**（sourceRevision `170dc77a44b4064defbe1d220d65bec926960d26`）只读同步的 skill 正文。本版本保留十二项白名单与十九个文件；相对 `v2.1.0`，正文变更位于 `book-ddd-distilled-modeling/SKILL.md`、`sbtd-task/SKILL.md`、`sbtd-task/references/methods.md` 与 `sbtd-task/references/tooling.md`。每个 skill 只拷贝 `SKILL.md` 与该 skill 自己的 `references/`。不要手改 manuals 正文。
 
-将来另行获准更新手册时，可提供 HEAD 等于 pin 的 SOURCE 目录，或省略参数让脚本 clone 到该 pin。本版本不重新同步或修改 pin：
+将来另行获准更新手册时，可提供 HEAD 等于 pin 的 SOURCE 目录，或省略参数让脚本 clone 到该 pin：
 
 ```bash
 packages/dsh-sbtd/scripts/sync-manuals.sh /path/to/640-skills
@@ -113,11 +114,13 @@ packages/dsh-sbtd/scripts/sync-manuals.sh /path/to/640-skills
 
 ## 发布 RC 版本
 
-`@kunolu/dsh-sbtd@0.2.0-rc.3` 已发布：annotated tag `dsh-sbtd-v0.2.0-rc.3`，GitHub prerelease 发布时间 2026-11-18 20:41:17 +08:00，npm 发布时间 2026-11-18 20:28:55 +08:00；2026-11-26 查询 `next` 与 `latest` 均指向 `0.2.0-rc.3`。顶部语言链接绑定该 tag。将来的 RC 在合入与发布分别获批后，发布负责人仍须核对最终提交、tag 绑定链接及双语发布说明。
+`@kunolu/dsh-sbtd@0.2.0-rc.4` 为未发布的仓库候选。顶部语言链接指向规划中的 tag `dsh-sbtd-v0.2.0-rc.4`，合入与发布须各自单独获批；发布前负责人须核对最终提交、tag 绑定链接及双语发布说明。
 
-任何另行获准的发布之前，都要运行包测试、lint、typecheck、`npm pack --dry-run` 与真实 tarball 校验。同一 tarball 必须分别通过两个 REQUIRED 宿主（`0.2.0-rc.2`、`0.2.1-rc.2`）及 candidate `0.2.2-rc.3` 自身的 smoke；advisory 顶层 success 不能掩盖失败的 cell。共享 smoke 在需要时使用宿主已有 native executor，不改变宿主 pin 或断言。将来 RC 的 tag、GitHub release、npm publish 或 `next`/`latest` 变更须各自另行授权。双语说明见 [CHANGELOG.md](CHANGELOG.md) 与 [CHANGELOG.zh.md](CHANGELOG.zh.md)。
+任何另行获准的发布之前，都要运行包测试、lint、typecheck、`npm pack --dry-run` 与真实 tarball 校验。同一 tarball 必须分别通过三个 REQUIRED 宿主（`0.2.0-rc.2`、`0.2.1-rc.2`、`0.3.0-rc.1`）；advisory 顶层 success 不能掩盖失败的 cell。共享 smoke 在需要时自动挂载宿主提供的 native registry（`0.3.x` 的 `dsh-tool-registry-native`）或 native executor（`0.2.2+` 的 `dsh-tool-executor-native`）。任何 tag、GitHub release、npm publish 或 `next`/`latest` 变更须各自另行授权。双语说明见 [CHANGELOG.md](CHANGELOG.md) 与 [CHANGELOG.zh.md](CHANGELOG.zh.md)。
 
-历史发布补记（2026-10-23；查询时间 22:10 +08:00）：`@kunolu/dsh-sbtd@0.2.0-rc.2` 已发布。保留该有日期记录作为历史。Annotated tag `dsh-sbtd-v0.2.0-rc.2`（对象 `43798d6518d6c7fd2a8bfdbe8b7e1a3839ae983e`，目标提交 `548a0bf125e3b3fe1407de11094409e55c2e779e`）创建于 2026-10-23 17:55:10 +08:00；GitHub prerelease（`isPrerelease=true`）创建于 2026-10-23 17:55:10 +08:00，发布于同日 17:55:13 +08:00。npm 记录的发布时间为 2026-10-23 17:08:50.745 +08:00。在上述查询时点，dist-tag `next` 与 `latest` 均指向 `0.2.0-rc.2`；“`latest` 保持不动”不代表实测 registry 状态。来源：`git for-each-ref`、`gh release view dsh-sbtd-v0.2.0-rc.2 --repo KunoLu/sbtd-plugins --json createdAt,publishedAt,isPrerelease`，以及 `npm view @kunolu/dsh-sbtd time --json` / `npm view @kunolu/dsh-sbtd dist-tags --json`。
+历史发布记录：
+- `0.2.0-rc.3`：annotated tag `dsh-sbtd-v0.2.0-rc.3`，GitHub prerelease 发布时间 2026-11-18 20:41:17 +08:00，npm 发布时间 2026-11-18 20:28:55 +08:00；2026-11-26 查询 `next` 与 `latest` 均指向 `0.2.0-rc.3`。
+- `0.2.0-rc.2`（2026-10-23；查询时间 22:10 +08:00）：annotated tag `dsh-sbtd-v0.2.0-rc.2`（对象 `43798d6518d6c7fd2a8bfdbe8b7e1a3839ae983e`，目标提交 `548a0bf125e3b3fe1407de11094409e55c2e779e`）创建于 2026-10-23 17:55:10 +08:00；GitHub prerelease 发布于同日 17:55:13 +08:00；npm 发布时间 2026-10-23 17:08:50.745 +08:00。
 
 ## 支持
 
@@ -127,13 +130,13 @@ packages/dsh-sbtd/scripts/sync-manuals.sh /path/to/640-skills
 
 插件没有遥测客户端。会话 plan、gate、clarification 与 Maestro 状态保存在进程内 map，提供显式 serialize/restore 支持。注册本身不写用户文件；后续 BDD/E2E/lessons 操作可以写上述项目产物。插件只读任务文件。
 
-可选 MCP 工具以及调用的项目测试、Playwright 或 Maestro 可能按各自配置访问外部系统。插件没有遥测不等于这些工具或 DSH 宿主保证无网络访问。
+可选的宿主 MCP 工具以及调用的项目测试、Playwright 或 Maestro 可能按各自配置访问外部系统。插件没有遥测不等于这些工具或 DSH 宿主保证无网络访问。
 
 ## 卸载与回滚
 
 1. 通过安装时使用的 DSH profile/plugin 配置移除或禁用插件的 `sbtd` 条目，然后重启宿主。
 2. 重启清除插件进程内状态；宿主管理的快照另行处理。保留已生成的 features、tests、reports 与 lessons，除非明确选择删除——卸载插件不会删除这些内容。
-3. 回滚时通过 DSH 插件管理器恢复前一插件版本，并使用兼容宿主。旧 0.1.x 的宿主与工作流契约不同，须查阅对应 CHANGELOG，不要假定可直接降级。本次发布不引入数据迁移。
+3. 回滚时通过 DSH 插件管理器恢复前一插件版本，并使用兼容宿主。注意 `0.2.0-rc.4` 退役了 Graft 后端（`sbtd_validate` 字段与 `graft-mismatch` 写入枚举）；升级或回滚均不会触碰宿主既有 Graft 配置，历史 `graft-mismatch` lessons 仍可读。
 
 ## 许可证
 

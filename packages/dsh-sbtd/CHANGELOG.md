@@ -4,6 +4,57 @@ All notable changes to `@kunolu/dsh-sbtd` are documented here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); newest
 first. Chinese mirror: [CHANGELOG.zh.md](CHANGELOG.zh.md).
 
+## [Unreleased] (0.2.0-rc.4 candidate)
+
+### Changed
+
+- **Manuals aligned to `640-skills v2.2.0`** (`170dc77a44b4064defbe1d220d65bec926960d26`).
+  The twelve-skill whitelist and nineteen files remain; text changes cover
+  `book-ddd-distilled-modeling/SKILL.md` (glossary defaults to `GLOSSARY.md`
+  while legacy `CONTEXT.md` stays read-only without automatic migration),
+  `sbtd-task/SKILL.md`, `sbtd-task/references/methods.md`, and
+  `sbtd-task/references/tooling.md` (replacing Graft with source/LSP/contract
+  structural evidence and optional `ast-grep` / `rg`).
+- **`sbtd_validate` structural evidence contract (Breaking):** replaced the
+  retired `graft` and `graftEvidence` result fields with `structuralEvidence`
+  (`status: "manual-check" | "skipped"`, `preferred: ["source", "LSP", "contract"]`,
+  `optionalTools: ["ast-grep", "rg"]`, `summary`, optional `reason`). Empty
+  results or exit 0 never prove no impact. Project test discovery, timeout,
+  and `AbortSignal` cancellation semantics remain unchanged.
+- **`sbtd_lessons` event evolution (Breaking on write):** replaced write event
+  `"graft-mismatch"` with `"structural-mismatch"`. Calling `record` with
+  `"graft-mismatch"` is refused with no file write; `match` and `read` retain
+  read-only compatibility for historical `"graft-mismatch"` entries (queried
+  either as `"graft-mismatch"` or `"structural-mismatch"`).
+- **DSH `0.3.0-rc.1` host support:** expanded `peerDependencies["@deepseek-ai/dsh"]`
+  and `engines.dsh` to `>=0.2.0-rc.2 <0.4.0-0`, bumped `devDependencies["@deepseek-ai/dsh"]`
+  to `0.3.0-rc.1`, added `0.3.0-rc.1` to the REQUIRED `dsh-host-compat.yml`
+  matrix alongside `0.2.0-rc.2` and `0.2.1-rc.2`, and updated the shared host
+  smoke and `fu4-host-schema.test.mjs` to mount `@deepseek-ai/dsh-tool-registry-native`
+  via `ctx.tools.setRoot` on `0.3.x` hosts while preserving `0.2.x` wiring.
+- **Section wording:** updated `src/section.ts` to remove Graft wording and
+  point to source / LSP / contract structural evidence (with optional `ast-grep` / `rg`).
+
+### Removed
+
+- **Breaking — Graft backend retired:** deleted `src/backends/graft.ts`,
+  `test/t9-graft.test.mjs`, and the `sbtd_validate` Graft MCP bridge
+  (`createToolsMcpBridge`, `bindBridgeOuter`, `bindBridgeSignal`, and the
+  Graft-only `schemas` / `execute` hooks on `ToolsHost`).
+
+### Deployment boundary
+
+- **Graft retirement (`640-skills v2.2.0` boundary):** upgrading `@kunolu/dsh-sbtd`
+  to `0.2.0-rc.4` does **not** uninstall, disconnect, or modify any existing
+  Graft CLI, MCP server registration, or hook configuration on the host, and
+  does not migrate or overwrite a project's legacy `docs/CONTEXT.md`.
+- **Cross-prerelease npm peer resolution:** `npm install` with
+  `@deepseek-ai/dsh@0.2.1-rc.2` or `@deepseek-ai/dsh@0.3.0-rc.1` can fail with
+  `ERESOLVE` because npm's default peer solver omits cross-patch/cross-minor
+  prereleases. Prefer pnpm or the `dsh` plugin manager path.
+- **Unpublished candidate:** `0.2.0-rc.4` has not been tagged, published to npm,
+  or released on GitHub.
+
 ## [0.2.0-rc.3] - 2026-11-18
 
 ### Changed

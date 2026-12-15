@@ -17,13 +17,19 @@ import {
   isStrictPosixRelativePath,
   verifyEmbeddedKitManifest,
 } from "../../src/kit/manifest.ts";
-import { reviewedR1ReleaseProfile } from "./reviewed-r1-release-profile.ts";
+import {
+  reviewedR1ReleaseProfile,
+  reviewedV220ReleaseProfile,
+} from "./reviewed-r1-release-profile.ts";
 import {
   hasForbiddenLocalPath,
   hasSensitiveFieldName,
   hasSensitiveText,
 } from "./sanitization.ts";
-import { getStagedOldLegalProfile } from "./staged-old-legal-profile.ts";
+import {
+  getStagedOldLegalProfile,
+  getStagedV220LegalProfile,
+} from "./staged-old-legal-profile.ts";
 
 const HASH_PATTERN = /^[a-f0-9]{64}$/;
 const RUN_ID_PATTERN = /^[a-z0-9][a-z0-9-]{2,127}$/;
@@ -43,7 +49,7 @@ const ROUTE_IDS = [
   "small-direct-change",
   "bugfix",
   "bdd-user-visible-change",
-  "trellis-managed-task",
+  "sbtd-managed-task",
   "legacy-safe-change",
   "refactoring-pass",
   "data-design-risk",
@@ -234,7 +240,7 @@ function stableJson(value: unknown): string {
 }
 
 const SEMVER_PATTERN =
-  /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
+  /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*))?(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/;
 const RC_VERSION_PATTERN =
   /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)-rc\.(0|[1-9]\d*)(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
 const npmPackageNameSchema = z
@@ -1531,6 +1537,102 @@ export const compatibilityManifestSchema = z
   .strict();
 export type CompatibilityManifest = z.infer<typeof compatibilityManifestSchema>;
 
+function stripMatchingYamlQuotes(raw: string): string {
+  const trimmed = raw.trim();
+  if (
+    trimmed.length >= 2 &&
+    ((trimmed.startsWith("'") && trimmed.endsWith("'")) ||
+      (trimmed.startsWith('"') && trimmed.endsWith('"')))
+  )
+    return trimmed.slice(1, -1);
+  return trimmed;
+}
+
+const PNPM_PEER_PACKAGE_NAME_PATTERN =
+  /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/;
+const PNPM_PEER_HASH_PATTERN = /^[0-9a-f]{32}$/;
+const MAX_PNPM_PEER_NESTING = 8;
+
+function isValidPnpmPeerGroupContent(
+  content: string,
+  depth: number,
+  allowHash: boolean,
+): boolean {
+  if (
+    depth > MAX_PNPM_PEER_NESTING ||
+    content.length === 0 ||
+    /\s/.test(content)
+  )
+    return false;
+  if (allowHash && PNPM_PEER_HASH_PATTERN.test(content)) return true;
+  const firstParen = content.indexOf("(");
+  const head = firstParen === -1 ? content : content.slice(0, firstParen);
+  const nestedSuffix = firstParen === -1 ? "" : content.slice(firstParen);
+  const atIndex = head.lastIndexOf("@");
+  if (atIndex <= 0) return false;
+  const packageName = head.slice(0, atIndex);
+  const version = head.slice(atIndex + 1);
+  if (
+    !PNPM_PEER_PACKAGE_NAME_PATTERN.test(packageName) ||
+    !packageVersionSchema.safeParse(version).success
+  )
+    return false;
+  if (nestedSuffix.length === 0) return true;
+  return parsePnpmPeerSuffixGroups(nestedSuffix, depth + 1, false);
+}
+
+function parsePnpmPeerSuffixGroups(
+  suffix: string,
+  depth: number,
+  allowSingleHashGroup: boolean,
+): boolean {
+  if (depth > MAX_PNPM_PEER_NESTING || suffix.length === 0 || suffix[0] !== "(")
+    return false;
+  const groups: string[] = [];
+  let index = 0;
+  while (index < suffix.length) {
+    if (suffix[index] !== "(") return false;
+    let parenDepth = 0;
+    const start = index + 1;
+    let end = -1;
+    for (let cursor = index; cursor < suffix.length; cursor += 1) {
+      const ch = suffix[cursor];
+      if (ch === "(") parenDepth += 1;
+      else if (ch === ")") {
+        parenDepth -= 1;
+        if (parenDepth === 0) {
+          end = cursor;
+          break;
+        }
+      }
+    }
+    if (end === -1) return false;
+    groups.push(suffix.slice(start, end));
+    index = end + 1;
+  }
+  if (groups.length === 0) return false;
+  const allowHash = allowSingleHashGroup && groups.length === 1;
+  return groups.every((group) =>
+    isValidPnpmPeerGroupContent(group, depth, allowHash),
+  );
+}
+
+/**
+ * Strip valid pnpm peer-dependency suffix groups (for example
+ * `19.1.0(yauzl@3.4.0)`, `19.1.0(@scope/pkg@1.0.0(b@2.0.0))(yauzl@3.4.0)`, or
+ * pnpm's 32-hex hashed peer-set suffix) and return the base semver string, or
+ * `undefined` if any suffix is malformed.
+ */
+function extractLockfileBaseVersion(rawVersion: string): string | undefined {
+  const unquoted = stripMatchingYamlQuotes(rawVersion);
+  const firstParen = unquoted.indexOf("(");
+  if (firstParen === -1) return unquoted;
+  const base = unquoted.slice(0, firstParen);
+  const suffix = unquoted.slice(firstParen);
+  if (base.length === 0 || /\s/.test(suffix)) return undefined;
+  return parsePnpmPeerSuffixGroups(suffix, 0, true) ? base : undefined;
+}
+
 export function resolveDevelopmentRuntimeVersionFromLockfile(
   lockfile: string,
 ): string {
@@ -1556,12 +1658,18 @@ export function resolveDevelopmentRuntimeVersionFromLockfile(
       "The Plugin importer does not pin one installed OMP Runtime version.",
       "Pin @oh-my-pi/pi-coding-agent to one exact version in the workspace lockfile.",
     );
-  const specifier = dependency[1]?.trim();
-  const version = dependency[2]?.trim();
-  const parsed = runtimeVersionSchema.safeParse(version);
+  const specifier =
+    dependency[1] === undefined
+      ? undefined
+      : stripMatchingYamlQuotes(dependency[1]);
+  const baseVersion =
+    dependency[2] === undefined
+      ? undefined
+      : extractLockfileBaseVersion(dependency[2]);
+  const parsed = runtimeVersionSchema.safeParse(baseVersion);
   if (
     specifier === undefined ||
-    version === undefined ||
+    baseVersion === undefined ||
     !parsed.success ||
     specifier !== parsed.data
   )
@@ -5480,11 +5588,97 @@ async function reviewedR1KitLicenses(
   return result;
 }
 
+async function reviewedV220KitLicenses(
+  pluginRoot: string,
+  manifest: EmbeddedKitManifestV2,
+  files: P0FileSystem,
+): Promise<ReadonlyMap<string, "Apache-2.0" | "MIT">> {
+  const profile = reviewedV220ReleaseProfile;
+  if (
+    manifest.assets.LICENSE !== releaseApacheLicenseSha256 ||
+    manifest.assets["onboard/runtime/LICENSE"] !== releaseApacheLicenseSha256 ||
+    manifest.assets["onboard/runtime/NOTICE"] !== profile.noticeSha256 ||
+    (await digestFile(join(pluginRoot, "LICENSE"), files)) !==
+      releaseApacheLicenseSha256
+  )
+    rejectReleaseLicense(
+      "The first-party Apache source or retained license/notice is not the reviewed identity.",
+    );
+  const { generatedSha256, ...projectionContract } = manifest.projection;
+  if (
+    stableJson(manifest.canonical) !== stableJson(profile.canonical) ||
+    stableJson(projectionContract) !== stableJson(profile.projection)
+  )
+    rejectReleaseLicense(
+      "The v2.2.0 canonical source or projection contract is not the exact reviewed identity.",
+    );
+
+  const ledgerPath = `${releaseStableRoot}/MANIFEST.json`;
+  let ledgerBytes: Uint8Array;
+  let rawLedger: unknown;
+  try {
+    ledgerBytes = await readReleaseKitFile(
+      join(pluginRoot, "kit"),
+      ledgerPath,
+      files,
+    );
+    rawLedger = JSON.parse(Buffer.from(ledgerBytes).toString("utf8"));
+  } catch {
+    rejectReleaseLicense("The retained source license ledger is unavailable.");
+  }
+  const semanticLedger = stableJson(rawLedger);
+  if (
+    digest(semanticLedger) !== profile.semanticLedgerSha256 ||
+    semanticLedger !== stableJson(profile.ledger)
+  )
+    rejectReleaseLicense(
+      "The complete retained source ledger is not the reviewed v2.2.0 identity.",
+    );
+
+  if (
+    stableJson(manifest.overlayDigests) !== stableJson(profile.overlays) ||
+    Object.entries(profile.overlays).some(
+      ([path, sha256]) => manifest.assets[path] !== sha256,
+    )
+  )
+    rejectReleaseLicense(
+      "The v2.2.0 overlay set is not the exact reviewed first-party identity.",
+    );
+  if (
+    digest(ledgerBytes) !== profile.rawLedgerSha256 ||
+    manifest.retainedProvenance.manifestSha256 !== profile.rawLedgerSha256 ||
+    manifest.assets[ledgerPath] !== profile.rawLedgerSha256 ||
+    generatedSha256 !== profile.rootSha256
+  )
+    rejectReleaseLicense(
+      "The complete asset/overlay identity is not paired with its reviewed ledger/profile.",
+    );
+
+  const result = new Map<string, "Apache-2.0" | "MIT">(
+    Object.entries(profile.assetLicenses),
+  );
+  if (
+    Object.keys(manifest.assets).length !== result.size ||
+    Object.keys(manifest.assets).some((path) => !result.has(path))
+  )
+    rejectReleaseLicense(
+      "The v2.2.0 asset set has no exact reviewed source-to-license mapping.",
+    );
+  return result;
+}
+
 async function releaseKitLicenses(
   pluginRoot: string,
   manifest: EmbeddedKitManifestV2,
   files: P0FileSystem,
 ): Promise<ReadonlyMap<string, "Apache-2.0" | "MIT">> {
+  if (
+    manifest.canonical.canonicalSourceUri ===
+      reviewedV220ReleaseProfile.canonical.canonicalSourceUri &&
+    manifest.canonical.resolvedRevision ===
+      reviewedV220ReleaseProfile.canonical.resolvedRevision
+  )
+    return reviewedV220KitLicenses(pluginRoot, manifest, files);
   if (
     manifest.canonical.canonicalSourceUri !==
       "https://github.com/KunoLu/640-skills" ||
@@ -5791,9 +5985,18 @@ async function stagedKitLicenses(
     return result;
   }
 
-  // Stage admits only this closed old legal profile, not new release roots.
+  // Stage admits only a closed reviewed legal profile, not arbitrary release roots.
   // MH has verified candidate bytes; inventory re-reads them before any write.
-  const profile = getStagedOldLegalProfile();
+  const v220Profile = getStagedV220LegalProfile();
+  const profile =
+    manifest.projection.counts.included ===
+      v220Profile.projection.counts.included &&
+    manifest.projection.counts.omitted ===
+      v220Profile.projection.counts.omitted &&
+    manifest.projection.counts.replaced ===
+      v220Profile.projection.counts.replaced
+      ? v220Profile
+      : getStagedOldLegalProfile();
   if (
     manifest.canonical.sourceId !== profile.canonical.sourceId ||
     manifest.canonical.canonicalSourceUri !==
@@ -5965,7 +6168,12 @@ async function inventoryDeclaredPackageContent(
   files: P0FileSystem,
   releaseRoot: PluginReleaseRoot,
   manifest: EmbeddedKitManifestV2,
+  plugin: z.infer<typeof packageMetadataSchema>,
 ): Promise<readonly SbomFile[]> {
+  const includeZhChangelog =
+    plugin.files?.includes("CHANGELOG.zh.md") === true ||
+    manifest.canonical.resolvedRevision ===
+      reviewedV220ReleaseProfile.canonical.resolvedRevision;
   const declaredPaths = [
     "dist",
     "kit",
@@ -5976,6 +6184,7 @@ async function inventoryDeclaredPackageContent(
     "README.zh.md",
     "SECURITY.md",
     "CHANGELOG.md",
+    ...(includeZhChangelog ? ["CHANGELOG.zh.md"] : []),
     "THIRD_PARTY_NOTICES.md",
     "validation/p0/compatibility.v2.json",
   ];
@@ -6062,6 +6271,7 @@ export async function writePluginSpdxSbom(
     files,
     input.releaseRoot ?? "source-package",
     kitManifest,
+    metadata.plugin,
   );
   const sourceTreeSha256 = pluginSbomSourceDigest(
     metadata.plugin,
@@ -6862,6 +7072,7 @@ export async function verifyPluginReleaseArtifacts(
     files,
     "source-package",
     kitManifest,
+    metadata.plugin,
   );
   const sourceTreeSha256 = pluginSbomSourceDigest(
     metadata.plugin,

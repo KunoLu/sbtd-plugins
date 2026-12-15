@@ -8,21 +8,23 @@
 
 OMP-hosted SBTD workflow plugin for KPi. It provides `/sbtd` commands and a fixed, read-only SBTD Kit snapshot; it does not silently install global tools or modify a project during plugin installation.
 
-**Current source candidate: `0.2.0-rc.3`, not published.** Registry availability,
-dist-tags and an rc.3 release/tag have not been verified. Local build/package
-checks do not establish publication readiness or trusted §4 acceptance.
+**Current source candidate: `0.2.0-rc.4`, not published.** Registry availability,
+dist-tags and an rc.4 release/tag have not been verified. Local build, unit
+test, and host smoke checks do not establish publication readiness or trusted §4
+acceptance.
 
 ## Requirements
 
-- `0.2.0-rc.3` declares peer `@oh-my-pi/pi-coding-agent`
-  `>=18 <19`; the development dependency remains pinned to **18.11.1**.
-- Official OMP **18.11.1** runs `dist/cli.js` with **Bun >=1.3.14** and its
+- `0.2.0-rc.4` declares peer `@oh-my-pi/pi-coding-agent`
+  `>=19.1.0 <20`; the development dependency is pinned to **19.1.0** (dropping
+  OMP 18.x).
+- Official OMP **19.1.0+** runs `dist/cli.js` with **Bun >=1.4.4** and its
   platform-native dependencies. Node.js/npm installation tooling is separate
   from the Host interpreter; do not launch this CLI with Node.
 - Commands requiring a provider need the corresponding configured provider
   profile; CLI startup may require a default model even for local commands.
 
-> Historical D11/rc.2 note: no omp 17.x support; prior testing targeted 18.11.1; as of the D11 lock on 2026-10-19, upstream latest was 18.12.2. This is not rc.3 Host evidence.
+> Historical note: `0.2.0-rc.1`–`0.2.0-rc.3` targeted OMP `>=18 <19` (`18.11.1`); `0.1.x` targeted OMP `17.x`. Prior evidence does not transfer to `0.2.0-rc.4`.
 
 Peer range only decides *installable*. Installation and npm publication do
 not certify host compatibility: `published`, `installable`, and `certified`
@@ -37,31 +39,27 @@ omp --version
 
 ## Install
 
-The commands below are the installation pins prepared for `0.2.0-rc.3`.
-Publication has **not** happened yet: the 2026-11-26 lookup found `latest` and
-`next` still pointing to `0.2.0-rc.2`, and moving `latest`/`next` to
-`0.2.0-rc.3` has not happened either, so do not treat the moving
-`@latest`/`@next` tags as this version. Historical release:
-`@kunolu/omp-sbtd@0.2.0-rc.2` was published to npm on
-2026-10-23 20:44:10 +08:00; `next` and `latest` pointed to it in that record.
-The pins below require omp `>=18 <19`; omp 17.x users must explicitly pin an
-older 0.1.x.
+The commands below are the installation pins prepared for `0.2.0-rc.4`.
+Publication has **not** happened yet; do not treat the moving `@latest`/`@next`
+tags as this version. The pins below require omp `>=19.1.0 <20`; omp 18.x users
+must explicitly pin `0.2.0-rc.2` (or `0.2.0-rc.3` if published), and omp 17.x
+users must explicitly pin an older `0.1.x`.
 
-For authorized rc.3 candidate testing before publication, use the exact
-reviewed local `kunolu-omp-sbtd-0.2.0-rc.3.tgz` through an isolated npm
+For authorized rc.4 candidate testing before publication, use the exact
+reviewed local `kunolu-omp-sbtd-0.2.0-rc.4.tgz` through an isolated npm
 tarball installation workflow, not a source-directory link or an assumed
-Registry `@0.2.0-rc.3`. This candidate preparation does not itself install the
-package, and the pins below apply only once `0.2.0-rc.3` is actually
+Registry `@0.2.0-rc.4`. This candidate preparation does not itself publish or
+install the package, and the pins below apply only once `0.2.0-rc.4` is actually
 published.
 
 ```bash
-omp plugin install @kunolu/omp-sbtd@0.2.0-rc.3
+omp plugin install @kunolu/omp-sbtd@0.2.0-rc.4
 ```
 
 OMP installs to user scope by default. To install only for the current project:
 
 ```bash
-omp plugin install --scope project @kunolu/omp-sbtd@0.2.0-rc.3
+omp plugin install --scope project @kunolu/omp-sbtd@0.2.0-rc.4
 ```
 
 Open a new OMP session after installation, then verify the plugin and command registry:
@@ -84,38 +82,45 @@ configured. Neither result transfers to the new rc.3 tarball or proves trusted
 
 ## Embedded workflow
 
-The canonical vendor/lock base remains **640-skills v2.0.2**
-(`1d82494d74f6df9bca7dccef2da409f87091883e`), with transform version
-`p0-v4`. The closed `r1-manuals` partial selection comprises **six file
-operations across four Skills**: domain-modeling's SKILL update, CONTEXT-FORMAT
-removal and GLOSSARY-FORMAT addition; grilling and to-tickets SKILL updates;
-and sbtd-task's presentation reference update. This is not a whole-upstream
-v2.1.0 upgrade. Exact source/license identities remain in the Kit provenance.
-Sync, projection and generation live in this package; supply-chain source ID
+The canonical vendor/lock base is **640-skills v2.2.0**
+(`170dc77a44b4064defbe1d220d65bec926960d26`), with `stableSet` `2026-11-11.1`
+and transform version `p0-v4`. The temporary `r1-manuals` partial cherry-pick
+mechanism has been retired. Exact source/license identities remain in the Kit
+provenance and upstream `assets/external-skills/notices/*`. Sync, projection
+and generation live in this package; supply-chain source ID
 `sbtd-workflow-kit-upstream` is unchanged.
 
-The bundle includes all 33 upstream Python scripts, nine runtime assets,
-two schemas, and the `sbtd-task` template tree (eight template files, plus LICENSE and NOTICE). Recognized
-dependency-requiring SBTD Python commands, including upgrade and migration,
-use an isolated preflight for the five pinned dependencies in
-`kit/onboard/runtime/requirements.txt`: `jsonschema`, `PyYAML`,
-`markdown-it-py`, `tomlkit`, and `cryptography`. Missing dependencies fail
-closed; signature verification refuses to run without `cryptography`.
+The bundle includes the complete `v2.2.0` upstream Python runtime (removing the
+five retired Graft scripts and three Graft assets, and adding the 12 new
+retirement/deployment/language-tooling/external-notice/task-sync scripts),
+`onboard-contracts.schema.json`, `upgrade.schema.json`, and the `sbtd-task`
+template tree (plus LICENSE and NOTICE). Recognized dependency-requiring SBTD
+Python commands—including upgrade, migration, recovery, cleanup, deployment,
+retirement, and language tooling scripts—use an isolated preflight for the five
+pinned dependencies in `kit/onboard/runtime/requirements.txt`: `jsonschema`,
+`PyYAML`, `markdown-it-py`, `tomlkit`, and `cryptography`. Missing dependencies
+fail closed; signature verification refuses to run without `cryptography`.
 There is no automatic installation or skipped fallback. Standard-library-only
 onboard commands remain usable; this host guard is not a general shell sandbox.
 
-The onboard Skill catalog uses `sbtd-task` instead of `trellis-workflow` and
-`trellis-channel`. Read-only task observation recognizes `in-progress` and
-`checking` under `ai/tasks/**` and `.sbtd/tasks/**`; legacy `.trellis`
-observation remains read-only. Task state writing stays with `sbtd-task`.
+Legacy **Trellis**, **GitNexus**, and **Graft** support has been completely
+removed from the runtime, rules, composite onboard, overlays, and `/sbtd`
+command surface (`/sbtd onboard bootstrap`, `--trellis-user`, `--mcp gitnexus`).
+Read-only task observation recognizes `in-progress` and `checking` under
+`ai/tasks/**` and `.sbtd/tasks/**`. Global `AGENTS.md` resolution mirrors OMP
+18.19+ (`OMP_PROFILE` > `PI_PROFILE` > `PI_CODING_AGENT_DIR` >
+`PI_CONFIG_DIR`/`.omp`). `/sbtd doctor` displays a strictly **read-only**
+`Language Tooling (read-only)` summary against fixed
+`~/.omp/agent/{config.yml,lsp.yml}` paths without writing configuration or
+installing LSP binaries.
 
-**Handoff evidence:** the `omp-extension-v2` contract and
-`omp-host-events-v2` profile require `session_compact` (13 required events
-plus 1 optional event). A successful handoff requires a correlated event with
-`compactionEntry.method === "handoff"`; missing method or competing compact
-in the window fails. `HANDOFF_EVENT_UNOBSERVABLE` is a hard failure.
-The omp 18.11.1 install-path smoke is not model end-to-end testing or full
-host-event certification.
+**Handoff and host contract evidence:** the `omp-extension-v2` contract and
+`omp-host-events-v2` profile require `session_compact` (13 required events plus
+1 optional event) and validate OMP `19.1.0+` event payloads (including
+`before_agent_start.reason`, optional `parentToolCallId` on `tool_call` /
+`tool_result`, and optional `credential_disabled` metadata keys). Local host
+smoke checks against `19.1.0` and `19.6.1` are not model end-to-end testing or
+trusted cloud §4 certification.
 
 ## Platform support
 
@@ -152,10 +157,10 @@ The operator must separately verify the trusted run, source SHA and full
 artifact digest: the helper does not verify §4 evidence itself. An authorized
 publish also requires a fresh, explicit Registry-availability result.
 
-The authorized follow-up release plan for `0.2.0-rc.3` is to publish the
-package with the helper to `next` and then also point `latest` (and `next`) at
-`0.2.0-rc.3`; the helper itself still only accepts `--tag next`, and this
-plan has not been executed yet.
+`0.2.0-rc.4` has **not** been published to npm and no dist-tag (`next` or
+`latest`) has been moved. Future publication requires running the trusted
+`omp-section4-publish-gate` workflow against the merged `main` commit SHA and
+separate explicit release authorization.
 
 `NPM_TOKEN` must be an npm access token with **Read and write** permission for
 `@kunolu/omp-sbtd` or its scope. If the account or organization requires 2FA,

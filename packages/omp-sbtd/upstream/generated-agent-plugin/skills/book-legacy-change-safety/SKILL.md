@@ -11,9 +11,9 @@ allowed-tools: read grep glob bash
 metadata:
   sbtd.category: safety
   sbtd.portable: "true"
-  sbtd.source-revision: 1d82494d74f6df9bca7dccef2da409f87091883e
-compatibility: Requires project characterization or safety-net tooling; Trellis
-  and GitNexus are optional.
+  sbtd.source-revision: 170dc77a44b4064defbe1d220d65bec926960d26
+compatibility: Requires project characterization or safety-net tooling; source
+  inspection, LSP, and contracts provide structural evidence.
 ---
 
 # Book Legacy Change Safety

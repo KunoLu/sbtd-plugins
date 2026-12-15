@@ -10,7 +10,9 @@ const packages = [
   "cryptography",
 ] as const;
 const resultSchema = z
-  .object({ missingPackages: z.array(z.enum(packages)) })
+  .object({
+    missingPackages: z.array(z.enum(packages)),
+  })
   .strict();
 const probe = `import importlib, json
 missing = []
@@ -33,7 +35,7 @@ export function needsIsolatedDependencies(command: string): boolean {
     /^\s*["']?(?:[^\s"']*\/)?(?:onboard|sbtd_[a-z_]+)\.py\b/.test(command);
   if (!invokesPython && !invokesScript) return false;
   return (
-    /\bsbtd_(?:upgrade|migration|recovery|cleanup|graft_deployment|reconciliation)\w*\b/.test(
+    /\bsbtd_(?:upgrade|migration|recovery|cleanup|deployment|retirement|launcher_retirement|onboard_retirement|language_tooling|external_notices|installer_omp|task_sync|windows_cleanup_tree|reconciliation)\w*\b/.test(
       command,
     ) ||
     /\bonboard\.py["']?\s+(?:upgrade|migration|recovery|cleanup-legacy)(?:\s|$)/.test(
@@ -42,6 +44,65 @@ export function needsIsolatedDependencies(command: string): boolean {
     (/\bonboard\.py\b/.test(command) &&
       /--migration-manifest(?:[=\s]|$)/.test(command))
   );
+}
+
+export interface IsolatedDependencyProbeResult {
+  readonly ok: boolean;
+  readonly missingPackages: readonly string[];
+  readonly detail: string;
+}
+
+export const ISOLATED_PYTHON_FLAGS = ["-I", "-B"] as const;
+
+export async function probeIsolatedPythonDependencies(
+  pythonExecutable: string,
+  process: CanonicalOnboardProcess,
+  cwd: string,
+  timeout = 30_000,
+): Promise<IsolatedDependencyProbeResult> {
+  try {
+    const result = await process.exec(
+      pythonExecutable,
+      [...ISOLATED_PYTHON_FLAGS, "-c", probe],
+      {
+        cwd,
+        timeout,
+      },
+    );
+    if (
+      result.killed ||
+      result.code !== 0 ||
+      Buffer.byteLength(result.stdout) > 8192
+    ) {
+      return {
+        ok: false,
+        missingPackages: [],
+        detail:
+          "The isolated dependency probe did not complete; the entry was not run.",
+      };
+    }
+    const parsed = resultSchema.parse(JSON.parse(result.stdout));
+    if (parsed.missingPackages.length > 0) {
+      return {
+        ok: false,
+        missingPackages: parsed.missingPackages,
+        detail:
+          "Install the declared dependencies manually in the selected interpreter; the entry was not run.",
+      };
+    }
+    return {
+      ok: true,
+      missingPackages: [],
+      detail: "",
+    };
+  } catch {
+    return {
+      ok: false,
+      missingPackages: [],
+      detail:
+        "The isolated dependency probe was unavailable or returned an invalid result; the entry was not run.",
+    };
+  }
 }
 
 export async function dependencyPreflightRefusal(
@@ -77,36 +138,13 @@ export async function dependencyPreflightRefusal(
       "Use a direct Python invocation for the SBTD entry; shell indirection cannot be preflighted safely.",
     );
   }
-  try {
-    const result = await process.exec(python, ["-I", "-B", "-c", probe], {
-      cwd,
-      timeout: 30_000,
-    });
-    if (
-      result.killed ||
-      result.code !== 0 ||
-      Buffer.byteLength(result.stdout) > 4096
-    ) {
-      return refuse(
-        "ISOLATED_DEPENDENCIES_UNAVAILABLE",
-        [],
-        "The isolated dependency probe did not complete; the entry was not run.",
-      );
-    }
-    const parsed = resultSchema.parse(JSON.parse(result.stdout));
-    if (parsed.missingPackages.length > 0) {
-      return refuse(
-        "ISOLATED_DEPENDENCIES_UNAVAILABLE",
-        parsed.missingPackages,
-        "Install the declared dependencies manually in the selected interpreter; the entry was not run.",
-      );
-    }
-    return undefined;
-  } catch {
+  const probed = await probeIsolatedPythonDependencies(python, process, cwd);
+  if (!probed.ok) {
     return refuse(
       "ISOLATED_DEPENDENCIES_UNAVAILABLE",
-      [],
-      "The isolated dependency probe was unavailable or returned an invalid result; the entry was not run.",
+      probed.missingPackages,
+      probed.detail,
     );
   }
+  return undefined;
 }

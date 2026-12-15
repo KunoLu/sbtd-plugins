@@ -105,11 +105,13 @@ describe("Feature: Hybrid Plugin M2 组包", () => {
       "version" in packedPackage
         ? packedPackage.version
         : undefined;
-    expect(packedVersion).toBe("0.2.0-rc.3");
+    expect(packedVersion).toBe("0.2.0-rc.4");
     // Tarball-bound identity: the packed manifest must carry the widened
     // peer range and the exact development pin (Slice 3 candidate contract).
-    expect(dependencySpec(packedPackage, "peerDependencies")).toBe(">=18 <19");
-    expect(dependencySpec(packedPackage, "devDependencies")).toBe("18.11.1");
+    expect(dependencySpec(packedPackage, "peerDependencies")).toBe(
+      ">=19.1.0 <20",
+    );
+    expect(dependencySpec(packedPackage, "devDependencies")).toBe("19.1.0");
     expect(() =>
       validatePluginManifest(manifest, {
         expectedVersion: packedVersion as string,
@@ -145,8 +147,8 @@ describe("Feature: Hybrid Plugin M2 组包", () => {
     const policy: unknown = JSON.parse(policyText);
     expect(policy).toMatchObject({
       schemaVersion: 2,
-      peerRange: ">=18 <19",
-      developmentRuntimeVersion: "18.11.1",
+      peerRange: ">=19.1.0 <20",
+      developmentRuntimeVersion: "19.1.0",
     });
     expect(policy).not.toHaveProperty("currentRuntimeVersion");
     expect(policy).not.toHaveProperty("latestRuntimeVersion");

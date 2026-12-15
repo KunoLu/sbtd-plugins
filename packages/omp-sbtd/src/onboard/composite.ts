@@ -16,7 +16,49 @@ import {
   type CanonicalOnboardProcess,
   type CanonicalOnboardRuntime,
   CanonicalOnboardRuntimeError,
+  getObservedInstallTempDir,
+  isVerifiedPreflightTokenForRuntime,
+  REDACTED_RETAINED_PATH,
+  sanitizeExternalRetainedPath,
+  type TempWorkspacePathOptions,
+  type VerifiedPreflightToken,
 } from "./python-runtime.js";
+
+function collectSanitizedTransactionResiduals(
+  transaction: {
+    readonly status: string;
+    readonly rollbackPath: string | null;
+    readonly retainedPaths?: readonly string[] | undefined;
+    readonly retained_evidence_id?: string | undefined;
+  },
+  allowedRoot: string,
+  tempOptions?: TempWorkspacePathOptions,
+): {
+  readonly residuals: string[];
+  readonly hasRedacted: boolean;
+  readonly retainedEvidenceId: string | undefined;
+} {
+  const rawPaths = [
+    ...(transaction.rollbackPath !== null ? [transaction.rollbackPath] : []),
+    ...(transaction.retainedPaths ?? []),
+  ];
+  const seen = new Set<string>();
+  const sanitized: string[] = [];
+  let hasRedacted = false;
+  for (const path of rawPaths) {
+    const safe = sanitizeExternalRetainedPath(path, allowedRoot, tempOptions);
+    if (safe === REDACTED_RETAINED_PATH) hasRedacted = true;
+    if (!seen.has(safe)) {
+      seen.add(safe);
+      sanitized.push(safe);
+    }
+  }
+  return {
+    residuals: sanitized,
+    hasRedacted,
+    retainedEvidenceId: transaction.retained_evidence_id,
+  };
+}
 
 const sha256 = (value: string): string =>
   createHash("sha256").update(value).digest("hex");
@@ -27,62 +69,44 @@ const sha256Schema = z.string().regex(/^[0-9a-f]{64}$/);
 /* Approval classes                                                           */
 /* ------------------------------------------------------------------------- */
 
-export const approvalClassSchema = z.enum([
-  "managed-files",
-  "shared-dependency-install",
-  "mcp-config",
-  "trellis-init",
-  "provider-bootstrap-handoff",
-]);
+export const approvalClassSchema = z.enum(["managed-files", "mcp-config"]);
 export type OnboardApprovalClass = z.infer<typeof approvalClassSchema>;
 
 export const onboardApprovalSetSchema = z
   .object({
     "managed-files": z.boolean(),
-    "shared-dependency-install": z.boolean(),
     "mcp-config": z.boolean(),
-    "trellis-init": z.boolean(),
-    "provider-bootstrap-handoff": z.boolean(),
   })
   .strict();
 export type OnboardApprovalSet = z.infer<typeof onboardApprovalSetSchema>;
 
 export const emptyApprovalSet = (): OnboardApprovalSet => ({
   "managed-files": false,
-  "shared-dependency-install": false,
   "mcp-config": false,
-  "trellis-init": false,
-  "provider-bootstrap-handoff": false,
 });
 
 /* ------------------------------------------------------------------------- */
 /* Plan schema (V2)                                                           */
 /* ------------------------------------------------------------------------- */
 
-const cliToolNameSchema = z.enum(["omp", "trellis", "gitnexus"]);
+const cliToolNameSchema = z.enum(["omp"]);
 
 const cliToolPlanSchema = z
   .object({
     name: cliToolNameSchema,
     state: z.enum(["verified", "missing", "unknown", "out-of-scope"]),
     version: z.string().min(1).nullable(),
-    action: z.enum(["verify", "install", "none"]),
-    packageId: z.string().min(1).optional(),
+    action: z.enum(["verify", "none"]),
   })
   .strict();
 export type OnboardCliToolPlan = z.infer<typeof cliToolPlanSchema>;
 
-export const builtinMcpServerIds = [
-  "gitnexus",
-  "chrome-devtools",
-  "playwright",
-] as const;
+export const builtinMcpServerIds = ["chrome-devtools", "playwright"] as const;
 export type BuiltinMcpServerId = (typeof builtinMcpServerIds)[number];
 
 const builtinMcpServers: Readonly<
   Record<BuiltinMcpServerId, { command: string; args: readonly string[] }>
 > = {
-  gitnexus: { command: "gitnexus", args: ["mcp"] },
   "chrome-devtools": { command: "npx", args: ["chrome-devtools-mcp@latest"] },
   playwright: { command: "npx", args: ["@playwright/mcp@latest"] },
 };
@@ -123,30 +147,6 @@ const mcpEntryPlanSchema = z
   })
   .strict();
 export type OnboardMcpEntryPlan = z.infer<typeof mcpEntryPlanSchema>;
-
-export const trellisUsernameSchema = z
-  .string()
-  .regex(/^[a-z0-9][a-z0-9_.-]{0,63}$/i);
-
-const trellisProjectPlanSchema = z
-  .object({
-    projectRoot: z.string().min(1),
-    state: z.enum(["initialized", "not-initialized"]),
-    action: z.enum(["skip", "init", "blocked"]),
-    reason: z.string().min(1).optional(),
-    username: trellisUsernameSchema.optional(),
-    bootstrapTask: z.enum([
-      "absent",
-      "pending",
-      "running",
-      "completed",
-      "unknown",
-    ]),
-  })
-  .strict();
-export type OnboardTrellisProjectPlan = z.infer<
-  typeof trellisProjectPlanSchema
->;
 
 const compositeIdentitySchema = z
   .object({
@@ -200,8 +200,6 @@ export const compositeOnboardPlanSchema = z
     cliTools: z.array(cliToolPlanSchema),
     mcpConfigPath: z.string().min(1),
     mcpEntries: z.array(mcpEntryPlanSchema),
-    trellisProjects: z.array(trellisProjectPlanSchema),
-    bootstrap: z.object({ expected: z.boolean() }).strict(),
     approvalClasses: z.array(approvalClassSchema),
     readSet: sha256Schema,
   })
@@ -212,7 +210,6 @@ export interface CompositeOnboardRequest {
   readonly mcpSelections?:
     | readonly (BuiltinMcpServerId | CustomMcpEntry)[]
     | undefined;
-  readonly trellisUsername?: string | undefined;
 }
 
 /* ------------------------------------------------------------------------- */
@@ -238,30 +235,10 @@ export interface CompositeApplyResult {
   readonly operationId: string;
   readonly planDigest: string;
   readonly participants: Readonly<Record<string, CompositeParticipantResult>>;
-  readonly bootstrapRequired: boolean;
   readonly residuals: readonly string[];
-}
-
-export type BootstrapTaskState =
-  | "absent"
-  | "pending"
-  | "running"
-  | "completed"
-  | "unknown";
-
-export interface BootstrapHandoffResult {
-  readonly kind:
-    | "cancelled"
-    | "not-required"
-    | "unavailable"
-    | "scheduled"
-    | "bootstrap-required"
-    | "ready"
-    | "blocked";
-  readonly message: string;
-  readonly operationId?: string;
-  readonly projectRoot?: string;
-  readonly taskState?: BootstrapTaskState;
+  readonly operationRecordPath?: string | undefined;
+  readonly retainedEvidenceId?: string | undefined;
+  readonly hasRedactedResiduals?: boolean | undefined;
 }
 
 /* ------------------------------------------------------------------------- */
@@ -280,50 +257,16 @@ const compositeOperationRecordSchema = z
       z.string(),
       z.object({ status: z.string().min(1), detail: z.string() }).strict(),
     ),
-    bootstrapRequired: z.boolean(),
     residuals: z.array(z.string().min(1)),
   })
   .strict();
 type CompositeOperationRecord = z.infer<typeof compositeOperationRecordSchema>;
-
-const bootstrapHandoffRecordSchema = z
-  .object({
-    schemaVersion: z.literal(1),
-    operationId: z.string().min(1),
-    planDigest: sha256Schema,
-    projectRoot: z.string().min(1),
-    state: z.enum([
-      "scheduled",
-      "running",
-      "ready",
-      "bootstrap-required",
-      "blocked",
-    ]),
-    scheduledAt: z.string().datetime(),
-    lastObservedAt: z.string().datetime(),
-    taskState: z.enum(["absent", "pending", "running", "completed", "unknown"]),
-  })
-  .strict();
-export type BootstrapHandoffRecord = z.infer<
-  typeof bootstrapHandoffRecordSchema
->;
 
 /* ------------------------------------------------------------------------- */
 /* Process safety                                                             */
 /* ------------------------------------------------------------------------- */
 
 export type OnboardProcess = CanonicalOnboardProcess;
-
-const probeTimeoutMs = 30_000;
-const installTimeoutMs = 300_000;
-const trellisInitTimeoutMs = 300_000;
-
-const npmInstallSpecs: Readonly<
-  Record<"trellis" | "gitnexus", { packageId: string }>
-> = {
-  trellis: { packageId: "@mindfoldhq/trellis@latest" },
-  gitnexus: { packageId: "gitnexus@latest" },
-};
 
 export function sanitizeProcessOutput(text: string, limit = 4000): string {
   return text
@@ -335,13 +278,9 @@ export function sanitizeProcessOutput(text: string, limit = 4000): string {
     .slice(0, limit);
 }
 
+/* ------------------------------------------------------------------------- */
 /* Service                                                                    */
 /* ------------------------------------------------------------------------- */
-/* ------------------------------------------------------------------------- */
-
-export interface BootstrapHandoffChannel {
-  schedule(prompt: string): Promise<void>;
-}
 
 export interface CompositeOnboardInputs {
   readonly agents: OnboardService;
@@ -359,8 +298,6 @@ export interface CompositeOnboardInputs {
   readonly files: FileAdapter;
   readonly now: () => string;
   readonly operationId?: (() => string) | undefined;
-  readonly handoff?: BootstrapHandoffChannel | undefined;
-  readonly listDir?: ((path: string) => Promise<readonly string[]>) | undefined;
 }
 
 export interface CompositeOnboardService {
@@ -369,35 +306,8 @@ export interface CompositeOnboardService {
     plan: CompositeOnboardPlan,
     approvals: OnboardApprovalSet,
   ): Promise<CompositeApplyResult>;
-  requestBootstrap(
-    planDigest: string,
-    approved: boolean,
-  ): Promise<BootstrapHandoffResult>;
-  observeBootstrap(): Promise<readonly BootstrapHandoffRecord[]>;
   inspectRecovery(): Promise<OnboardRecovery>;
   recover(): Promise<ApplyResult>;
-}
-
-async function probeCli(
-  process: OnboardProcess,
-  cwd: string,
-  name: "trellis" | "gitnexus",
-): Promise<{ state: "verified" | "missing"; version: string | null }> {
-  try {
-    const result = await process.exec(name, ["--version"], {
-      cwd,
-      timeout: probeTimeoutMs,
-    });
-    if (result.killed || result.code !== 0)
-      return { state: "missing", version: null };
-    const firstLine = sanitizeProcessOutput(result.stdout, 200)
-      .split("\n")
-      .map((line) => line.trim())
-      .find((line) => line.length > 0);
-    return { state: "verified", version: firstLine ?? "unknown" };
-  } catch {
-    return { state: "missing", version: null };
-  }
 }
 
 export function createCompositeOnboardService(
@@ -408,57 +318,9 @@ export function createCompositeOnboardService(
   const globalSkillsDirectory = resolve(inputs.globalSkillsDirectory);
   const mcpConfigPath = resolve(inputs.mcpConfigPath);
   const compositeRoot = resolve(agentDirectory, "kpi/composite");
-  const bootstrapRoot = resolve(agentDirectory, "kpi/bootstrap");
 
   const operationPath = (planDigest: string) =>
     resolve(compositeRoot, `${planDigest}.json`);
-  const handoffPath = (operationId: string) =>
-    resolve(bootstrapRoot, `${operationId}.json`);
-
-  const trellisWorkflowPath = (root: string) =>
-    resolve(root, ".trellis/workflow.md");
-  const trellisBootstrapTaskDir = (root: string) =>
-    resolve(root, ".trellis/tasks/00-bootstrap-guidelines");
-
-  async function observeTrellisBootstrapTask(
-    root: string,
-  ): Promise<BootstrapTaskState> {
-    const taskDir = trellisBootstrapTaskDir(root);
-    const taskJsonPath = resolve(taskDir, "task.json");
-    if (await inputs.files.exists(taskJsonPath)) {
-      const text = await inputs.files.readText(taskJsonPath);
-      if (text === undefined) return "unknown";
-      try {
-        const parsed: unknown = JSON.parse(text);
-        if (
-          typeof parsed !== "object" ||
-          parsed === null ||
-          !("status" in parsed)
-        )
-          return "unknown";
-        if (parsed.status === "completed") return "completed";
-        return parsed.status === "in_progress" ? "running" : "pending";
-      } catch {
-        return "unknown";
-      }
-    }
-    if (await inputs.files.exists(taskDir)) return "pending";
-    if (inputs.listDir !== undefined) {
-      try {
-        const archiveRoot = resolve(root, ".trellis/tasks/archive");
-        for (const month of await inputs.listDir(archiveRoot)) {
-          for (const entry of await inputs.listDir(
-            resolve(archiveRoot, month),
-          )) {
-            if (entry.includes("00-bootstrap-guidelines")) return "completed";
-          }
-        }
-      } catch {
-        // Archive unreadable; fall through to absent.
-      }
-    }
-    return "absent";
-  }
 
   async function probeOmpCli(): Promise<OnboardCliToolPlan> {
     if (inputs.runtime === undefined)
@@ -523,23 +385,6 @@ export function createCompositeOnboardService(
     const scopeAll = inputs.scope === "all";
     const ompTool = await probeOmpCli();
     const cliTools: OnboardCliToolPlan[] = [ompTool];
-    for (const name of ["trellis", "gitnexus"] as const) {
-      const probe = await probeCli(inputs.process, projectRoot, name);
-      cliTools.push({
-        name,
-        state: probe.state,
-        version: probe.version,
-        action:
-          probe.state === "missing" && scopeAll
-            ? "install"
-            : probe.state === "verified"
-              ? "verify"
-              : "none",
-        ...(probe.state === "missing" && scopeAll
-          ? { packageId: npmInstallSpecs[name].packageId }
-          : {}),
-      });
-    }
 
     const selectedMcp = scopeAll ? resolveMcpSelections(request) : [];
     const mcpText = await inputs.files.readText(mcpConfigPath);
@@ -586,45 +431,6 @@ export function createCompositeOnboardService(
       return { ...entry, action: "merge" as const };
     });
 
-    const trellisInitialized = await inputs.files.exists(
-      resolve(projectRoot, ".trellis"),
-    );
-    const bootstrapTask = trellisInitialized
-      ? await observeTrellisBootstrapTask(projectRoot)
-      : "absent";
-    const username = request.trellisUsername;
-    const usernameParse =
-      username === undefined
-        ? undefined
-        : trellisUsernameSchema.safeParse(username);
-    const trellisProjects: OnboardTrellisProjectPlan[] = [
-      trellisInitialized
-        ? { projectRoot, state: "initialized", action: "skip", bootstrapTask }
-        : username === undefined || usernameParse?.success !== true
-          ? {
-              projectRoot,
-              state: "not-initialized",
-              action: "blocked",
-              reason:
-                "A confirmed developer username is required before Trellis initialization.",
-              bootstrapTask: "absent",
-            }
-          : {
-              projectRoot,
-              state: "not-initialized",
-              action: "init",
-              username: usernameParse.data,
-              bootstrapTask: "absent",
-            },
-    ];
-
-    const bootstrapExpected = trellisProjects.some(
-      (project) =>
-        project.action === "init" ||
-        project.bootstrapTask === "pending" ||
-        project.bootstrapTask === "unknown",
-    );
-
     const skills = {
       action: scopeAll
         ? ("replace-from-embedded-stable" as const)
@@ -643,13 +449,8 @@ export function createCompositeOnboardService(
     };
 
     const approvalClasses: OnboardApprovalClass[] = ["managed-files"];
-    if (cliTools.some((tool) => tool.action === "install"))
-      approvalClasses.push("shared-dependency-install");
     if (mcpEntries.some((entry) => entry.action === "merge"))
       approvalClasses.push("mcp-config");
-    if (trellisProjects.some((project) => project.action === "init"))
-      approvalClasses.push("trellis-init");
-    if (bootstrapExpected) approvalClasses.push("provider-bootstrap-handoff");
     const context = {
       scope: inputs.scope,
       projectRoot,
@@ -662,11 +463,6 @@ export function createCompositeOnboardService(
         agentsPlan.digest,
         cliTools.map((tool) => [tool.name, tool.state, tool.version]),
         sha256(mcpText ?? ""),
-        trellisProjects.map((project) => [
-          project.projectRoot,
-          project.state,
-          project.bootstrapTask,
-        ]),
         context,
         certifiedSkills,
       ]),
@@ -687,8 +483,6 @@ export function createCompositeOnboardService(
         cliTools,
         mcpConfigPath,
         mcpEntries,
-        trellisProjects,
-        bootstrap: { expected: bootstrapExpected },
         approvalClasses,
         readSet,
       }),
@@ -708,8 +502,6 @@ export function createCompositeOnboardService(
       cliTools,
       mcpConfigPath,
       mcpEntries,
-      trellisProjects,
-      bootstrap: { expected: bootstrapExpected },
       approvalClasses,
       readSet,
     };
@@ -724,9 +516,6 @@ export function createCompositeOnboardService(
         command: entry.command,
         args: entry.args,
       })),
-      trellisUsername: plan.trellisProjects.find(
-        (project) => project.username !== undefined,
-      )?.username,
     };
   }
 
@@ -810,46 +599,6 @@ export function createCompositeOnboardService(
     }
   }
 
-  async function runTrellisInit(
-    project: OnboardTrellisProjectPlan,
-    trellisAvailable: boolean,
-  ): Promise<CompositeParticipantResult> {
-    if (project.action !== "init" || project.username === undefined)
-      return {
-        status: "not-required",
-        detail: "Trellis initialization was not required.",
-      };
-    if (!trellisAvailable)
-      return {
-        status: "blocked",
-        detail:
-          "The Trellis CLI is not callable; install it through an approved shared-dependency Onboard step before initializing projects.",
-      };
-    const result = await inputs.process.exec(
-      "trellis",
-      ["init", "-u", project.username, "--omp", "--yes", "--skip-existing"],
-      { cwd: project.projectRoot, timeout: trellisInitTimeoutMs },
-    );
-    if (result.killed || result.code !== 0)
-      return {
-        status: "failed",
-        detail: `trellis init failed: ${sanitizeProcessOutput(
-          result.stderr || result.stdout,
-          800,
-        )}`,
-      };
-    if (!(await inputs.files.exists(trellisWorkflowPath(project.projectRoot))))
-      return {
-        status: "failed",
-        detail:
-          "trellis init exited successfully but did not create a valid project workflow; the project is not reported initialized.",
-      };
-    return {
-      status: "applied",
-      detail: "Trellis initialized the project with the omp platform workflow.",
-    };
-  }
-
   async function persistOperationRecord(
     record: CompositeOperationRecord,
   ): Promise<void> {
@@ -858,77 +607,6 @@ export function createCompositeOnboardService(
       operationPath(record.planDigest),
       JSON.stringify(record),
     );
-  }
-
-  async function loadOperationRecord(
-    planDigest: string,
-  ): Promise<CompositeOperationRecord | undefined> {
-    if (!/^[0-9a-f]{64}$/.test(planDigest)) return undefined;
-    const text = await inputs.files.readText(operationPath(planDigest));
-    if (text === undefined) return undefined;
-    try {
-      return compositeOperationRecordSchema.parse(JSON.parse(text));
-    } catch {
-      return undefined;
-    }
-  }
-
-  async function loadHandoffRecords(): Promise<BootstrapHandoffRecord[]> {
-    if (inputs.listDir === undefined) return [];
-    try {
-      const names = await inputs.listDir(bootstrapRoot);
-      const records: BootstrapHandoffRecord[] = [];
-      for (const name of names) {
-        if (!name.endsWith(".json")) continue;
-        const text = await inputs.files.readText(resolve(bootstrapRoot, name));
-        if (text === undefined) continue;
-        try {
-          records.push(bootstrapHandoffRecordSchema.parse(JSON.parse(text)));
-        } catch {
-          // Malformed records are never treated as proof.
-        }
-      }
-      return records;
-    } catch {
-      return [];
-    }
-  }
-
-  async function observeHandoff(
-    record: BootstrapHandoffRecord,
-  ): Promise<BootstrapHandoffRecord> {
-    if (record.state === "ready") return record;
-    const taskState = await observeTrellisBootstrapTask(record.projectRoot);
-    const workflowPresent = await inputs.files.exists(
-      trellisWorkflowPath(record.projectRoot),
-    );
-    return {
-      ...record,
-      lastObservedAt: inputs.now(),
-      taskState,
-      state:
-        taskState === "completed" && workflowPresent
-          ? "ready"
-          : taskState === "unknown"
-            ? "blocked"
-            : taskState === "running"
-              ? "running"
-              : "bootstrap-required",
-    };
-  }
-
-  async function refreshHandoff(
-    record: BootstrapHandoffRecord,
-  ): Promise<BootstrapHandoffRecord> {
-    const next = await observeHandoff(record);
-    if (next.state !== record.state || next.taskState !== record.taskState) {
-      await inputs.files.makeDirectory(bootstrapRoot);
-      await inputs.files.writeAtomic(
-        handoffPath(record.operationId),
-        JSON.stringify(next),
-      );
-    }
-    return next;
   }
 
   return {
@@ -951,7 +629,6 @@ export function createCompositeOnboardService(
             (plan as { digest?: unknown } | undefined)?.digest ?? "",
           ),
           participants: {},
-          bootstrapRequired: false,
           residuals: [],
         };
       const acceptedPlan = parsedPlan.data;
@@ -967,7 +644,6 @@ export function createCompositeOnboardService(
           message: "Plan expired; create a new plan before applying.",
           reloadRequired: false,
           participants: {},
-          bootstrapRequired: false,
           residuals: [],
         };
       if (Object.values(acceptedApprovals).every((approved) => !approved))
@@ -975,10 +651,9 @@ export function createCompositeOnboardService(
           ...base,
           kind: "cancelled",
           message:
-            "Composite Onboard Apply was cancelled; no files, tools, MCP configuration, Trellis project, or Agent turn changed.",
+            "Composite Onboard Apply was cancelled; no files, tools, or MCP configuration changed.",
           reloadRequired: false,
           participants: {},
-          bootstrapRequired: false,
           residuals: [],
         };
 
@@ -996,7 +671,6 @@ export function createCompositeOnboardService(
             "Current Onboard inputs are unsafe or invalid; create a new plan before applying.",
           reloadRequired: false,
           participants: {},
-          bootstrapRequired: false,
           residuals: [],
         };
       }
@@ -1013,13 +687,122 @@ export function createCompositeOnboardService(
             "Plan read-set changed before Apply; no participant ran. Create a new plan.",
           reloadRequired: false,
           participants: {},
-          bootstrapRequired: false,
           residuals: [],
         };
+
+      // Pre-write fail-closed gate: for global Apply when managed-files is
+      // approved, verify BOTH canonical Python runtime availability AND a
+      // single isolated dependency preflight returning a valid single-use
+      // token bound to this exact runtime instance and projectRoot BEFORE any
+      // write to AGENTS, global Skill leftovers, MCP config, or composite
+      // operation records.
+      let verifiedPreflightToken: VerifiedPreflightToken | undefined;
+      if (
+        acceptedPlan.skills.action === "replace-from-embedded-stable" &&
+        acceptedApprovals["managed-files"]
+      ) {
+        if (inputs.runtime === undefined) {
+          return {
+            ...base,
+            kind: "blocked",
+            message:
+              "Composite Onboard blocked before write (RUNTIME_UNAVAILABLE); the verified canonical Python Onboard runtime is unavailable. No AGENTS target, global Skill, MCP configuration, or operation record was modified.",
+            reloadRequired: false,
+            participants: {
+              skills: {
+                status: "blocked",
+                detail:
+                  "The verified canonical Python Onboard runtime is unavailable before write (RUNTIME_UNAVAILABLE); no AGENTS target, global Skill, MCP configuration, or operation record was modified.",
+              },
+            },
+            residuals: [],
+          };
+        }
+        if (typeof inputs.runtime.preflightDependencies !== "function") {
+          return {
+            ...base,
+            kind: "blocked",
+            message:
+              "Composite Onboard blocked before write (PREFLIGHT_UNAVAILABLE); the canonical Python Onboard runtime does not implement isolated dependency preflight. No AGENTS target, global Skill, MCP configuration, or operation record was modified.",
+            reloadRequired: false,
+            participants: {
+              skills: {
+                status: "blocked",
+                detail:
+                  "Canonical Skills installation blocked before write (PREFLIGHT_UNAVAILABLE); runtime adapter is missing required preflightDependencies().",
+              },
+            },
+            residuals: [],
+          };
+        }
+        let preflightOk = false;
+        let missingPackages: readonly string[] = [];
+        let candidateToken: VerifiedPreflightToken | undefined;
+        try {
+          const preflight =
+            await inputs.runtime.preflightDependencies(projectRoot);
+          preflightOk = preflight.ok === true;
+          missingPackages = Array.isArray(preflight.missingPackages)
+            ? preflight.missingPackages
+            : [];
+          if (preflightOk) {
+            candidateToken = preflight.preflightToken;
+          }
+        } catch {
+          preflightOk = false;
+          missingPackages = [];
+        }
+        if (!preflightOk) {
+          const missingDetail =
+            missingPackages.length > 0
+              ? ` (${missingPackages.join(", ")})`
+              : "";
+          return {
+            ...base,
+            kind: "blocked",
+            message: `Composite Onboard blocked before write (MISSING_DEPENDENCIES${missingDetail}); no AGENTS target, global Skill, MCP configuration, or operation record was modified.`,
+            reloadRequired: false,
+            participants: {
+              skills: {
+                status: "blocked",
+                detail: `Canonical Skills installation blocked before write (MISSING_DEPENDENCIES${missingDetail}); install required Python dependencies manually and rerun Onboard.`,
+              },
+            },
+            residuals: [],
+          };
+        }
+        if (
+          !isVerifiedPreflightTokenForRuntime(
+            inputs.runtime,
+            candidateToken,
+            projectRoot,
+          )
+        ) {
+          return {
+            ...base,
+            kind: "blocked",
+            message:
+              "Composite Onboard blocked before write (PREFLIGHT_TOKEN_INVALID); dependency preflight did not return a valid single-use token bound to this runtime instance and workspace cwd. No AGENTS target, global Skill, MCP configuration, or operation record was modified.",
+            reloadRequired: false,
+            participants: {
+              skills: {
+                status: "blocked",
+                detail:
+                  "Canonical Skills installation blocked before write (PREFLIGHT_TOKEN_INVALID); preflight token was missing, forged, or bound to a different runtime or cwd.",
+              },
+            },
+            residuals: [],
+          };
+        }
+        verifiedPreflightToken = candidateToken;
+      }
 
       const participants: Record<string, CompositeParticipantResult> = {};
       const residuals: string[] = [];
       let reloadRequired = false;
+      let haltDownstreamWrites = false;
+      let retainedEvidenceId: string | undefined;
+      let hasRedactedResiduals = false;
 
       // Participant 1: AGENTS Managed Blocks (TypeScript-owned).
       if (acceptedApprovals["managed-files"]) {
@@ -1106,92 +889,138 @@ export function createCompositeOnboardService(
         };
       else {
         try {
-          const result = await inputs.runtime.run({
-            kind: "install-stable-external-skills",
-            cwd: projectRoot,
-            globalSkillsDirectory,
-          });
+          const result = await inputs.runtime.run(
+            {
+              kind: "install-stable-external-skills",
+              cwd: projectRoot,
+              globalSkillsDirectory,
+            },
+            verifiedPreflightToken === undefined
+              ? undefined
+              : { preflightToken: verifiedPreflightToken },
+          );
           if ("mode" in result && result.mode === "install-external-skills") {
             const failed = result.results.filter(
               (entry) => "status" in entry && entry.status === "failed",
             );
-            const committed = result.transaction.status === "committed";
-            participants.skills = {
-              status: committed && failed.length === 0 ? "applied" : "failed",
-              detail: committed
-                ? `Replaced ${result.results.length} selected external Skill target(s) from the embedded stable set ${inputs.identity.stableSet}; rollback path: ${result.transaction.rollbackPath ?? "none"}.`
-                : `Skills transaction ended as ${result.transaction.status}; prior targets were restored where possible.`,
+            const committedEntries = result.results.filter(
+              (entry) =>
+                "phase" in entry &&
+                entry.phase === "commit" &&
+                (entry.status === "installed" || entry.status === "replaced"),
+            );
+            const tx = result.transaction;
+            const observedInstallTempDir = getObservedInstallTempDir(result);
+            const tempWorkspaceOptions: TempWorkspacePathOptions = {
+              cwd: projectRoot,
+              ...(observedInstallTempDir === undefined
+                ? {}
+                : { pythonTempDir: observedInstallTempDir }),
             };
-            if (committed && failed.length === 0) reloadRequired = true;
-            if (result.transaction.rollbackPath !== null && !committed)
-              residuals.push(result.transaction.rollbackPath);
+            const {
+              residuals: retainedResiduals,
+              hasRedacted,
+              retainedEvidenceId: txRetainedEvidenceId,
+            } = collectSanitizedTransactionResiduals(
+              tx,
+              globalSkillsDirectory,
+              tempWorkspaceOptions,
+            );
+            if (hasRedacted) hasRedactedResiduals = true;
+            if (txRetainedEvidenceId !== undefined)
+              retainedEvidenceId = txRetainedEvidenceId;
+            const privateRecoveryNote =
+              txRetainedEvidenceId !== undefined
+                ? ` Private recovery evidence: retained_evidence_id=${txRetainedEvidenceId} (inspect local private recovery store).`
+                : hasRedacted
+                  ? " Private recovery path(s) withheld; inspect local private recovery store."
+                  : "";
+            const retainedSummary = `${
+              retainedResiduals.length > 0
+                ? ` Retained path(s): ${retainedResiduals.join(", ")}.`
+                : ""
+            }${privateRecoveryNote}`;
+            if (tx.status === "committed" && failed.length === 0) {
+              participants.skills = {
+                status: "applied",
+                detail: `Replaced ${result.results.length} selected external Skill target(s) from the embedded stable set ${inputs.identity.stableSet}; rollback path: ${tx.rollbackPath === null ? "none" : sanitizeExternalRetainedPath(tx.rollbackPath, globalSkillsDirectory, tempWorkspaceOptions)}.`,
+              };
+              reloadRequired = true;
+            } else if (tx.status === "committed-cleanup-incomplete") {
+              participants.skills = {
+                status: "failed",
+                detail: `Skills transaction ended as committed-cleanup-incomplete: ${committedEntries.length} selected external Skill target(s) were committed from ${inputs.identity.stableSet}, but temporary cleanup did not finish; inspect and remove retained paths manually.${retainedSummary}`,
+              };
+              reloadRequired = true;
+              residuals.push(...retainedResiduals);
+            } else if (tx.status === "rollback-failed") {
+              participants.skills = {
+                status: "failed",
+                detail: `Skills transaction ended as rollback-failed: commit failed and automatic rollback encountered ${tx.rollbackErrors.length} error(s); targets may be partially modified and require manual recovery.${retainedSummary}`,
+              };
+              reloadRequired = true;
+              residuals.push(...retainedResiduals);
+            } else if (tx.status === "outcome-unknown") {
+              participants.skills = {
+                status: "failed",
+                detail: `Skills transaction ended as outcome-unknown: commit/rollback state could not be confirmed; inspect Skill targets and retained artifacts before retrying.${retainedSummary}`,
+              };
+              reloadRequired = true;
+              residuals.push(...retainedResiduals);
+            } else if (
+              tx.status === "rolled-back" ||
+              tx.status === "rolled-back-cleanup-incomplete"
+            ) {
+              participants.skills = {
+                status: "failed",
+                detail: `Skills transaction ended as ${tx.status}; prior targets were restored where possible.${retainedSummary}`,
+              };
+              residuals.push(...retainedResiduals);
+            } else {
+              participants.skills = {
+                status: "failed",
+                detail: `Skills transaction ended as ${tx.status}; no target is reported installed.${retainedSummary}`,
+              };
+              residuals.push(...retainedResiduals);
+            }
           } else
             participants.skills = {
               status: "failed",
               detail: "Canonical runtime returned an unexpected result.",
             };
         } catch (error) {
-          participants.skills = {
-            status: "failed",
-            detail:
-              error instanceof CanonicalOnboardRuntimeError
-                ? `Canonical Skills installation failed (${error.code}); no target is reported installed.`
-                : "Canonical Skills installation failed; no target is reported installed.",
-          };
+          haltDownstreamWrites = true;
+          if (
+            error instanceof CanonicalOnboardRuntimeError &&
+            error.code === "MISSING_DEPENDENCIES"
+          ) {
+            const missingDetail =
+              error.missingPackages.length > 0
+                ? ` (${error.missingPackages.join(", ")})`
+                : "";
+            participants.skills = {
+              status: "blocked",
+              detail: `Canonical Skills installation blocked before write (MISSING_DEPENDENCIES${missingDetail}); install required Python dependencies manually and rerun Onboard.`,
+            };
+          } else {
+            participants.skills = {
+              status: "failed",
+              detail:
+                error instanceof CanonicalOnboardRuntimeError
+                  ? `Canonical Skills installation failed (${error.code}); no target is reported installed.`
+                  : "Canonical Skills installation failed; no target is reported installed.",
+            };
+          }
         }
       }
 
-      // Participant 3: required CLI verification / installation.
+      // Participant 3: OMP CLI read-only verification.
       for (const tool of acceptedPlan.cliTools) {
-        if (tool.action === "install" && tool.packageId !== undefined) {
-          if (!acceptedApprovals["shared-dependency-install"]) {
-            participants[`cli:${tool.name}`] = {
-              status: "skipped-not-approved",
-              detail: `${tool.name} installation was not approved; the CLI remains missing.`,
-            };
-            continue;
-          }
-          const install = await inputs.process.exec(
-            "npm",
-            ["install", "-g", tool.packageId],
-            { cwd: projectRoot, timeout: installTimeoutMs },
-          );
-          if (install.killed || install.code !== 0) {
-            participants[`cli:${tool.name}`] = {
-              status: "blocked",
-              detail: `${tool.name} installation failed: ${sanitizeProcessOutput(
-                install.stderr || install.stdout,
-                800,
-              )}`,
-            };
-            continue;
-          }
-          const post = await probeCli(
-            inputs.process,
-            projectRoot,
-            tool.name as "trellis" | "gitnexus",
-          );
-          if (post.state !== "verified") {
-            participants[`cli:${tool.name}`] = {
-              status: "failed",
-              detail: `${tool.name} installer exited successfully but the CLI is not callable; the package-manager effect is recorded as a shared-dependency residual.`,
-            };
-            residuals.push(`shared-dependency:${tool.packageId}`);
-            continue;
-          }
-          participants[`cli:${tool.name}`] = {
-            status: "applied",
-            detail: `${tool.name} installed and verified callable (${post.version ?? "unknown"}); the global package remains a shared-dependency residual outside file rollback.`,
-          };
-          residuals.push(`shared-dependency:${tool.packageId}`);
-        } else
-          participants[`cli:${tool.name}`] = {
-            status: "not-required",
-            detail:
-              tool.name === "omp"
-                ? "The active OMP host was verified only; it is never reinstalled by Onboard."
-                : `${tool.name} is already callable or out of scope.`,
-          };
+        participants[`cli:${tool.name}`] = {
+          status: "not-required",
+          detail:
+            "The active OMP host was verified only; it is never reinstalled by Onboard.",
+        };
       }
 
       // Participant 4: selected user-level MCP merge.
@@ -1205,34 +1034,16 @@ export function createCompositeOnboardService(
           status: "skipped-not-approved",
           detail: "MCP configuration was not approved; no entry changed.",
         };
+      else if (haltDownstreamWrites)
+        participants.mcp = {
+          status: "blocked",
+          detail:
+            "MCP configuration merge was halted because canonical Skills runtime/preflight failed; no MCP entry changed.",
+        };
       else {
         const mcpResult = await mergeMcpConfig(acceptedPlan.mcpEntries);
         participants.mcp = mcpResult;
         reloadRequired ||= mcpResult.status === "applied";
-      }
-
-      // Participant 5: per-project Trellis initialization.
-      const trellisCallable =
-        (await probeCli(inputs.process, projectRoot, "trellis")).state ===
-        "verified";
-      let bootstrapRequired = false;
-      for (const project of acceptedPlan.trellisProjects) {
-        if (project.action === "init" && !acceptedApprovals["trellis-init"]) {
-          participants[`trellis:${project.projectRoot}`] = {
-            status: "skipped-not-approved",
-            detail: "Trellis initialization was not approved for this project.",
-          };
-          continue;
-        }
-        const result = await runTrellisInit(project, trellisCallable);
-        participants[`trellis:${project.projectRoot}`] = result;
-        const taskState = await observeTrellisBootstrapTask(
-          project.projectRoot,
-        );
-        bootstrapRequired ||=
-          taskState === "pending" || taskState === "unknown";
-        if (project.action === "init" && result.status === "applied")
-          residuals.push(`external-effect:trellis-init:${project.projectRoot}`);
       }
 
       const statuses = Object.values(participants).map(
@@ -1249,30 +1060,35 @@ export function createCompositeOnboardService(
         ([name, participant]) => `${name}: ${participant.status}`,
       );
       const message = `Composite Onboard ${kind} (${messageParts.join(", ")}).${
-        bootstrapRequired
-          ? " A Trellis bootstrap task is required; run /sbtd onboard bootstrap <plan-digest> after a separate Provider approval."
+        reloadRequired
+          ? " Reload OMP or start a new Session before callability is reported."
           : ""
-      }${reloadRequired ? " Reload OMP or start a new Session before callability is reported." : ""}`;
+      }`;
 
-      try {
-        await persistOperationRecord({
-          schemaVersion: 1,
-          operationId: acceptedPlan.operationId,
-          planDigest: acceptedPlan.digest,
-          completedAt: inputs.now(),
-          scope: acceptedPlan.context.scope,
-          projectRoot,
-          participants: Object.fromEntries(
-            Object.entries(participants).map(([name, participant]) => [
-              name,
-              { status: participant.status, detail: participant.detail },
-            ]),
-          ),
-          bootstrapRequired,
-          residuals: [...residuals],
-        });
-      } catch {
-        residuals.push(compositeRoot);
+      let operationRecordPath: string | undefined;
+      if (!haltDownstreamWrites) {
+        try {
+          await persistOperationRecord(
+            compositeOperationRecordSchema.parse({
+              schemaVersion: 1,
+              operationId: acceptedPlan.operationId,
+              planDigest: acceptedPlan.digest,
+              completedAt: inputs.now(),
+              scope: acceptedPlan.context.scope,
+              projectRoot,
+              participants: Object.fromEntries(
+                Object.entries(participants).map(([name, participant]) => [
+                  name,
+                  { status: participant.status, detail: participant.detail },
+                ]),
+              ),
+              residuals: [...residuals],
+            }),
+          );
+          operationRecordPath = operationPath(acceptedPlan.digest);
+        } catch {
+          residuals.push(compositeRoot);
+        }
       }
 
       return {
@@ -1281,162 +1097,11 @@ export function createCompositeOnboardService(
         message,
         reloadRequired,
         participants,
-        bootstrapRequired,
         residuals,
+        ...(operationRecordPath === undefined ? {} : { operationRecordPath }),
+        ...(retainedEvidenceId === undefined ? {} : { retainedEvidenceId }),
+        ...(hasRedactedResiduals ? { hasRedactedResiduals: true } : {}),
       };
-    },
-
-    async requestBootstrap(planDigest, approved) {
-      const record = await loadOperationRecord(planDigest);
-      if (record === undefined)
-        return {
-          kind: "unavailable",
-          message:
-            "No completed composite Onboard operation is bound to this plan digest. Run /sbtd onboard plan and confirm Apply first.",
-        };
-      if (!record.bootstrapRequired) {
-        const taskState = await observeTrellisBootstrapTask(record.projectRoot);
-        if (taskState !== "pending" && taskState !== "unknown")
-          return {
-            kind: "not-required",
-            message:
-              "The bound Onboard operation does not require a Trellis bootstrap handoff.",
-            operationId: record.operationId,
-            projectRoot: record.projectRoot,
-            taskState,
-          };
-      }
-      const existingText = await inputs.files.readText(
-        handoffPath(record.operationId),
-      );
-      let handoff: BootstrapHandoffRecord | undefined;
-      if (existingText !== undefined) {
-        try {
-          handoff = bootstrapHandoffRecordSchema.parse(
-            JSON.parse(existingText),
-          );
-        } catch {
-          handoff = undefined;
-        }
-      }
-      if (handoff !== undefined) {
-        const refreshed = await refreshHandoff(handoff);
-        if (refreshed.state === "ready")
-          return {
-            kind: "ready",
-            message:
-              "The Trellis bootstrap task is recorded complete by Trellis; the project is ready.",
-            operationId: record.operationId,
-            projectRoot: record.projectRoot,
-            taskState: refreshed.taskState,
-          };
-        if (refreshed.state === "running")
-          return {
-            kind: "scheduled",
-            message:
-              "The Trellis bootstrap Agent turn is running. Completion is observed from Trellis task state only; re-run this command or /sbtd doctor after it finishes.",
-            operationId: record.operationId,
-            projectRoot: record.projectRoot,
-            taskState: refreshed.taskState,
-          };
-        if (!approved)
-          return {
-            kind:
-              refreshed.state === "blocked" ? "blocked" : "bootstrap-required",
-            message: `The Trellis bootstrap handoff is ${refreshed.state}; confirm this command again to resume the same task. No bootstrap completion is claimed.`,
-            operationId: record.operationId,
-            projectRoot: record.projectRoot,
-            taskState: refreshed.taskState,
-          };
-        if (inputs.handoff === undefined)
-          return {
-            kind: "unavailable",
-            message:
-              "This Session cannot schedule an OMP Agent turn; the project remains bootstrap-required.",
-            operationId: record.operationId,
-            projectRoot: record.projectRoot,
-          };
-        const resumed: BootstrapHandoffRecord = {
-          ...refreshed,
-          state: "scheduled",
-          scheduledAt: inputs.now(),
-          lastObservedAt: inputs.now(),
-        };
-        await inputs.files.writeAtomic(
-          handoffPath(record.operationId),
-          JSON.stringify(resumed),
-        );
-        const resumePrompt = [
-          `Enter the project at ${record.projectRoot} and resume the Trellis task 00-bootstrap-guidelines.`,
-          "Follow the sbtd-task Skill: run the before-dev, check, and finish-work gates for that task until Trellis records it completed.",
-          "Do not create or complete any other task.",
-        ].join(" ");
-        await inputs.handoff.schedule(resumePrompt);
-        const observed = await refreshHandoff(resumed);
-        return {
-          kind: observed.state === "ready" ? "ready" : "scheduled",
-          message:
-            observed.state === "ready"
-              ? "The Trellis bootstrap task is recorded complete by Trellis; the project is ready."
-              : "Trellis bootstrap handoff resumed as an explicit OMP Agent turn. Completion is observed from Trellis task state only; re-run this command or /sbtd doctor after the turn finishes.",
-          operationId: record.operationId,
-          projectRoot: record.projectRoot,
-          taskState: observed.taskState,
-        };
-      }
-      if (!approved)
-        return {
-          kind: "cancelled",
-          message:
-            "Trellis bootstrap handoff was cancelled; no Provider, model, or Agent turn was used and the project remains bootstrap-required.",
-          operationId: record.operationId,
-          projectRoot: record.projectRoot,
-        };
-      if (inputs.handoff === undefined)
-        return {
-          kind: "unavailable",
-          message:
-            "This Session cannot schedule an OMP Agent turn; the project remains bootstrap-required.",
-          operationId: record.operationId,
-          projectRoot: record.projectRoot,
-        };
-      const scheduled: BootstrapHandoffRecord = {
-        schemaVersion: 1,
-        operationId: record.operationId,
-        planDigest: record.planDigest,
-        projectRoot: record.projectRoot,
-        state: "scheduled",
-        scheduledAt: inputs.now(),
-        lastObservedAt: inputs.now(),
-        taskState: "pending",
-      };
-      await inputs.files.makeDirectory(bootstrapRoot);
-      await inputs.files.writeAtomic(
-        handoffPath(record.operationId),
-        JSON.stringify(scheduled),
-      );
-      const prompt = [
-        `Enter the project at ${record.projectRoot} and complete the Trellis task 00-bootstrap-guidelines.`,
-        "Follow the sbtd-task Skill: run the before-dev, check, and finish-work gates for that task until Trellis records it completed.",
-        "Do not create or complete any other task.",
-      ].join(" ");
-      await inputs.handoff.schedule(prompt);
-      const refreshed = await refreshHandoff(scheduled);
-      return {
-        kind: refreshed.state === "ready" ? "ready" : "scheduled",
-        message:
-          refreshed.state === "ready"
-            ? "The Trellis bootstrap task is recorded complete by Trellis; the project is ready."
-            : "Trellis bootstrap handoff scheduled as an explicit OMP Agent turn. Completion is observed from Trellis task state only; re-run this command or /sbtd doctor after the turn finishes.",
-        operationId: record.operationId,
-        projectRoot: record.projectRoot,
-        taskState: refreshed.taskState,
-      };
-    },
-
-    async observeBootstrap() {
-      const records = await loadHandoffRecords();
-      return Promise.all(records.map((record) => observeHandoff(record)));
     },
 
     inspectRecovery: () => inputs.agents.inspectRecovery(),

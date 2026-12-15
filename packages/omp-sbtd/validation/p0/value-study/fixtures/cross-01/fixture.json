@@ -8,7 +8,7 @@
   },
   "startingSnapshotSha256": "4439ce20a98f21b38d42fe2a30d2b2cf7791b0c47475f56671a889ea5c09978d",
   "expected": {
-    "route": "trellis-managed-task",
+    "route": "sbtd-managed-task",
     "routeCost": "standard",
     "requiredGates": ["ddd-distilled-modeling", "tdd"],
     "obligations": [

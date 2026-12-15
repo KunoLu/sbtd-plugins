@@ -565,15 +565,21 @@ describe("Feature: P0 一致性研究与不可变证据 — publication/certific
     // Unchecked cast: presence asserted immediately above; the call shape
     // is the Slice 2 contract documented in the file header.
     const check = assertInRange as (policy: unknown, runtime: string) => void;
-    // The exact development pin is in range; OMP 17.3.5 is rejected.
-    expect(() => check(packedPolicy, "18.11.1")).not.toThrow();
-    try {
-      check(packedPolicy, "17.3.5");
-      throw new Error("Expected OMP 17 to be rejected as out-of-range.");
-    } catch (error) {
-      expect(error).toMatchObject({
-        code: "COMPATIBILITY_RUNTIME_OUT_OF_RANGE",
-      });
+    // The exact development pin (19.1.0) and newer 19.x (19.6.1) are in range;
+    // OMP 18.11.1 and 17.3.5 are rejected as out-of-range.
+    expect(() => check(packedPolicy, "19.1.0")).not.toThrow();
+    expect(() => check(packedPolicy, "19.6.1")).not.toThrow();
+    for (const outOfRange of ["18.11.1", "17.3.5"]) {
+      try {
+        check(packedPolicy, outOfRange);
+        throw new Error(
+          `Expected OMP ${outOfRange} to be rejected as out-of-range.`,
+        );
+      } catch (error) {
+        expect(error).toMatchObject({
+          code: "COMPATIBILITY_RUNTIME_OUT_OF_RANGE",
+        });
+      }
     }
   }, 120_000);
 

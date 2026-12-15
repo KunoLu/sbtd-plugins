@@ -1,7 +1,6 @@
 # dsh-sbtd Directory Structure
 
-> Real layout of `packages/dsh-sbtd/` after T4 (manuals sync on T3 hooks).
-> Backends and commands are still absent.
+> Real layout of `packages/dsh-sbtd/` for `0.2.0-rc.4` (`640-skills v2.2.0`, Graft retired, `@deepseek-ai/dsh` `>=0.2.0-rc.2 <0.4.0-0`).
 
 ---
 
@@ -9,42 +8,67 @@
 
 ```
 packages/dsh-sbtd/
-├── cordis.patch.yml
+├── CHANGELOG.md            # English changelog (newest first; included in npm files)
+├── CHANGELOG.zh.md         # Chinese changelog mirror (included in npm files)
+├── cordis.patch.yml        # Bundle patch: insert { id: sbtd, name: "@kunolu/dsh-sbtd" }
 ├── LICENSE                 # Apache-2.0
 ├── package.json
-├── README.md               # pin @deepseek-ai/dsh@0.1.1-rc.2; @next install; hooks
-├── features/
-│   ├── t0-installable-stub.feature
-│   ├── t1-section-state.feature
-│   ├── t2-sbtd-plan.feature
-│   ├── t3-hooks-gate.feature
-│   └── t4-manuals-sync.feature
-├── manuals/              # SKILL.md + references/ + MANIFEST.json (sourcePath/sha256/sourceRevision)
+├── README.md               # English default README (tag-bound language switcher)
+├── README.zh.md            # Chinese mirror README (tag-bound language switcher)
+├── tsconfig.json
+├── features/               # Gherkin BDD scenarios mirroring runtime contracts
+├── manuals/                # Read-only 640-skills v2.2.0 SKILL.md + references/ + MANIFEST.json
 ├── scripts/
-│   └── sync-manuals.sh
+│   └── sync-manuals.sh     # Pinned to 640-skills 2.2.0 / 170dc77a44b4064defbe1d220d65bec926960d26
 ├── src/
-│   ├── index.ts            # name / inject / apply; section + plan tool + hooks
-│   ├── tools/
-│   │   └── plan.ts         # sbtd_plan
-│   ├── hooks.ts            # pre-step / pre-execute
-│   ├── section.ts          # static Chinese sbtd section, order 50
-│   └── state.ts            # in-process Map session state + serialize/restore
-├── test/
-│   ├── t0-stub.test.mjs
-│   ├── t1-section.test.mjs
-│   ├── t1-state.test.mjs
-│   ├── t2-plan.test.mjs
-│   ├── t3-hooks.test.mjs
-│   ├── t4-manuals.test.mjs
-│   ├── t4-sync-exit.test.mjs
-│   └── snapshots/sbtd-section.txt
+│   ├── index.ts            # name / inject / apply; registers section, 9 tools, hooks, /sbtd
+│   ├── host-context.ts     # Safe Cordis host-bag / cwd helpers
+│   ├── hooks.ts            # tools/pre-execute and agent/pre-step (V4 source kind dsh-sbtd)
+│   ├── section.ts          # Static Chinese sbtd section, order 50 (no Graft)
+│   ├── state.ts            # In-process Map session state + serialize/restore
+│   ├── backends/
+│   │   ├── maestro.ts      # Maestro local prerequisite preflight
+│   │   └── sbtd-task.ts    # Read-only active-task & workflow_mode resolver
+│   ├── commands/
+│   │   └── sbtd.ts         # Human /sbtd command (/sbtd, /sbtd plan, /sbtd maestro)
+│   └── tools/
+│       ├── bdd.ts          # sbtd_bdd
+│       ├── clarify.ts      # sbtd_clarify
+│       ├── e2e.ts          # sbtd_e2e
+│       ├── lessons.ts      # sbtd_lessons (structural-mismatch; read-only graft-mismatch compat)
+│       ├── plan.ts         # sbtd_plan
+│       ├── review.ts       # sbtd_review
+│       ├── spec.ts         # sbtd_spec (draft-only)
+│       ├── task-artifact.ts# Shared draft formatter (never writes task files)
+│       ├── tickets.ts      # sbtd_tickets (draft-only)
+│       └── validate.ts     # sbtd_validate (v2.2.0 structural evidence + project tests; no Graft)
+└── test/
+    ├── fixtures/
+    ├── fu4-host-schema.test.mjs
+    ├── t0-stub.test.mjs
+    ├── t1-section.test.mjs
+    ├── t1-state.test.mjs
+    ├── t2-plan.test.mjs
+    ├── t3-hooks.test.mjs
+    ├── t4-manuals.test.mjs
+    ├── t4-sync-exit.test.mjs
+    ├── t5-review.test.mjs
+    ├── t6-clarify.test.mjs
+    ├── t7-sbtd-task.test.mjs
+    ├── t8-spec-tickets.test.mjs
+    ├── t10-validate.test.mjs
+    ├── t11-bdd.test.mjs
+    ├── t12-maestro.test.mjs
+    ├── t13-e2e.test.mjs
+    ├── t14-lessons.test.mjs
+    └── t15-sbtd-command.test.mjs
 ```
 
-There is no `skills/`, no committed `dist/`, no codegen. `apply()` does not write `AGENTS.md` or user disk.
+There is no `skills/`, no committed `dist/`, no `src/backends/graft.ts`, and no `test/t9-graft.test.mjs`. `apply()` does not write `AGENTS.md` or user disk.
 
 ## The DSH Host Boundary
 
-1. **Plugin exports** in `src/index.ts`: `name = "dsh-sbtd"`, `inject = ["tools", "systemPrompt"] as const`, `apply(ctx)` logs then registerSection + registerPlanTool + registerHooks.
+1. **Plugin exports** in `src/index.ts`: `name = "dsh-sbtd"`, `inject = ["tools", "systemPrompt", "commands"] as const`, `apply(ctx)` registers section, all nine tools, hooks, and `/sbtd`.
 2. **`cordis.patch.yml`**:
 
    ```yaml
@@ -53,14 +77,15 @@ There is no `skills/`, no committed `dist/`, no codegen. `apply()` does not writ
          name: "@kunolu/dsh-sbtd"
    ```
 
-   Plugin export `name` stays `dsh-sbtd` (directory name). Patch `name` is the installed npm package.
+   Plugin export `name` stays `dsh-sbtd` (directory name). Patch `name` is the installed npm package `"@kunolu/dsh-sbtd"`.
 3. **`package.json#dsh.bundle.patch`** → `"./cordis.patch.yml"`.
 
-No in-repo validator consumes `cordis.patch.yml`. Do not claim operations beyond `insert {id, name}` are supported.
+Do not claim `cordis.patch.yml` operations beyond `insert { id, name }` without host-side contract verification.
 
 ## Package Facts
 
 - `"type": "module"`, `"main": "./dist/index.js"`, `"types": "./dist/index.d.ts"` — tests import `dist/` after `tsc`.
-- `"private": true`. Peer `@deepseek-ai/dsh` `0.1.1-rc.2`.
-- Version `0.1.0-rc.0`. Target host pinned in README: `@deepseek-ai/dsh@0.1.1-rc.2`.
-- Plugin `name` constant equals the directory name (`dsh-sbtd`).
+- `"private": false`, `"keywords"` includes `"dsh-plugin"`, `"files"` ships `dist/`, `cordis.patch.yml`, `manuals/`, `CHANGELOG.md`, `CHANGELOG.zh.md`.
+- `peerDependencies["@deepseek-ai/dsh"]` and `engines.dsh` both declare `>=0.2.0-rc.2 <0.4.0-0`.
+- `devDependencies["@deepseek-ai/dsh"]` is pinned to `0.3.0-rc.1`.
+- Version `0.2.0-rc.4` (unpublished repository candidate until separately approved for publication).

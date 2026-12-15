@@ -32,7 +32,6 @@ describe("Feature: SBTD 控制引导", () => {
       kind: "unknown",
       input: ["onboar"],
       suggestions: [
-        "onboard bootstrap",
         "onboard init",
         "onboard init-projects",
         "onboard plan",
@@ -85,19 +84,14 @@ describe("Feature: SBTD 控制引导", () => {
     );
   });
 
-  it("Scenario: Trellis bootstrap handoff 绑定已完成 Plan 且需要独立确认", () => {
+  it("Scenario: 已退役的 onboard bootstrap 与 Trellis/GitNexus 选项不再暴露在命令表面", () => {
     expect(parseSbtdCommand("onboard bootstrap plan-digest")).toMatchObject({
-      kind: "command",
-      spec: {
-        path: ["onboard", "bootstrap"],
-        requiresConfirmation: true,
-        mutates: true,
-      },
-      args: ["plan-digest"],
+      kind: "unknown",
     });
-    expect(renderSbtdHelp()).toContain(
-      "Usage: /sbtd onboard bootstrap <plan-digest>",
-    );
+    const help = renderSbtdHelp();
+    expect(help).not.toContain("onboard bootstrap");
+    expect(help).not.toContain("--trellis-user");
+    expect(help).not.toContain("--mcp gitnexus");
   });
 
   it("Scenario: Route 与 Policy 命令来自确定性命令注册表", () => {
@@ -695,6 +689,45 @@ describe("Feature: SBTD 控制引导", () => {
           reviewerStatus: "confirmed",
         }),
       ]),
+    );
+  });
+
+  it("Scenario: 反序列化兼容既有持久化 trellis-managed-task 并归一为 sbtd-managed-task", () => {
+    const legacyPersisted = {
+      ...defaultSessionState("2026-07-25T00:00:00.000Z"),
+      route: "trellis-managed-task",
+      classification: {
+        sdd: "not-needed",
+        bdd: "not-needed",
+        tdd: "not-needed",
+        ddd: "not-needed",
+        route: "trellis-managed-task",
+        reasons: ["active-trellis-task"],
+        userVisibleBehavior: false,
+        existingProductionCode: false,
+        existingBehaviorBug: false,
+        dataRisk: false,
+        productionPathRisk: false,
+        crossRepoScope: false,
+        legacySafetyRisk: false,
+        releaseOrDeploy: false,
+      },
+    };
+    const restoredFromCustom = restoreSessionState([
+      { customType: SBTD_STATE_CUSTOM_TYPE, data: legacyPersisted },
+    ]);
+    expect(restoredFromCustom.route).toBe("sbtd-managed-task");
+    expect(restoredFromCustom.classification?.route).toBe("sbtd-managed-task");
+
+    const restoredFromCompaction = restoreSessionState([
+      {
+        type: "compaction",
+        preserveData: { [SBTD_STATE_COMPACTION_KEY]: legacyPersisted },
+      },
+    ]);
+    expect(restoredFromCompaction.route).toBe("sbtd-managed-task");
+    expect(restoredFromCompaction.classification?.route).toBe(
+      "sbtd-managed-task",
     );
   });
 });

@@ -35,14 +35,14 @@ const pluginPackageRoot = new URL("../../", import.meta.url).pathname;
 const execFileAsync = promisify(execFile);
 
 const STABLE_MANIFEST_SHA256 =
-  "0dd20aac6c69f3d65f2c748739bdf8ac234992eb610acc25ad1d87925568bf88";
-const STABLE_SET = "2026-09-14.6";
+  "66bc9e0c9bf0f962b474f89a105079e0e1ef5e764e9653b89c8fdc93da37eda1";
+const STABLE_SET = "2026-11-11.1";
 const V106_REVISION = "1f019e070d1ca41f064572febe055643d8dbc1ce";
-const HEAD_REVISION = "1d82494d74f6df9bca7dccef2da409f87091883e";
-const HEAD_STABLE_SET = "2026-09-14.6";
+const HEAD_REVISION = "170dc77a44b4064defbe1d220d65bec926960d26";
+const HEAD_STABLE_SET = "2026-11-11.1";
 const HEAD_STABLE_MANIFEST_SHA256 =
-  "0dd20aac6c69f3d65f2c748739bdf8ac234992eb610acc25ad1d87925568bf88";
-const HEAD_MATTPOCOCK_REVISION = "3cca18b368ae95cdbdebbff572ccafa662551015";
+  "66bc9e0c9bf0f962b474f89a105079e0e1ef5e764e9653b89c8fdc93da37eda1";
+const HEAD_MATTPOCOCK_REVISION = "4ae2317ddb22b046e26455e4f9c9b3aaaf62212d";
 const STABLE_MANIFEST_PATH =
   "sbtd-workflow-onboard/assets/external-skills/stable/MANIFEST.json";
 
@@ -151,6 +151,7 @@ async function promotionFixture(options?: { cliLayout?: boolean }): Promise<{
             "README.zh.md",
             "SECURITY.md",
             "CHANGELOG.md",
+            "CHANGELOG.zh.md",
             "SBOM.spdx.json",
             "THIRD_PARTY_NOTICES.md",
             "validation/p0/compatibility.v2.json",
@@ -179,6 +180,11 @@ async function promotionFixture(options?: { cliLayout?: boolean }): Promise<{
     writeFile(
       join(pluginRoot, "CHANGELOG.md"),
       "Promotion fixture changelog.\n",
+      "utf8",
+    ),
+    writeFile(
+      join(pluginRoot, "CHANGELOG.zh.md"),
+      "Promotion fixture 中文变更日志。\n",
       "utf8",
     ),
     writeFile(join(pluginRoot, "dist", "extension.js"), "export {};\n", "utf8"),
@@ -641,7 +647,10 @@ describe("Feature: 三目标 AGENTS 转换", () => {
     ).not.toContain("## Trellis Channel");
     expect(
       await readFile(join(output, "AGENTS.project-omp.md"), "utf8"),
-    ).toContain("### 主动 Preflight 场景");
+    ).toContain("## sbtd-plugins OMP Runtime Policy");
+    expect(
+      await readFile(join(output, "AGENTS.project-omp.md"), "utf8"),
+    ).not.toContain("Trellis");
     expect(result.manifest.assets).toMatchObject({
       "onboard/runtime/catalog.json": expect.stringMatching(/^[0-9a-f]{64}$/),
       "onboard/runtime/scripts/onboard.py":

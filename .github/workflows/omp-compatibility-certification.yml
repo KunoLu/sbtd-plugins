@@ -22,9 +22,8 @@
 #   content-addressed npm cache with the SAME installer script as the §4
 #   publish gate. Cells install the subject ONLY with npm ci --offline
 #   (npm-offline-v1) from that staged lock+cache — never online, never bun.
-# - The bun-based Host provisioner refuses OMP majors >= 18
-#   (COMPATIBILITY_CELL_RUNTIME_UNSUPPORTED_MAJOR); this workflow never
-#   claims OMP 18 compatibility.
+# - The Host provisioner provisions OMP 19.x via npm --ignore-scripts and
+#   refuses majors outside 19.x (COMPATIBILITY_CELL_RUNTIME_UNSUPPORTED_MAJOR).
 # - The ledger changes only when a cell assessment was signed by
 #   actions/attest-build-provenance and re-appends cleanly in collect; a
 #   duplicate-only rerun produces no update artifact and no PR.
@@ -39,7 +38,7 @@ on:
       newRuntime:
         description: >-
           Optional exact stable in-range OMP Runtime to add as a new-runtime
-          certification cell (for example 17.9.2). Prereleases are not
+          certification cell (for example 19.6.1). Prereleases are not
           accepted into the public certification matrix.
         required: false
         type: string
@@ -142,8 +141,8 @@ jobs:
         run: |
           set -euo pipefail
           latest="$(npm view @oh-my-pi/pi-coding-agent versions --json \
-            | jq -r '[.[] | select(test("^17\\.[0-9]+\\.[0-9]+$"))] | sort_by(split(".") | map(tonumber)) | last')"
-          args=(--stage-root "${GITHUB_WORKSPACE}/.omp-cert/stage" --minimum 17.3.5 --latest "${latest}" \
+            | jq -r '[.[] | select(test("^19\\.[0-9]+\\.[0-9]+$"))] | sort_by(split(".") | map(tonumber)) | last')"
+          args=(--stage-root "${GITHUB_WORKSPACE}/.omp-cert/stage" --minimum 19.1.0 --latest "${latest}" \
             --cells-out "${RUNNER_TEMP}/cells.json")
           if [ -n "${NEW_RUNTIME}" ]; then
             args+=(--new-runtime "${NEW_RUNTIME}")
@@ -284,7 +283,7 @@ jobs:
       - name: Setup bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: 1.3.14
+          bun-version: 1.4.4
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile

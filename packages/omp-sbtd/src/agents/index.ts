@@ -1,4 +1,104 @@
 import { createHash } from "node:crypto";
+import { isAbsolute, join, resolve } from "node:path";
+
+const OMP_PROFILE_NAME_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/;
+const OMP_RESERVED_PROFILE_RE =
+  /^(?:con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\..*)?$/i;
+
+export interface ActiveOmpAgentResolution {
+  readonly configRoot: string;
+  readonly agentDirectory: string;
+  readonly globalAgentsPath: string;
+  readonly profile: string | null;
+  readonly override: boolean;
+}
+
+function checkedOmpProfile(raw: string | undefined): string | null {
+  const value = (raw ?? "").trim();
+  if (value.length === 0 || value === "default") return null;
+  if (
+    value === "." ||
+    value === ".." ||
+    value.endsWith(".") ||
+    !OMP_PROFILE_NAME_RE.test(value) ||
+    OMP_RESERVED_PROFILE_RE.test(value)
+  ) {
+    throw new Error(`Invalid active OMP profile name: ${value}`);
+  }
+  return value;
+}
+
+function derivedDefaultOmpAgentDirectory(
+  configRoot: string,
+  env: Readonly<Record<string, string | undefined>>,
+): string {
+  let name: string | null = null;
+  try {
+    name = checkedOmpProfile(env.PI_PROFILE);
+  } catch {
+    name = null;
+  }
+  return name === null
+    ? join(configRoot, "agent")
+    : join(configRoot, "profiles", name, "agent");
+}
+
+/**
+ * Resolve the active OMP agent directory mirroring upstream
+ * `sbtd_omp_sources.py` `active_omp_agent_dir()` (OMP 18.19+ semantics):
+ * - Precedence: `OMP_PROFILE` > `PI_PROFILE` > `PI_CODING_AGENT_DIR` > `PI_CONFIG_DIR`/`.omp`.
+ * - `PI_CONFIG_DIR` is appended under `homedir` (empty falls back to `.omp`).
+ * - A named profile selects `<configRoot>/profiles/<name>/agent` and ignores `PI_CODING_AGENT_DIR`.
+ * - A non-empty `PI_CODING_AGENT_DIR` equal to the `PI_PROFILE`-derived default counts as unset.
+ * - Otherwise `PI_CODING_AGENT_DIR` is resolved lexically against `cwd` without `~` expansion.
+ * - Never creates directories.
+ */
+export function resolveActiveOmpAgentDirectory(inputs: {
+  readonly homedir: string;
+  readonly cwd: string;
+  readonly env?: Readonly<Record<string, string | undefined>>;
+}): ActiveOmpAgentResolution {
+  if (!inputs.homedir || !isAbsolute(inputs.homedir)) {
+    throw new Error("Active OMP path resolution requires an absolute homedir.");
+  }
+  const env = inputs.env ?? process.env;
+  const configName = env.PI_CONFIG_DIR || ".omp";
+  const configRoot = join(inputs.homedir, configName);
+  const rawProfile = "OMP_PROFILE" in env ? env.OMP_PROFILE : env.PI_PROFILE;
+  const profile = checkedOmpProfile(rawProfile);
+  if (profile !== null) {
+    const agentDirectory = join(configRoot, "profiles", profile, "agent");
+    return {
+      configRoot,
+      agentDirectory,
+      globalAgentsPath: join(agentDirectory, "AGENTS.md"),
+      profile,
+      override: false,
+    };
+  }
+  const defaultAgent = join(configRoot, "agent");
+  const override = env.PI_CODING_AGENT_DIR ?? "";
+  if (
+    override.length === 0 ||
+    override === derivedDefaultOmpAgentDirectory(configRoot, env)
+  ) {
+    return {
+      configRoot,
+      agentDirectory: defaultAgent,
+      globalAgentsPath: join(defaultAgent, "AGENTS.md"),
+      profile: null,
+      override: false,
+    };
+  }
+  const agentDirectory = resolve(inputs.cwd, override);
+  return {
+    configRoot,
+    agentDirectory,
+    globalAgentsPath: join(agentDirectory, "AGENTS.md"),
+    profile: null,
+    override: true,
+  };
+}
 
 export type AgentTargetRole = "global" | "project-root" | "project-omp";
 export type ManagedAssetState =

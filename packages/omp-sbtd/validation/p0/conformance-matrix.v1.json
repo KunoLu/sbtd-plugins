@@ -254,7 +254,7 @@
         {
           "kind": "test",
           "path": "packages/omp-sbtd/test/workflow.test.ts",
-          "title": "Scenario: 观察到的活跃 Trellis Task 选择托管 Route",
+          "title": "Scenario: 观察到的活跃 SBTD Task 选择托管 Route",
           "command": [
             "pnpm",
             "--filter",

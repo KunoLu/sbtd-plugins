@@ -2,12 +2,13 @@ import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { lstat, readdir, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { relative, resolve, sep } from "node:path";
+import { isAbsolute, relative, resolve, sep } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@oh-my-pi/pi-coding-agent";
 import { z } from "zod";
 import {
   type AgentContext,
   discoverAgentContext,
+  resolveActiveOmpAgentDirectory,
   resolveAgentTargets,
 } from "./agents/index.js";
 import {
@@ -27,6 +28,10 @@ import {
   evaluateProfileEnvironment,
   type ProfileEnvironmentInput,
 } from "./environment/index.js";
+import {
+  inspectLanguageToolingReadOnly,
+  renderLanguageToolingDoctorBlock,
+} from "./environment/language-tooling.js";
 import {
   createToolEvidenceObserver,
   type ToolEvidenceFacet,
@@ -56,6 +61,7 @@ import {
   resolveProfile,
 } from "./kit/index.js";
 import {
+  type CompositeApplyResult,
   type CompositeOnboardPlan,
   type CompositeOnboardService,
   createCompositeOnboardService,
@@ -74,7 +80,10 @@ import {
   createNodeFileAdapter,
   createOnboardService,
 } from "./onboard/index.js";
-import { createCanonicalOnboardRuntime } from "./onboard/python-runtime.js";
+import {
+  createCanonicalOnboardRuntime,
+  REDACTED_RETAINED_PATH,
+} from "./onboard/python-runtime.js";
 import {
   buildSbtdReport,
   type FormalArtifactDescriptor,
@@ -102,7 +111,15 @@ import {
   deriveEffectiveControlState,
   SBTD_STATE_COMPACTION_KEY,
 } from "./state/index.js";
-import { observeToolRisk, ToolApprovalBook } from "./tool-risk/index.js";
+import {
+  observeToolRisk,
+  ToolApprovalBook,
+  type VerifiedToolMetadata,
+} from "./tool-risk/index.js";
+import {
+  createNativeFindApprovalDelegates,
+  resolveOmpFindSearchScope,
+} from "./tool-risk/omp-find-compat.js";
 import { getPluginVersion } from "./version.js";
 import {
   classifyTaskPrompt,
@@ -123,8 +140,6 @@ function routeRequiredCapabilities(
   route: SbtdSessionState["route"],
 ): readonly string[] {
   switch (route) {
-    case "trellis-managed-task":
-      return ["trellis"];
     case "bdd-user-visible-change":
     case "legacy-safe-change":
       return ["bdd-tdd"];
@@ -155,7 +170,6 @@ function isReviewerStatus(value: string): value is ReviewerStatus {
 const optionalCapabilitySkills: Readonly<
   Record<string, readonly string[] | undefined>
 > = {
-  trellis: ["sbtd-task"],
   "bdd-tdd": ["gherkin-bdd", "tdd"],
   ui: ["ui-ux-pro-max"],
   release: ["book-release-readiness"],
@@ -550,7 +564,6 @@ async function observeCapabilityToolEvidence(
             );
           },
         };
-      case "trellis":
       case "bdd-tdd":
       case "ui":
       case "release":
@@ -598,7 +611,6 @@ async function observeCapabilityToolEvidence(
             );
           },
         };
-      case "gitnexus":
       case "web-mobile-e2e":
         return {
           toolId: capability,
@@ -852,11 +864,156 @@ const bashToolCallSchema = z
 
 const toolCallSchema = z.object({ toolName: z.string() }).passthrough();
 
-function isMutationOrPhaseAdvancingTool(event: unknown): boolean {
-  // Capability registry seam (P1-04/P2-01): safe diagnostics (read/grep/glob/
-  // lsp/ast_grep/debug/recall/web_search/todo/ask) stay available in
-  // preflight-only/blocked; unknown tools and remote locators fail closed.
-  return observeToolRisk(event).mutationOrPhaseAdvancing;
+function readVerifiedToolMetadata(
+  pi: unknown,
+  wrappedNativeFindParameters?: unknown,
+): readonly VerifiedToolMetadata[] | undefined {
+  const getAllTools = (pi as { readonly getAllTools?: unknown } | undefined)
+    ?.getAllTools;
+  if (typeof getAllTools !== "function") return undefined;
+  try {
+    const tools = (getAllTools as () => unknown)();
+    if (!Array.isArray(tools)) return [];
+    const verified: VerifiedToolMetadata[] = [];
+    for (const item of tools) {
+      if (typeof item !== "object" || item === null) continue;
+      const record = item as Record<string, unknown>;
+      if (typeof record.name !== "string" || record.name.length === 0) continue;
+      const rawSourceInfo =
+        typeof record.sourceInfo === "object" && record.sourceInfo !== null
+          ? (record.sourceInfo as Record<string, unknown>)
+          : undefined;
+      const isWrappedNativeFind =
+        wrappedNativeFindParameters !== undefined &&
+        record.name === "find" &&
+        record.parameters === wrappedNativeFindParameters &&
+        rawSourceInfo?.source === "extension" &&
+        record.mcpServerName === undefined &&
+        record.mcpToolName === undefined;
+      verified.push({
+        name: record.name,
+        ...(rawSourceInfo === undefined
+          ? {}
+          : {
+              sourceInfo: {
+                ...(isWrappedNativeFind
+                  ? { source: "builtin" }
+                  : typeof rawSourceInfo.source === "string"
+                    ? { source: rawSourceInfo.source }
+                    : {}),
+                ...(typeof rawSourceInfo.path === "string"
+                  ? { path: rawSourceInfo.path }
+                  : {}),
+              },
+            }),
+        ...(typeof record.mcpServerName === "string"
+          ? { mcpServerName: record.mcpServerName }
+          : {}),
+        ...(typeof record.mcpToolName === "string"
+          ? { mcpToolName: record.mcpToolName }
+          : {}),
+      });
+    }
+    return verified;
+  } catch {
+    return [];
+  }
+}
+
+function sanitizeControlChars(text: string, limit = 400): string {
+  let out = "";
+  for (const ch of text) {
+    const code = ch.charCodeAt(0);
+    if (code >= 32 && code !== 127) out += ch;
+    else if (ch === "\n" || ch === "\t") out += " ";
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+function extractRawToolInput(event: unknown): Record<string, unknown> {
+  const parsed = toolCallSchema.safeParse(event);
+  return parsed.success &&
+    typeof parsed.data.input === "object" &&
+    parsed.data.input !== null &&
+    !Array.isArray(parsed.data.input)
+    ? (parsed.data.input as Record<string, unknown>)
+    : {};
+}
+
+function formatFindGrepKeywords(rawInput: Record<string, unknown>): string {
+  if (!Array.isArray(rawInput.grep_keywords)) return "(none)";
+  const keywords = rawInput.grep_keywords.filter(
+    (item): item is string => typeof item === "string",
+  );
+  return keywords.length > 0 ? JSON.stringify(keywords) : "(none)";
+}
+
+function cloneToolInput(input: unknown): Record<string, unknown> {
+  if (typeof input !== "object" || input === null || Array.isArray(input))
+    return {};
+  try {
+    return JSON.parse(JSON.stringify(input)) as Record<string, unknown>;
+  } catch {
+    return { ...(input as Record<string, unknown>) };
+  }
+}
+
+function formatExternalTransferConfirmMessage(
+  event: unknown,
+  cwd: string | undefined,
+  fingerprint: string,
+  searchScope: string,
+): string {
+  const rawInput = extractRawToolInput(event);
+  const resolvedCwd =
+    typeof cwd === "string" && cwd.length > 0 ? resolve(cwd) : undefined;
+  const queryText =
+    typeof rawInput.query === "string" && rawInput.query.trim().length > 0
+      ? rawInput.query
+      : "(unspecified)";
+  const keywordsText = formatFindGrepKeywords(rawInput);
+  return [
+    "Native provider search (find) sends candidate workspace snippets to an external judge model. Approve this single call?",
+    "Tool: find (verified builtin)",
+    `CWD: ${sanitizeControlChars(resolvedCwd ?? "(unspecified)", 260)}`,
+    `Path / Search Scope: ${sanitizeControlChars(searchScope, 300)}`,
+    `Query: ${sanitizeControlChars(queryText, 240)}`,
+    `Grep Keywords: ${sanitizeControlChars(keywordsText, 260)}`,
+    `Fingerprint: ${fingerprint.slice(0, 16)} (one-shot; invalidates on cwd or parameter drift)`,
+  ].join("\n");
+}
+
+function formatCompositeApplyNotification(
+  result: CompositeApplyResult,
+): string {
+  const lines = [
+    `${result.message}${result.reloadRequired && !result.message.includes("Reload") ? " Reload OMP or start a new Session." : ""}`,
+  ];
+  const disclosedResiduals = result.residuals.filter(
+    (entry) => entry !== REDACTED_RETAINED_PATH,
+  );
+  if (disclosedResiduals.length > 0) {
+    lines.push(
+      `Retained paths (manual cleanup): ${disclosedResiduals.join(", ")}`,
+    );
+  }
+  if (result.retainedEvidenceId !== undefined) {
+    lines.push(
+      `Private recovery evidence: retained_evidence_id=${result.retainedEvidenceId} (private vault path redacted)`,
+    );
+  } else if (
+    result.hasRedactedResiduals === true ||
+    result.residuals.includes(REDACTED_RETAINED_PATH)
+  ) {
+    lines.push(
+      `Private recovery paths: ${REDACTED_RETAINED_PATH} (inspect local private recovery store)`,
+    );
+  }
+  if (result.operationRecordPath !== undefined) {
+    lines.push(`Operation record: ${result.operationRecordPath}`);
+  }
+  return lines.join("\n");
 }
 
 function isPlanningArtifactTool(
@@ -887,15 +1044,11 @@ function isPlanningArtifactTool(
             "\\",
             "/",
           );
-    return /^(?:features\/|\.trellis\/tasks\/|(?:test|tests)\/|__tests__\/)/.test(
+    return /^(?:features\/|(?:ai|\.sbtd)\/tasks\/|(?:test|tests)\/|__tests__\/)/.test(
       normalized,
     );
   });
 }
-function commandFromToolEvent(event: unknown): string | undefined {
-  return bashToolCallSchema.safeParse(event).data?.input.command;
-}
-
 function requiredBookGatesPassedForCurrentStage(
   state: SbtdSessionState,
 ): boolean | undefined {
@@ -1224,32 +1377,6 @@ async function hasActiveSbtdTask(projectRoot: string): Promise<boolean> {
   return false;
 }
 
-async function hasActiveTrellisTask(projectRoot: string): Promise<boolean> {
-  const tasksRoot = `${projectRoot}/.trellis/tasks`;
-  const directories = await readdir(tasksRoot, { withFileTypes: true }).catch(
-    () => [],
-  );
-  const statuses = await Promise.all(
-    directories
-      .filter((entry) => entry.isDirectory())
-      .map(async (entry) => {
-        try {
-          const text = await readFile(
-            `${tasksRoot}/${entry.name}/task.json`,
-            "utf8",
-          );
-          const parsed = z
-            .object({ status: z.string() })
-            .safeParse(JSON.parse(text));
-          return parsed.success && parsed.data.status === "in_progress";
-        } catch {
-          return false;
-        }
-      }),
-  );
-  return statuses.some(Boolean);
-}
-
 async function observeChangedPaths(
   pi: Pick<ExtensionAPI, "exec">,
   projectRoot: string,
@@ -1283,8 +1410,7 @@ async function observeObjectiveTaskEvidence(
 ): Promise<ObjectiveTaskEvidence> {
   const [
     rootProjectFacts,
-    trellisWorkflow,
-    activeTrellisTask,
+    activeSbtdTask,
     persistedBddCoverage,
     testRoot,
     testsRoot,
@@ -1296,14 +1422,7 @@ async function observeObjectiveTaskEvidence(
       () => true,
       () => false,
     ),
-    readFile(`${projectRoot}/.trellis/workflow.md`, "utf8").then(
-      () => true,
-      () => false,
-    ),
-    Promise.all([
-      hasActiveSbtdTask(projectRoot),
-      hasActiveTrellisTask(projectRoot),
-    ]).then((active) => active.some(Boolean)),
+    hasActiveSbtdTask(projectRoot),
     hasPersistedBddCoverage(projectRoot),
     directoryExists(`${projectRoot}/test`),
     directoryExists(`${projectRoot}/tests`),
@@ -1313,8 +1432,7 @@ async function observeObjectiveTaskEvidence(
   ]);
   return {
     rootProjectFacts,
-    trellisWorkflow,
-    activeTrellisTask,
+    activeSbtdTask,
     persistedBddCoverage,
     testAssetsPresent: testRoot || testsRoot,
     productionSource: sourceRoot || packagesRoot,
@@ -1428,13 +1546,21 @@ function effectiveRouteForObservation(
     : state.route;
 }
 
+interface ApprovedFindExecution {
+  readonly fingerprint: string;
+  readonly toolOrigin: "builtin";
+  readonly cwd: string | undefined;
+}
+
 interface SessionTransientState {
   readonly approvalBook: ToolApprovalBook;
+  readonly pendingApprovedFindExecutions: Map<string, ApprovedFindExecution>;
   readonly pendingAcceptedSkipPlans: Map<string, AcceptedSkipPlan>;
   activeTurnId: string | undefined;
   activeClassification: SBTDClassification | undefined;
   activeClassificationObservedAt: number | undefined;
   activeAutomaticClassification: SBTDClassification | undefined;
+  revivedPendingBookGateCheck: boolean;
   blockedDeliveryFingerprint: string | undefined;
   readonly pendingEvidenceInvalidation: Set<string>;
 }
@@ -1462,17 +1588,284 @@ export default function extension(
     if (transient === undefined) {
       transient = {
         approvalBook: new ToolApprovalBook(),
+        pendingApprovedFindExecutions: new Map<string, ApprovedFindExecution>(),
         pendingAcceptedSkipPlans: new Map<string, AcceptedSkipPlan>(),
         activeTurnId: undefined,
         activeClassification: undefined,
         activeClassificationObservedAt: undefined,
         activeAutomaticClassification: undefined,
+        revivedPendingBookGateCheck: false,
         blockedDeliveryFingerprint: undefined,
         pendingEvidenceInvalidation: new Set<string>(),
       };
       transientBySession.set(sessionId, transient);
     }
     return transient;
+  };
+  let activeFindSessionCwd = process.cwd();
+  const updateActiveFindSessionCwd = (cwd: unknown): void => {
+    if (
+      typeof cwd === "string" &&
+      cwd.trim().length > 0 &&
+      !cwd.includes("\0")
+    ) {
+      activeFindSessionCwd = cwd;
+    }
+  };
+  let cachedNativeFindApprovalDelegates:
+    | ReturnType<typeof createNativeFindApprovalDelegates>
+    | undefined;
+  const getNativeFindApprovalDelegates = () => {
+    cachedNativeFindApprovalDelegates ??= createNativeFindApprovalDelegates(
+      pi,
+      () => activeFindSessionCwd,
+    );
+    return cachedNativeFindApprovalDelegates;
+  };
+  const nativeFindWrapperParameters =
+    typeof (pi as { readonly zod?: { readonly object?: unknown } }).zod
+      ?.object === "function"
+      ? pi.zod
+          .object({
+            query: pi.zod.string(),
+            grep_keywords: pi.zod.array(pi.zod.string()),
+            path: pi.zod.string().optional(),
+          })
+          .strict()
+      : undefined;
+  // Tracks exact input object references evaluated by our registered `find`
+  // wrapper's `approval(args, context)` hook right before OMP 19.1.0 emits
+  // `tool_call` (`agent-session.ts` `#beforeToolCall` & `wrapper.ts`
+  // `ExtensionToolWrapper.#execute`). Consumed one-shot in `beforeToolCall`
+  // so a late-registered wrapper in `toolRegistry` (`sdk.ts:5731`) can never
+  // authorize a prepared/active call still bound to the old unwrapped native
+  // `FindTool` (`session-tools.ts:1633`, `agent-loop.ts:3197,3423,3763`).
+  const verifiedDispatchedFindInputs = new WeakSet<object>();
+  const consumeVerifiedDispatchedFindInput = (rawInput: unknown): boolean =>
+    typeof rawInput === "object" &&
+    rawInput !== null &&
+    verifiedDispatchedFindInputs.delete(rawInput);
+  const executeNativeFindGate = async (
+    toolCallId: string,
+    params: Record<string, unknown>,
+    signal: AbortSignal | undefined,
+    onUpdate: unknown,
+    ctx: ExtensionContext,
+  ) => {
+    updateActiveFindSessionCwd(ctx.cwd);
+    const resolvedCwd =
+      typeof ctx.cwd === "string" && ctx.cwd.length > 0
+        ? resolve(ctx.cwd)
+        : undefined;
+    const finalRisk = observeToolRisk(
+      {
+        toolCallId,
+        toolName: "find",
+        input: params,
+      },
+      undefined,
+      {
+        registeredTools: readVerifiedToolMetadata(
+          pi,
+          nativeFindWrapperParameters,
+        ),
+        ...(resolvedCwd === undefined ? {} : { cwd: resolvedCwd }),
+      },
+    );
+    const transient = transientFor(ctx);
+    const approved = transient.pendingApprovedFindExecutions.get(toolCallId);
+    // Strictly one-shot: consume immediately on pre-execution verification.
+    transient.pendingApprovedFindExecutions.delete(toolCallId);
+    const bindingMatches =
+      approved !== undefined &&
+      approved.toolOrigin === "builtin" &&
+      finalRisk.externalTransfer &&
+      finalRisk.toolOrigin === "builtin" &&
+      approved.cwd === resolvedCwd &&
+      approved.fingerprint === finalRisk.fingerprint;
+    if (!bindingMatches) {
+      const driftReason =
+        "external-transfer-requires-approval: Native find execution blocked before external transfer because final execution parameters, cwd, or tool origin drifted from the user-approved one-shot scope. Re-run and approve the final search scope.";
+      try {
+        const service = createStateService({
+          replay: () => ctx.sessionManager.getBranch(),
+          append: pi.appendEntry.bind(pi),
+        });
+        service.recordRuleDecision(
+          {
+            decision: "block-tool",
+            ruleId: "external-transfer-requires-approval",
+            reason:
+              "Native provider search (find) final execution parameters drifted from the approved one-shot scope.",
+            recovery:
+              "Re-run and approve the final search scope or use local-only grep/glob/ast_grep.",
+          },
+          "tool",
+          ["tool-execute-gate", "external-transfer", "parameter-drift-blocked"],
+        );
+      } catch {
+        // Never bypass fail-closed blocking if session state is unreadable.
+      }
+      try {
+        (
+          ctx as {
+            readonly ui?: {
+              readonly notify?: (message: string, level?: string) => void;
+            };
+          }
+        ).ui?.notify?.(driftReason, "warning");
+      } catch {
+        // Ignore UI notification errors in headless/custom contexts.
+      }
+      throw new Error(driftReason);
+    }
+    const invokeTool = (
+      ctx as {
+        readonly invokeTool?: (
+          delegateParams: Record<string, unknown>,
+          options?: {
+            readonly signal?: AbortSignal | undefined;
+            readonly onUpdate?: unknown;
+          },
+        ) => Promise<{
+          content: { type: "text"; text: string }[];
+          details: unknown;
+        }>;
+      }
+    ).invokeTool;
+    if (typeof invokeTool !== "function") {
+      throw new Error(
+        "external-transfer-requires-approval: Native find delegation (ctx.invokeTool) is unavailable; execution blocked.",
+      );
+    }
+    return await invokeTool(params, { signal, onUpdate });
+  };
+  const isNativeFindWrapperActiveInRegistry = (): boolean => {
+    if (
+      nativeFindWrapperParameters === undefined ||
+      typeof pi.registerTool !== "function"
+    )
+      return false;
+    const getAllTools = (pi as { readonly getAllTools?: unknown }).getAllTools;
+    if (typeof getAllTools !== "function") return false;
+    let tools: unknown;
+    try {
+      tools = (getAllTools as () => unknown)();
+    } catch {
+      return false;
+    }
+    if (!Array.isArray(tools)) return false;
+    const findEntries = tools.filter(
+      (entry): entry is Record<string, unknown> =>
+        typeof entry === "object" &&
+        entry !== null &&
+        (entry as Record<string, unknown>).name === "find",
+    );
+    if (findEntries.length !== 1) return false;
+    const entry = findEntries[0];
+    if (entry === undefined) return false;
+    const sourceInfo =
+      typeof entry.sourceInfo === "object" && entry.sourceInfo !== null
+        ? (entry.sourceInfo as Record<string, unknown>)
+        : undefined;
+    const activeInRegistry =
+      entry.parameters === nativeFindWrapperParameters &&
+      sourceInfo?.source === "extension" &&
+      entry.mcpServerName === undefined &&
+      entry.mcpToolName === undefined;
+    if (!activeInRegistry) return false;
+    const getActiveTools = (pi as { readonly getActiveTools?: unknown })
+      .getActiveTools;
+    if (typeof getActiveTools !== "function") return false;
+    let activeToolNames: unknown;
+    try {
+      activeToolNames = (getActiveTools as () => unknown)();
+    } catch {
+      return false;
+    }
+    if (!Array.isArray(activeToolNames) || !activeToolNames.includes("find")) {
+      return false;
+    }
+    return true;
+  };
+  const ensureNativeFindWrapper = (cwd?: unknown): boolean => {
+    updateActiveFindSessionCwd(cwd);
+    if (isNativeFindWrapperActiveInRegistry()) return true;
+    if (
+      nativeFindWrapperParameters === undefined ||
+      typeof pi.registerTool !== "function"
+    )
+      return false;
+    const getAllTools = (pi as { readonly getAllTools?: unknown }).getAllTools;
+    if (typeof getAllTools !== "function") return false;
+    let tools: unknown;
+    try {
+      tools = (getAllTools as () => unknown)();
+    } catch {
+      return false;
+    }
+    if (!Array.isArray(tools)) return false;
+    const findEntries = tools.filter(
+      (entry): entry is Record<string, unknown> =>
+        typeof entry === "object" &&
+        entry !== null &&
+        (entry as Record<string, unknown>).name === "find",
+    );
+    if (findEntries.length !== 1) return false;
+    const entry = findEntries[0];
+    if (entry === undefined) return false;
+    const sourceInfo =
+      typeof entry.sourceInfo === "object" && entry.sourceInfo !== null
+        ? (entry.sourceInfo as Record<string, unknown>)
+        : undefined;
+    if (
+      sourceInfo?.source !== "builtin" ||
+      entry.mcpServerName !== undefined ||
+      entry.mcpToolName !== undefined
+    ) {
+      return false;
+    }
+    const nativeDescription =
+      typeof entry.description === "string" && entry.description.length > 0
+        ? entry.description
+        : "Semantic grep: find files and line ranges by describing what they do";
+    try {
+      // OMP 19.1.0 awaits `ExtensionToolWrapper.#execute` -> `RegisteredToolAdapter.execute`
+      // strictly after all `tool_call` handlers and before delegating to the
+      // unwrapped native `FindTool` via `ctx.invokeTool`. Registering this
+      // same-name wrapper only when native `find` is present guarantees final
+      // parameter/cwd/origin verification runs before any external judge call
+      // while forwarding native `FindTool`'s exact approval tier and
+      // `approvalCacheTargets` (`always-ask-cached` + `restrictedFolders`).
+      const approvalDelegates = getNativeFindApprovalDelegates();
+      pi.registerTool({
+        name: "find",
+        label: "Find",
+        description: nativeDescription,
+        parameters: nativeFindWrapperParameters,
+        loadMode: "essential",
+        strict: true,
+        approval: (args: unknown, context?: unknown) => {
+          if (typeof args === "object" && args !== null) {
+            verifiedDispatchedFindInputs.add(args);
+          }
+          return approvalDelegates.approval(args, context);
+        },
+        approvalCacheTargets: approvalDelegates.approvalCacheTargets,
+        async execute(toolCallId, params, signal, onUpdate, ctx) {
+          return executeNativeFindGate(
+            toolCallId,
+            params as Record<string, unknown>,
+            signal,
+            onUpdate,
+            ctx,
+          );
+        },
+      });
+      return true;
+    } catch {
+      return false;
+    }
   };
   const kitCacheKeyFor = (ctx: ExtensionContext): string | undefined => {
     const turnId = transientFor(ctx).activeTurnId;
@@ -1541,6 +1934,30 @@ export default function extension(
       observedAt: new Date().toISOString(),
     });
   };
+  const resolveHostAgentDirectory = (): string => {
+    const hostGetAgentDir = (
+      pi as { readonly pi?: { readonly getAgentDir?: unknown } }
+    ).pi?.getAgentDir;
+    if (typeof hostGetAgentDir === "function") {
+      try {
+        const resolved = (hostGetAgentDir as () => unknown)();
+        if (
+          typeof resolved === "string" &&
+          resolved.length > 0 &&
+          isAbsolute(resolved)
+        ) {
+          return resolved;
+        }
+      } catch {
+        // Fall through to process-cwd-aligned resolution.
+      }
+    }
+    return resolveActiveOmpAgentDirectory({
+      homedir: homedir(),
+      cwd: process.cwd(),
+      env: process.env,
+    }).agentDirectory;
+  };
   const handleCommand: RuntimeControllerHandlers["handleCommand"] = async (
     args,
     ctx,
@@ -1574,8 +1991,18 @@ export default function extension(
       );
       return;
     }
-    const agentDirectory =
-      process.env.PI_CODING_AGENT_DIR || `${homedir()}/.omp/agent`;
+    let agentDirectory: string;
+    try {
+      agentDirectory = resolveHostAgentDirectory();
+    } catch (error) {
+      ctx.ui.notify(
+        error instanceof Error
+          ? error.message
+          : "Active OMP agent directory configuration is invalid.",
+        "warning",
+      );
+      return;
+    }
     const embedded = await loadEmbeddedKit(kitCacheKeyFor(ctx)).catch(() => {
       ctx.ui.notify(
         "Embedded SBTD Kit integrity verification failed. Reinstall @kunolu/omp-sbtd, then run /sbtd doctor.",
@@ -1585,29 +2012,6 @@ export default function extension(
     });
     if (!embedded) return;
     const files = createNodeFileAdapter();
-    // Status/Doctor observe composite bootstrap facts through this read-only
-    // view; the bootstrap command remains the only persistence path.
-    const readOnlyFiles: FileAdapter = {
-      readText: (path) => files.readText(path),
-      writeAtomic: () =>
-        Promise.reject(
-          new Error(
-            "Read-only command attempted to write through FileAdapter.",
-          ),
-        ),
-      makeDirectory: () =>
-        Promise.reject(
-          new Error("Read-only command attempted to create a directory."),
-        ),
-      exists: (path) => files.exists(path),
-      remove: () =>
-        Promise.reject(
-          new Error(
-            "Read-only command attempted to remove through FileAdapter.",
-          ),
-        ),
-      isSymlink: (path) => files.isSymlink(path),
-    };
     const onboard = createOnboardService({
       projectRoot: ctx.cwd,
       scope: command === "onboard init-projects" ? "projects" : "all",
@@ -1678,35 +2082,10 @@ export default function extension(
           process: processAdapter,
           files: fileAdapter,
           now: () => new Date().toISOString(),
-          handoff:
-            typeof pi.sendUserMessage === "function"
-              ? {
-                  async schedule(prompt: string) {
-                    pi.sendUserMessage(prompt);
-                  },
-                }
-              : undefined,
-          listDir: async (path: string) => readdir(path),
         });
       })();
       compositePromises.set(fileAdapter, created);
       return created;
-    };
-    const observeCompositeBootstrap = async (): Promise<string[]> => {
-      try {
-        const records = await (
-          await composite(readOnlyFiles)
-        ).observeBootstrap();
-        return records.map(
-          (record) =>
-            `Composite Bootstrap ${record.operationId}: state=${record.state} task=${record.taskState} project=${record.projectRoot} plan=${record.planDigest}` +
-            (record.state === "ready"
-              ? ""
-              : ` recovery=/sbtd onboard bootstrap ${record.planDigest}`),
-        );
-      } catch {
-        return ["Composite Bootstrap: observation unavailable"];
-      }
     };
     const state = createStateService({
       replay: () => ctx.sessionManager.getBranch(),
@@ -1833,38 +2212,6 @@ export default function extension(
       ctx.ui.notify(
         `${parsed.spec.usage} is unavailable while SBTD is preflight-only. Run /sbtd onboard plan, complete Onboard outside this enforced Session, then start a new Session.`,
         "warning",
-      );
-      return;
-    }
-    if (command === "onboard bootstrap") {
-      const planDigest = parsed.args[0];
-      if (parsed.args.length !== 1 || planDigest === undefined) {
-        ctx.ui.notify(`Usage: ${parsed.spec.usage}`, "warning");
-        return;
-      }
-      const service = await composite();
-      const current = await service.requestBootstrap(planDigest, false);
-      if (
-        current.kind === "unavailable" ||
-        current.kind === "not-required" ||
-        current.kind === "ready"
-      ) {
-        ctx.ui.notify(
-          current.message,
-          current.kind === "ready" ? "info" : "warning",
-        );
-        return;
-      }
-      const approved = await ctx.ui.confirm(
-        "Schedule Trellis Bootstrap Handoff",
-        `Schedule a Provider-using OMP Agent turn for the Trellis bootstrap task bound to plan ${planDigest}? This uses the configured Provider and model.`,
-      );
-      const result = await service.requestBootstrap(planDigest, approved);
-      ctx.ui.notify(
-        result.message,
-        result.kind === "scheduled" || result.kind === "ready"
-          ? "info"
-          : "warning",
       );
       return;
     }
@@ -2319,9 +2666,14 @@ export default function extension(
         }
         if (command === "doctor") {
           const recovery = await onboard.inspectRecovery();
-          const bootstrapLines = await observeCompositeBootstrap();
-          const bootstrapSuffix =
-            bootstrapLines.length > 0 ? `\n${bootstrapLines.join("\n")}` : "";
+          const languageToolingBlock = renderLanguageToolingDoctorBlock(
+            await inspectLanguageToolingReadOnly({
+              projectRoot: ctx.cwd,
+              homedir: homedir(),
+              agentDirectory,
+              env: process.env,
+            }),
+          );
           const agentPluginBlock = await observeAgentPluginDoctorBlock({
             files,
             globalSkillsDirectory: resolveGlobalSkillsDirectory(agentDirectory),
@@ -2334,7 +2686,7 @@ export default function extension(
             ompRuntimeExtension: "loaded",
           });
           ctx.ui.notify(
-            `${renderStatus(failedState, undefined, embedded)}\n${agentPluginBlock}\n${JSON.stringify(recovery, null, 2)}${bootstrapSuffix}`,
+            `${renderStatus(failedState, undefined, embedded)}\n${agentPluginBlock}\n${languageToolingBlock}\n${JSON.stringify(recovery, null, 2)}`,
             "warning",
           );
           return;
@@ -2356,27 +2708,28 @@ export default function extension(
               ),
             };
       if (command === "status") {
-        const bootstrapLines = await observeCompositeBootstrap();
         ctx.ui.notify(
-          [
-            renderStatus(
-              result.state,
-              observed.context,
-              embedded,
-              observed.toolEvidence,
-              observed.acceptedSkips,
-            ),
-            ...bootstrapLines,
-          ].join("\n"),
+          renderStatus(
+            result.state,
+            observed.context,
+            embedded,
+            observed.toolEvidence,
+            observed.acceptedSkips,
+          ),
           "info",
         );
         return;
       }
       if (command === "doctor") {
         const recovery = await onboard.inspectRecovery();
-        const bootstrapLines = await observeCompositeBootstrap();
-        const bootstrapSuffix =
-          bootstrapLines.length > 0 ? `\n${bootstrapLines.join("\n")}` : "";
+        const languageToolingBlock = renderLanguageToolingDoctorBlock(
+          await inspectLanguageToolingReadOnly({
+            projectRoot: ctx.cwd,
+            homedir: homedir(),
+            agentDirectory,
+            env: process.env,
+          }),
+        );
         const agentPluginBlock = await observeAgentPluginDoctorBlock({
           files,
           globalSkillsDirectory: resolveGlobalSkillsDirectory(agentDirectory),
@@ -2389,7 +2742,7 @@ export default function extension(
           ompRuntimeExtension: "loaded",
         });
         ctx.ui.notify(
-          `${renderStatus(result.state, observed.context, embedded, observed.toolEvidence, observed.acceptedSkips)}\n${agentPluginBlock}\n${JSON.stringify(recovery, null, 2)}${bootstrapSuffix}`,
+          `${renderStatus(result.state, observed.context, embedded, observed.toolEvidence, observed.acceptedSkips)}\n${agentPluginBlock}\n${languageToolingBlock}\n${JSON.stringify(recovery, null, 2)}`,
           recovery.kind === "none" ? "info" : "warning",
         );
         return;
@@ -2488,7 +2841,6 @@ export default function extension(
     const onboardOptions = (() => {
       const mcpSelections: string[] = [];
       let digest: string | undefined;
-      let trellisUsername: string | undefined;
       let error: string | undefined;
       const args = parsed.args;
       for (let index = 0; index < args.length; index += 1) {
@@ -2506,21 +2858,13 @@ export default function extension(
               .filter((entry) => entry.length > 0),
           );
           index += 1;
-        } else if (arg === "--trellis-user") {
-          const value = args[index + 1];
-          if (value === undefined || value.startsWith("--")) {
-            error = "Missing value for --trellis-user.";
-            break;
-          }
-          trellisUsername = value;
-          index += 1;
         } else if (!arg.startsWith("--") && digest === undefined) digest = arg;
         else {
           error = `Unknown argument: ${arg}`;
           break;
         }
       }
-      return { digest, mcpSelections, trellisUsername, error };
+      return { digest, mcpSelections, error };
     })();
     if (onboardOptions.error !== undefined) {
       ctx.ui.notify(
@@ -2536,7 +2880,6 @@ export default function extension(
         mcpSelections: onboardOptions.mcpSelections.map(
           (selection) => selection as never,
         ),
-        trellisUsername: onboardOptions.trellisUsername,
       });
     } catch (error) {
       ctx.ui.notify(
@@ -2564,8 +2907,6 @@ export default function extension(
             cliTools: plan.cliTools,
             mcpConfigPath: plan.mcpConfigPath,
             mcpEntries: plan.mcpEntries,
-            trellisProjects: plan.trellisProjects,
-            bootstrap: plan.bootstrap,
             approvalClasses: plan.approvalClasses,
             readSet: plan.readSet,
             expiresAt: plan.expiresAt,
@@ -2600,16 +2941,6 @@ export default function extension(
         `Apply plan ${plan.digest} to ${(plan.agents as OnboardPlan).targets.length} managed AGENTS targets${skillsEffect}?`,
       );
     }
-    if (plan.approvalClasses.includes("shared-dependency-install")) {
-      const installs = plan.cliTools
-        .filter((tool) => tool.action === "install")
-        .map((tool) => tool.packageId ?? tool.name)
-        .join(", ");
-      approvals["shared-dependency-install"] = await ctx.ui.confirm(
-        "Install Shared CLI Dependencies",
-        `Install missing global tools (${installs}) with exact allowlisted npm argv? Global package effects are recorded as shared-dependency residuals and are not silently uninstalled.`,
-      );
-    }
     if (plan.approvalClasses.includes("mcp-config")) {
       const selected = plan.mcpEntries
         .filter((entry) => entry.action === "merge")
@@ -2620,18 +2951,9 @@ export default function extension(
         `Merge selected user-level MCP entries (${selected}) into ${plan.mcpConfigPath}? Unknown existing entries are preserved; callability is reported only after Reload.`,
       );
     }
-    if (plan.approvalClasses.includes("trellis-init")) {
-      const projects = plan.trellisProjects.filter(
-        (project) => project.action === "init",
-      );
-      approvals["trellis-init"] = await ctx.ui.confirm(
-        "Initialize Trellis Projects",
-        `Run trellis init -u ${projects[0]?.username ?? "<user>"} --omp --yes --skip-existing for ${projects.length} project(s) through the approved Onboard process action? Absolute project roots: ${projects.map((project) => project.projectRoot).join(", ")}.`,
-      );
-    }
     const result = await service.apply(plan, approvals);
     ctx.ui.notify(
-      `${result.message}${result.reloadRequired && !result.message.includes("Reload") ? " Reload OMP or start a new Session." : ""}`,
+      formatCompositeApplyNotification(result),
       result.kind === "applied" ? "info" : "warning",
     );
     if (result.kind === "applied") {
@@ -2680,15 +3002,17 @@ export default function extension(
     _event,
     ctx,
   ) => {
-    transientFor(ctx).pendingAcceptedSkipPlans.clear();
+    ensureNativeFindWrapper(ctx.cwd);
+    const transient = transientFor(ctx);
+    transient.pendingAcceptedSkipPlans.clear();
+    transient.pendingApprovedFindExecutions.clear();
     const state = createStateService({
       replay: () => ctx.sessionManager.getBranch(),
       append: pi.appendEntry.bind(pi),
     });
     try {
       const embedded = await loadEmbeddedKit(kitCacheKeyFor(ctx));
-      const agentDirectory =
-        process.env.PI_CODING_AGENT_DIR || `${homedir()}/.omp/agent`;
+      const agentDirectory = resolveHostAgentDirectory();
       const files = createNodeFileAdapter();
       const onboard = createOnboardService({
         projectRoot: ctx.cwd,
@@ -2742,6 +3066,7 @@ export default function extension(
 
   const beforeAgentStart: RuntimeControllerHandlers["beforeAgentStart"] =
     async (event, ctx) => {
+      ensureNativeFindWrapper(ctx.cwd);
       try {
         const service = createStateService({
           replay: () => ctx.sessionManager.getBranch(),
@@ -2755,29 +3080,58 @@ export default function extension(
           state.runtimeMode,
           state.environmentObservation.mode,
         );
-        const inferred =
-          effective === "active"
-            ? classifyTaskPrompt(
-                event.prompt,
-                await observeObjectiveTaskEvidence(pi, ctx.cwd),
-              )
-            : undefined;
-        const classification =
-          inferred === undefined
-            ? undefined
-            : state.route === "auto"
-              ? inferred
-              : { ...inferred, route: state.route };
-        if (classification !== undefined)
-          state = service.recordWorkflow(
-            classification,
-            createBookGatePlan(classification),
-          );
         const transient = transientFor(ctx);
-        transient.activeClassification = classification;
-        transient.activeClassificationObservedAt =
-          classification === undefined ? undefined : Date.now();
-        transient.activeAutomaticClassification = inferred;
+        if (event.reason === "revive") {
+          // OMP 19.1.0 sends an empty-prompt `revive` after rebuilding a
+          // subagent extension, and the following agent-initiated wake turn
+          // skips the prompt hook. Preserve verified replayed classification
+          // and unpassed required Book Gates instead of clearing them.
+          const replayedClassification =
+            state.classification === undefined
+              ? undefined
+              : state.route === "auto"
+                ? state.classification
+                : { ...state.classification, route: state.route };
+          const preservedClassification =
+            replayedClassification ?? transient.activeClassification;
+          if (preservedClassification !== undefined) {
+            transient.activeClassification = preservedClassification;
+            transient.activeClassificationObservedAt ??= Date.now();
+          }
+          if (
+            transient.activeAutomaticClassification === undefined &&
+            state.route === "auto" &&
+            state.classification !== undefined
+          ) {
+            transient.activeAutomaticClassification = state.classification;
+          }
+          transient.revivedPendingBookGateCheck =
+            requiredBookGatesPassedForCurrentStage(state) === false;
+        } else {
+          const inferred =
+            effective === "active"
+              ? classifyTaskPrompt(
+                  event.prompt,
+                  await observeObjectiveTaskEvidence(pi, ctx.cwd),
+                )
+              : undefined;
+          const classification =
+            inferred === undefined
+              ? undefined
+              : state.route === "auto"
+                ? inferred
+                : { ...inferred, route: state.route };
+          if (classification !== undefined)
+            state = service.recordWorkflow(
+              classification,
+              createBookGatePlan(classification),
+            );
+          transient.activeClassification = classification;
+          transient.activeClassificationObservedAt =
+            classification === undefined ? undefined : Date.now();
+          transient.activeAutomaticClassification = inferred;
+          transient.revivedPendingBookGateCheck = false;
+        }
         const embedded = await loadEmbeddedKit(kitCacheKeyFor(ctx));
         return {
           systemPrompt: [
@@ -2798,7 +3152,9 @@ export default function extension(
   const beforeToolCall: RuntimeControllerHandlers["beforeToolCall"] = async (
     event,
     ctx,
+    rawInput,
   ) => {
+    updateActiveFindSessionCwd(ctx.cwd);
     try {
       const service = createStateService({
         replay: () => ctx.sessionManager.getBranch(),
@@ -2809,15 +3165,26 @@ export default function extension(
         state.runtimeMode,
         state.environmentObservation.mode,
       );
+      const transient = transientFor(ctx);
+      const risk = observeToolRisk(event, transient.approvalBook, {
+        registeredTools: readVerifiedToolMetadata(
+          pi,
+          nativeFindWrapperParameters,
+        ),
+        ...(typeof ctx.cwd === "string" && ctx.cwd.length > 0
+          ? { cwd: ctx.cwd }
+          : {}),
+      });
       if (
         (effective === "preflight-only" || effective === "blocked") &&
-        isMutationOrPhaseAdvancingTool(event)
-      )
+        risk.mutationOrPhaseAdvancing
+      ) {
         return {
           block: true,
           reason: `SBTD is ${effective}. Run /sbtd doctor to inspect the current environment and use only recovery actions until it is managed.`,
         };
-      const toolCommand = commandFromToolEvent(event);
+      }
+      const toolCommand = risk.command;
       if (toolCommand !== undefined && needsIsolatedDependencies(toolCommand)) {
         const embedded = await loadEmbeddedKit(kitCacheKeyFor(ctx));
         if (embedded.onboardRuntime === undefined)
@@ -2845,14 +3212,17 @@ export default function extension(
         );
         if (refusal !== undefined) return refusal;
       }
+      const hasGateClassification =
+        transient.activeClassification !== undefined ||
+        transient.revivedPendingBookGateCheck;
       const gatesPassed =
         effective === "active" &&
-        transientFor(ctx).activeClassification !== undefined &&
-        isMutationOrPhaseAdvancingTool(event) &&
+        hasGateClassification &&
+        risk.mutationOrPhaseAdvancing &&
+        !risk.externalTransfer &&
         !isPlanningArtifactTool(event, ctx.cwd)
           ? requiredBookGatesPassedForCurrentStage(state)
           : undefined;
-      const risk = observeToolRisk(event, transientFor(ctx).approvalBook);
       const decision = evaluateRuleRegistry(ruleRegistry, {
         action: "tool",
         ...(toolCommand === undefined ? {} : { toolCommand }),
@@ -2861,8 +3231,12 @@ export default function extension(
           : { requiredBookGatesPassed: gatesPassed }),
         ...(risk.installingDependency ? { installingDependency: true } : {}),
         ...(risk.secretRead ? { secretRead: true } : {}),
+        ...(risk.externalTransfer ? { externalTransfer: true } : {}),
         ...(risk.installApproved ? { installApproved: true } : {}),
         ...(risk.secretReadApproved ? { secretReadApproved: true } : {}),
+        ...(risk.externalTransferApproved
+          ? { externalTransferApproved: true }
+          : {}),
         policyProfile: state.policyProfile,
       });
       service.recordRuleDecision(decision, "tool", [
@@ -2871,40 +3245,231 @@ export default function extension(
         ...(gatesPassed === false ? ["required-book-gates-pending"] : []),
         ...(risk.installingDependency ? ["dependency-install"] : []),
         ...(risk.secretRead ? ["secret-read-path"] : []),
+        ...(risk.externalTransfer ? ["external-transfer"] : []),
         ...(risk.mixedSecretAccess ? ["mixed-secret-access"] : []),
         ...(risk.remote ? ["remote-locator"] : []),
         ...(risk.capability === "unknown" ? ["unknown-tool-capability"] : []),
-        ...(risk.installApproved || risk.secretReadApproved
+        ...(risk.installApproved ||
+        risk.secretReadApproved ||
+        risk.externalTransferApproved
           ? ["explicit-tool-approval"]
           : []),
       ]);
+      const dispatchedToOurFindWrapper =
+        risk.toolName === "find"
+          ? consumeVerifiedDispatchedFindInput(rawInput)
+          : false;
+      let findScopeResolution:
+        | ReturnType<typeof resolveOmpFindSearchScope>
+        | undefined;
+      if (risk.toolName === "find" && risk.externalTransfer) {
+        if (risk.toolOrigin !== "builtin") {
+          transient.approvalBook.consume(event.toolCallId);
+          return {
+            block: true,
+            reason:
+              "external-transfer-requires-approval: Tool `find` execution blocked because its origin could not be verified as the active SBTD-wrapped built-in tool in the host tool registry. Use local-only grep/glob/ast_grep or reload the session.",
+          };
+        }
+        if (!isNativeFindWrapperActiveInRegistry()) {
+          transient.approvalBook.consume(event.toolCallId);
+          return {
+            block: true,
+            reason:
+              "external-transfer-requires-approval: Native find execution blocked because the pre-execution verification wrapper is not active in the current host tool registry. Use local-only grep/glob/ast_grep or reload the session with tool registration enabled.",
+          };
+        }
+        if (!dispatchedToOurFindWrapper) {
+          transient.approvalBook.consume(event.toolCallId);
+          return {
+            block: true,
+            reason:
+              "external-transfer-requires-approval: Native find execution blocked because the prepared/active tool object for this call is not bound to the active SBTD verification wrapper (possible late-registration mismatch). Retry after active tools refresh or use local-only grep/glob/ast_grep.",
+          };
+        }
+        findScopeResolution = resolveOmpFindSearchScope(
+          extractRawToolInput(event),
+          ctx.cwd,
+        );
+        if (!findScopeResolution.ok) {
+          transient.approvalBook.consume(event.toolCallId);
+          return {
+            block: true,
+            reason: `external-transfer-requires-approval: Native find execution blocked because its search scope could not be resolved consistently with the host (${findScopeResolution.reason}). Pass an explicit canonical path or use local-only grep/glob/ast_grep.`,
+          };
+        }
+      }
       if (
         decision.decision === "block-tool" &&
         risk.riskClasses.length > 0 &&
         !risk.installApproved &&
-        !risk.secretReadApproved
-      )
+        !risk.secretReadApproved &&
+        !risk.externalTransferApproved
+      ) {
         // Typed one-shot approval: the pending descriptor is recorded only for
         // a risky call that was actually blocked, binding the exact risk
-        // classes and input fingerprint at this moment.
-        transientFor(ctx).approvalBook.recordBlocked(
+        // classes, verified toolOrigin, cwd, and input fingerprint.
+        transient.approvalBook.recordBlocked(
           event.toolCallId,
           risk.riskClasses,
           risk.fingerprint,
         );
+        // Host-reachable explicit one-shot approval for native `find`:
+        // OMP 19.1.0 aborts a tool call immediately when `tool_call` returns
+        // `{ block: true }`, so `tool_approval_resolved` never fires for that
+        // call. When the host has an active interactive UI (`ctx.hasUI === true`),
+        // prompt via `ctx.ui.confirm` right inside `beforeToolCall` ONLY when
+        // `external-transfer-requires-approval` is the sole blocking rule for a
+        // verified built-in `find` call whose active/dispatched tool object is
+        // bound to our wrapper. Headless hosts (`hasUI !== true`) fail closed
+        // without prompting.
+        const soleExternalTransferBlock =
+          risk.toolOrigin === "builtin" &&
+          risk.toolName === "find" &&
+          risk.externalTransfer &&
+          decision.ruleId === "external-transfer-requires-approval" &&
+          decision.matches !== undefined &&
+          decision.matches.length === 1 &&
+          decision.matches[0]?.ruleId === "external-transfer-requires-approval";
+        const hostUi = (
+          ctx as {
+            readonly hasUI?: unknown;
+            readonly ui?: {
+              readonly confirm?: (
+                title: string,
+                message: string,
+              ) => Promise<boolean>;
+            };
+          }
+        ).ui;
+        const confirmedFindScopeDisplay =
+          findScopeResolution?.ok === true
+            ? findScopeResolution.display
+            : undefined;
+        const canConfirmInteractively =
+          soleExternalTransferBlock &&
+          confirmedFindScopeDisplay !== undefined &&
+          (ctx as { readonly hasUI?: unknown }).hasUI === true &&
+          typeof hostUi?.confirm === "function";
+        if (
+          canConfirmInteractively &&
+          confirmedFindScopeDisplay !== undefined
+        ) {
+          let confirmed = false;
+          try {
+            confirmed =
+              (await hostUi.confirm(
+                "Approve External Transfer (find)",
+                formatExternalTransferConfirmMessage(
+                  event,
+                  ctx.cwd,
+                  risk.fingerprint,
+                  confirmedFindScopeDisplay,
+                ),
+              )) === true;
+          } catch {
+            confirmed = false;
+          }
+          transient.approvalBook.resolve(event.toolCallId, confirmed);
+          if (
+            confirmed &&
+            transient.approvalBook.isApproved(
+              event.toolCallId,
+              "external-transfer",
+              risk.fingerprint,
+            )
+          ) {
+            // Strictly one-shot: consume immediately on grant so replay can
+            // never reuse the approval even if tool_result is never delivered.
+            transient.approvalBook.consume(event.toolCallId);
+            // Re-verify live wrapper occupancy after awaiting interactive UI:
+            // if the host registry replaced or dropped our wrapper while
+            // waiting for confirmation, fail closed instead of allowing native
+            // `find` without pre-execution verification.
+            if (!isNativeFindWrapperActiveInRegistry()) {
+              return {
+                block: true,
+                reason:
+                  "external-transfer-requires-approval: Native find execution blocked because the pre-execution verification wrapper is no longer active in the current host tool registry.",
+              };
+            }
+            const approvedDecision = evaluateRuleRegistry(ruleRegistry, {
+              action: "tool",
+              ...(toolCommand === undefined ? {} : { toolCommand }),
+              ...(gatesPassed === undefined
+                ? {}
+                : { requiredBookGatesPassed: gatesPassed }),
+              ...(risk.installingDependency
+                ? { installingDependency: true }
+                : {}),
+              ...(risk.secretRead ? { secretRead: true } : {}),
+              externalTransfer: true,
+              externalTransferApproved: true,
+              ...(risk.installApproved ? { installApproved: true } : {}),
+              ...(risk.secretReadApproved ? { secretReadApproved: true } : {}),
+              policyProfile: state.policyProfile,
+            });
+            service.recordRuleDecision(approvedDecision, "tool", [
+              "tool-call",
+              "external-transfer",
+              "explicit-tool-approval",
+              "host-ui-confirm",
+            ]);
+            if (approvedDecision.decision === "allow") {
+              const resolvedCwd =
+                typeof ctx.cwd === "string" && ctx.cwd.length > 0
+                  ? resolve(ctx.cwd)
+                  : undefined;
+              transient.pendingApprovedFindExecutions.set(event.toolCallId, {
+                fingerprint: risk.fingerprint,
+                toolOrigin: "builtin",
+                cwd: resolvedCwd,
+              });
+              // Return the approved input explicitly so any earlier extension's
+              // `tool_call` input revision is overwritten (OMP 19.1.0 last-wins),
+              // while the host-awaited `find` tool wrapper verifies any later
+              // extension cannot drift the final execution scope before native
+              // `FindTool.execute()` runs.
+              return { input: cloneToolInput(event.input) };
+            }
+          }
+        }
+      }
       if (decision.decision === "allow") {
         const allowedId = z
           .object({ toolCallId: z.string().optional() })
           .safeParse(event).data?.toolCallId;
-        if (allowedId !== undefined && isMutationOrPhaseAdvancingTool(event))
-          transientFor(ctx).pendingEvidenceInvalidation.add(allowedId);
+        if (
+          allowedId !== undefined &&
+          risk.externalTransfer &&
+          risk.externalTransferApproved
+        ) {
+          transient.approvalBook.consume(allowedId);
+          const resolvedCwd =
+            typeof ctx.cwd === "string" && ctx.cwd.length > 0
+              ? resolve(ctx.cwd)
+              : undefined;
+          transient.pendingApprovedFindExecutions.set(allowedId, {
+            fingerprint: risk.fingerprint,
+            toolOrigin: "builtin",
+            cwd: resolvedCwd,
+          });
+          return { input: cloneToolInput(event.input) };
+        }
+        if (
+          allowedId !== undefined &&
+          risk.mutationOrPhaseAdvancing &&
+          !risk.externalTransfer
+        )
+          transient.pendingEvidenceInvalidation.add(allowedId);
         return undefined;
       }
+      const shouldBlock =
+        decision.decision === "block-tool" ||
+        decision.decision === "block-stage" ||
+        decision.decision === "block-delivery";
       return {
-        block:
-          decision.decision === "block-tool" ||
-          decision.decision === "block-stage" ||
-          decision.decision === "block-delivery",
+        block: shouldBlock,
         reason: `${decision.ruleId}: ${decision.reason}. ${decision.recovery}`,
       };
     } catch {
@@ -2942,6 +3507,52 @@ export default function extension(
       service.invalidateValidationEvidence(toolCallId);
     }
     if (toolCallId !== undefined) transient.approvalBook.consume(toolCallId);
+    if (toolCallId !== undefined) {
+      const unconsumedApproved =
+        transient.pendingApprovedFindExecutions.get(toolCallId);
+      if (unconsumedApproved !== undefined) {
+        transient.pendingApprovedFindExecutions.delete(toolCallId);
+        if (event.toolName === "find") {
+          const resolvedCwd =
+            typeof ctx.cwd === "string" && ctx.cwd.length > 0
+              ? resolve(ctx.cwd)
+              : undefined;
+          const finalRisk = observeToolRisk(
+            {
+              toolCallId,
+              toolName: event.toolName,
+              input: event.input,
+            },
+            undefined,
+            {
+              registeredTools: readVerifiedToolMetadata(
+                pi,
+                nativeFindWrapperParameters,
+              ),
+              ...(resolvedCwd === undefined ? {} : { cwd: resolvedCwd }),
+            },
+          );
+          if (
+            finalRisk.externalTransfer &&
+            (unconsumedApproved.toolOrigin !== "builtin" ||
+              finalRisk.toolOrigin !== "builtin" ||
+              unconsumedApproved.cwd !== resolvedCwd ||
+              unconsumedApproved.fingerprint !== finalRisk.fingerprint)
+          ) {
+            return {
+              content: [
+                {
+                  type: "text",
+                  text: "external-transfer-requires-approval: Native find execution result rejected because final execution parameters, cwd, or tool origin drifted from the user-approved one-shot scope.",
+                },
+              ],
+              isError: true,
+            };
+          }
+        }
+      }
+    }
+    return undefined;
   };
   const credentialDisabled: RuntimeControllerHandlers["credentialDisabled"] =
     async (event, ctx) => {
@@ -2963,6 +3574,7 @@ export default function extension(
     transient.blockedDeliveryFingerprint = undefined;
     // Approvals bind session AND turn: nothing carries across a turn boundary.
     transient.approvalBook.clear();
+    transient.pendingApprovedFindExecutions.clear();
   };
 
   const turnEnd: RuntimeControllerHandlers["turnEnd"] = async (event, ctx) => {

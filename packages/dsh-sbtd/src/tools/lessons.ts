@@ -8,7 +8,7 @@
  * docs/lessons.md or old .trellis/lessons tree (record = migration-skip,
  * match/read still read) → otherwise create docs/lessons/ layered.
  * Host injects cwd; model never supplies trust handles.
- * No Graft writes; no writeArtifact; no trellis init; no manuals nest.
+ * No writeArtifact; no trellis init; no manuals nest.
  */
 
 import { spawnSync } from "node:child_process";
@@ -39,9 +39,13 @@ export const LESSON_EVENTS = [
   "rollback",
   "tool-misjudge",
   "validation-fail",
-  "graft-mismatch",
+  "structural-mismatch",
 ] as const;
 export type LessonEvent = (typeof LESSON_EVENTS)[number];
+
+/** Retired historical event kinds still recognized read-only by match/read. */
+export const LEGACY_LESSON_EVENTS = ["graft-mismatch"] as const;
+export type LegacyLessonEvent = (typeof LEGACY_LESSON_EVENTS)[number];
 
 /** Model-visible args only (Q4A). */
 export type LessonsInput = {
@@ -111,7 +115,7 @@ const FORBIDDEN_MODEL_KEYS = [
 const SAFE_SLUG_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/;
 
 export const SBTD_LESSONS_DESCRIPTION =
-  "Record, match, or read durable project lessons (lessons v2). Five event kinds only (bug-fix, rollback, tool-misjudge, validation-fail, graft-mismatch). Ordinary/unknown record is refused with no file write. Identity: <cwd>/.sbtd/developer with name=<name> (^[a-z0-9]+$; linked worktrees probe the main checkout read-only); never guessed from env/git, and the plugin never writes it. Record lands in the first existing store of: docs/lessons/index.md layered store (docs/lessons/{index.md,topics/}), an existing docs/spec/lessons.md short-entry file (append only, never created). Legacy flat docs/lessons.md or an old .trellis/lessons tree make record return skipped kind=migration-skip (no auto-migration) while match/read still read them. With nothing present, record creates docs/lessons/ layered. Match/read follow the same chain and are on-demand via index filters; never walks all topics/archive. No Graft writes; no writeArtifact; no trellis init.";
+  "Record, match, or read durable project lessons (lessons v2). Five write event kinds only (bug-fix, rollback, tool-misjudge, validation-fail, structural-mismatch); retired graft-mismatch entries remain readable on match/read. Ordinary/unknown record is refused with no file write. Identity: <cwd>/.sbtd/developer with name=<name> (^[a-z0-9]+$; linked worktrees probe the main checkout read-only); never guessed from env/git, and the plugin never writes it. Record lands in the first existing store of: docs/lessons/index.md layered store (docs/lessons/{index.md,topics/}), an existing docs/spec/lessons.md short-entry file (append only, never created). Legacy flat docs/lessons.md or an old .trellis/lessons tree make record return skipped kind=migration-skip (no auto-migration) while match/read still read them. With nothing present, record creates docs/lessons/ layered. Match/read follow the same chain and are on-demand via index filters; never walks all topics/archive. No writeArtifact; no trellis init.";
 
 type IndexRow = {
   id: string;
@@ -161,6 +165,10 @@ function isLessonIntent(value: string): value is LessonIntent {
 
 function isLessonEvent(value: string): value is LessonEvent {
   return (LESSON_EVENTS as readonly string[]).includes(value);
+}
+
+function isLegacyLessonEvent(value: string): value is LegacyLessonEvent {
+  return (LEGACY_LESSON_EVENTS as readonly string[]).includes(value);
 }
 
 function hasUnsafePath(value: string): boolean {
@@ -259,7 +267,7 @@ function sanitizeTags(tags: string[] | undefined): string[] {
 }
 
 function buildTagsColumn(
-  event: LessonEvent,
+  event: LessonEvent | LegacyLessonEvent,
   tags: string[] | undefined,
 ): string {
   const parts: string[] = [event];
@@ -604,7 +612,10 @@ function parseFlatSections(content: string, filePath: string): IndexRow[] {
           .filter(Boolean)
       : [];
     let tags: string;
-    if (eventRaw != null && isLessonEvent(eventRaw)) {
+    if (
+      eventRaw != null &&
+      (isLessonEvent(eventRaw) || isLegacyLessonEvent(eventRaw))
+    ) {
       tags = buildTagsColumn(eventRaw, userTags);
     } else if (userTags.length > 0) {
       tags = userTags.join(", ");
@@ -676,7 +687,10 @@ function rowMatchesFilters(
   if (input.event != null && input.event.trim() !== "") {
     const event = input.event.trim();
     const rowTags = row.tags.split(",").map((t) => t.trim());
-    if (!rowTags.includes(event)) return false;
+    const matched =
+      rowTags.includes(event) ||
+      (event === "structural-mismatch" && rowTags.includes("graft-mismatch"));
+    if (!matched) return false;
   }
   if (input.topic != null && input.topic.trim() !== "") {
     if (rowTopic(row, store, cwd) !== input.topic.trim()) return false;
@@ -1205,6 +1219,13 @@ export function sbtdLessons(
   if (intent === "record") {
     const event = input.event?.trim() ?? "";
     if (!isLessonEvent(event)) {
+      if (isLegacyLessonEvent(event)) {
+        return skipped(
+          "record",
+          "ordinary-or-unknown",
+          `Event "${event}" is retired for writes; use "structural-mismatch" (legacy records remain readable on match/read).`,
+        );
+      }
       return skipped("record", "ordinary-or-unknown");
     }
     return recordLesson(cwd, input, event);
@@ -1231,9 +1252,9 @@ export function createLessonsTool(
         },
         event: {
           type: "string",
-          enum: [...LESSON_EVENTS],
+          enum: [...LESSON_EVENTS, ...LEGACY_LESSON_EVENTS],
           description:
-            "Lesson event kind (required for record; optional filter for match/read).",
+            "Lesson event kind (required for record: 5 active kinds only; optional filter for match/read, including retired graft-mismatch for legacy read compatibility).",
         },
         summary: {
           type: "string",

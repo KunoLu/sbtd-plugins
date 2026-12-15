@@ -9,9 +9,9 @@ import {
   createPlanTool,
   GATE_KINDS,
   inferRequirements,
+  SBTD_PLAN_TOOL_NAME,
   sbtdPlan,
   sessionIdFromExec,
-  SBTD_PLAN_TOOL_NAME,
   taskIdFromSummary,
 } from "../dist/tools/plan.js";
 
@@ -304,8 +304,6 @@ test("matching-set legacy 与 release 扩张仍重置 pass", () => {
   assert.match(releaseExpanded.markdown, /trigger fact changed/);
 });
 
-
-
 test("mergeGate 将 on-demand passed 提升 required 重置为 planned", () => {
   const id = "plan-merge-promote-ondemand";
   const summary = "hello world plan";
@@ -323,7 +321,10 @@ test("mergeGate 将 on-demand passed 提升 required 重置为 planned", () => {
   assert.equal(promoted.plan.gates.ddia.state, "planned");
   assert.equal(promoted.plan.gates.ddia.reviewStatus, undefined);
   assert.equal(promoted.plan.gates.ddia.fact, "persistence");
-  assert.match(promoted.markdown, /promoted from on-demand; reset inherited pass/);
+  assert.match(
+    promoted.markdown,
+    /promoted from on-demand; reset inherited pass/,
+  );
 });
 
 test("mergeGate 提升 required 时保留 running blocked planned", () => {
@@ -384,7 +385,6 @@ test("Complete 且同 taskId 省略 grill facts 时 Forced Docs DDD 保持 requi
     live.clarifyStatus = "complete";
     live.clarifyMode = "docs";
     live.clarifyCompleteTaskId = live.plan.taskId;
-
 
     const omitted = sbtdPlan(id, { task_summary: summary });
     assert.equal(omitted.plan.gates.ddd.requirement, "required");
@@ -476,8 +476,6 @@ test("restore 后 docs Complete 仅匹配绑定 taskId 才粘滞", () => {
   assert.equal(omitted.plan.gates.ddd.requirement, "required");
   assert.equal(omitted.plan.gates.ddd.state, "blocked");
 });
-
-
 
 test("空 task_summary 抛错", () => {
   assert.throws(

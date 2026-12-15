@@ -8,7 +8,7 @@ allowed-tools: read grep glob bash
 metadata:
   sbtd.category: knowledge
   sbtd.portable: "true"
-  sbtd.source-revision: 1d82494d74f6df9bca7dccef2da409f87091883e
+  sbtd.source-revision: 170dc77a44b4064defbe1d220d65bec926960d26
 compatibility: Requires Python 3.10+, PyYAML, jsonschema, and configured
   repositories or runner adapters.
 ---

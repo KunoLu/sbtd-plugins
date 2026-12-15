@@ -74,7 +74,7 @@ const ROUTE_COST_BY_ID: Readonly<
   "small-direct-change": "light",
   bugfix: "standard",
   "bdd-user-visible-change": "standard",
-  "trellis-managed-task": "standard",
+  "sbtd-managed-task": "standard",
   "legacy-safe-change": "standard",
   "refactoring-pass": "standard",
   "data-design-risk": "standard",

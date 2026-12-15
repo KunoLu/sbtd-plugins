@@ -4,6 +4,50 @@
 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，最新在前。
 英文对照：[CHANGELOG.md](CHANGELOG.md)。
 
+## [Unreleased]（0.2.0-rc.4 候选）
+
+### Changed（变更）
+
+- **手册全量对齐 `640-skills v2.2.0`**（`170dc77a44b4064defbe1d220d65bec926960d26`）。
+  十二技能白名单与十九文件保持不变；正文更新覆盖 `book-ddd-distilled-modeling/SKILL.md`
+  （术语表默认 `GLOSSARY.md`，历史 `CONTEXT.md` 保持只读且不自动迁移）、
+  `sbtd-task/SKILL.md`、`sbtd-task/references/methods.md` 与
+  `sbtd-task/references/tooling.md`（以源码 / LSP / contract 及可选 `ast-grep` / `rg`
+  替代 Graft）。
+- **`sbtd_validate` 结构证据契约（Breaking）：** 以 `structuralEvidence`
+  （`status: "manual-check" | "skipped"`、`preferred: ["source", "LSP", "contract"]`、
+  `optionalTools: ["ast-grep", "rg"]`、`summary` 及可选 `reason`）替换已退役的
+  `graft` 与 `graftEvidence` 返回字段。空结果或退出码 0 绝不证明无影响。项目测试发现、
+  超时与 `AbortSignal` 取消语义保持不变。
+- **`sbtd_lessons` 事件演进（写入侧 Breaking）：** 写入事件枚举中的 `"graft-mismatch"`
+  演进为 `"structural-mismatch"`。`record` 传入 `"graft-mismatch"` 将被拒绝且不写文件；
+  `match` / `read` 保持对历史 `"graft-mismatch"` 记录的只读兼容（按 `"graft-mismatch"`
+  或 `"structural-mismatch"` 查询均可命中）。
+- **支持 `@deepseek-ai/dsh@0.3.0-rc.1`：** 将 `peerDependencies["@deepseek-ai/dsh"]`
+  与 `engines.dsh` 统一扩展至 `>=0.2.0-rc.2 <0.4.0-0`，`devDependencies["@deepseek-ai/dsh"]`
+  升至 `0.3.0-rc.1`；在 `dsh-host-compat.yml` 的 REQUIRED 矩阵中纳入 `0.3.0-rc.1`
+  （与 `0.2.0-rc.2`、`0.2.1-rc.2` 并列），共享宿主烟测与 `fu4-host-schema.test.mjs`
+  在 `0.3.x` 宿主通过 `ctx.tools.setRoot` 挂载 `@deepseek-ai/dsh-tool-registry-native`
+  并保持对 `0.2.x` 的兼容。
+- **Section 文案更新：** 更新 `src/section.ts`，移除 Graft 说明，改为提示源码 / LSP / contract
+  结构证据与可选 `ast-grep` / `rg`。
+
+### Removed（移除）
+
+- **Breaking — 彻底退役 Graft 后端：** 删除 `src/backends/graft.ts`、
+  `test/t9-graft.test.mjs` 及 `sbtd_validate` 的 Graft MCP 桥接（`createToolsMcpBridge`、
+  `bindBridgeOuter`、`bindBridgeSignal` 与 `ToolsHost` 上仅服务于 Graft 的 `schemas` / `execute`）。
+
+### 部署边界
+
+- **Graft 退役边界（遵循 `640-skills v2.2.0`）：** 升级 `@kunolu/dsh-sbtd` 至 `0.2.0-rc.4`
+  **不会**自动卸载、断开或修改宿主上既有的 Graft CLI、MCP server 注册或 hook 配置，
+  也不会自动迁移或覆写项目既有的 `docs/CONTEXT.md`。
+- **npm 跨预发布 peer 解析：** 搭配 `@deepseek-ai/dsh@0.2.1-rc.2` 或 `@deepseek-ai/dsh@0.3.0-rc.1`
+  使用 `npm install` 可能报 `ERESOLVE`（npm 默认 peer 解析不包含跨 patch/minor 预发布版本），
+  推荐优先使用 pnpm 或 `dsh` 插件管理器路径安装。
+- **未发布候选：** `0.2.0-rc.4` 尚未打 tag、发布到 npm 或创建 GitHub Release。
+
 ## [0.2.0-rc.3] - 2026-11-18
 
 ### Changed（变更）

@@ -169,7 +169,7 @@ export function assertRegistryMatchesRuntimeConstants(
   registry: readonly RuntimeSkillPolicy[],
 ): void {
   const knownGates = new Set<string>(bookGateIds);
-  const knownRoutes = new Set(["bdd-tdd", "release", "trellis", "ui"]);
+  const knownRoutes = new Set(["bdd-tdd", "release", "ui"]);
   for (const entry of registry) {
     if (entry.route !== undefined && !knownRoutes.has(entry.route))
       throw new Error(`registry introduces unknown route ${entry.route}`);

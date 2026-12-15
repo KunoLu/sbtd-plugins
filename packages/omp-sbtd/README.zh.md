@@ -8,19 +8,19 @@
 
 面向 KPi、运行于 OMP 宿主的 SBTD workflow 插件。提供 `/sbtd` 命令与固定、只读的 SBTD Kit 快照；安装插件时不会静默安装全局工具或修改项目。
 
-**当前源码候选：`0.2.0-rc.3`，尚未发布。** 未核验 Registry 可用性、当前
-dist-tag 或 rc.3 release/tag。本地构建及包检查不等于发布就绪或受信§4验收。
+**当前源码候选：`0.2.0-rc.4`，尚未发布。** 未核验 Registry 可用性、当前
+dist-tag 或 rc.4 release/tag。本地构建、单元测试与宿主 smoke 检查不等于发布就绪或受信 §4 验收。
 
 ## 环境要求
 
-- `0.2.0-rc.3` 声明宿主 peer `@oh-my-pi/pi-coding-agent`
-  为 `>=18 <19`；开发依赖仍精确钉为 **18.11.1**。
-- 官方 OMP **18.11.1** 的 `dist/cli.js` 使用 **Bun >=1.3.14** 及对应平台
-  native 依赖。Node.js/npm 安装工具与 Host 解释器分开，不能用 Node 启动该CLI。
+- `0.2.0-rc.4` 声明宿主 peer `@oh-my-pi/pi-coding-agent`
+  为 `>=19.1.0 <20`；开发依赖精确钉为 **19.1.0**（不再支持 OMP 18.x）。
+- 官方 OMP **19.1.0+** 的 `dist/cli.js` 使用 **Bun >=1.4.4** 及对应平台
+  native 依赖。Node.js/npm 安装工具与 Host 解释器分开，不能用 Node 启动该 CLI。
 - 需要 provider 的命令要求对应已配置的 profile；即使运行本地命令，
-  CLI启动也可能先要求默认模型。
+  CLI 启动也可能先要求默认模型。
 
-> 历史D11/rc.2说明：不支持omp 17.x；此前实测目标为18.11.1；截至2026-10-19 D11锁定时，上游最新是18.12.2。这不是rc.3宿主证据。
+> 历史说明：`0.2.0-rc.1`–`0.2.0-rc.3` 面向 OMP `>=18 <19`（`18.11.1`），`0.1.x` 面向 OMP `17.x`。历史证据不能转借给 `0.2.0-rc.4`。
 
 Peer 范围只决定 *installable*。安装和 npm 发布都不代表宿主兼容性认证：
 `published`、`installable` 与 `certified` 是不同状态。认证状态由仓库兼容性
@@ -34,26 +34,24 @@ omp --version
 
 ## 安装
 
-以下命令是为 `0.2.0-rc.3` 准备的安装钉。发布**尚未**发生：2026-11-26
-查询发现 `latest` 与 `next` 仍指向 `0.2.0-rc.2`，把 `latest`/`next` 指到
-`0.2.0-rc.3` 也尚未执行，因此不要把变动的 `@latest`/`@next` 标签当作本
-版本。历史发布：`@kunolu/omp-sbtd@0.2.0-rc.2` 于2026-10-23 20:44:10
-+08:00发布到npm，当时记录的`next`与`latest`指向它。以下钉版要求omp
-`>=18 <19`；omp 17.x用户须显式钉旧0.1.x。
+以下命令是为 `0.2.0-rc.4` 准备的安装钉。发布**尚未**发生，不要把变动的
+`@latest`/`@next` 标签当作本版本。以下钉版要求 omp `>=19.1.0 <20`；omp 18.x
+用户须显式钉 `0.2.0-rc.2`（或后续发布的 `0.2.0-rc.3`），omp 17.x 用户须显式钉旧
+`0.1.x`。
 
-在实际发布前，经授权验证rc.3候选时，应在隔离npm tarball安装流程中使用
-精确受审的 `kunolu-omp-sbtd-0.2.0-rc.3.tgz`，不得以源码目录链接或假定
-Registry `@0.2.0-rc.3`替代。本轮候选准备本身不安装插件，且以下钉版仅在
-`0.2.0-rc.3` 实际发布后适用。
+在实际发布前，经授权验证 rc.4 候选时，应在隔离 npm tarball 安装流程中使用
+精确受审的 `kunolu-omp-sbtd-0.2.0-rc.4.tgz`，不得以源码目录链接或假定
+Registry `@0.2.0-rc.4` 替代。本轮候选准备本身不发布也不安装插件，且以下钉版仅在
+`0.2.0-rc.4` 实际发布后适用。
 
 ```bash
-omp plugin install @kunolu/omp-sbtd@0.2.0-rc.3
+omp plugin install @kunolu/omp-sbtd@0.2.0-rc.4
 ```
 
 OMP 默认安装到用户范围。若只为当前项目安装：
 
 ```bash
-omp plugin install --scope project @kunolu/omp-sbtd@0.2.0-rc.3
+omp plugin install --scope project @kunolu/omp-sbtd@0.2.0-rc.4
 ```
 
 安装后打开新的 OMP 会话，然后验证插件与命令注册：
@@ -75,33 +73,37 @@ omp plugin doctor
 
 ## 内嵌工作流
 
-Canonical vendor/lock基底仍为 **640-skills v2.0.2**
-（`1d82494d74f6df9bca7dccef2da409f87091883e`），transform为`p0-v4`。
-闭合的`r1-manuals`是**四个Skill的六项文件操作**：domain-modeling的SKILL更新、
-CONTEXT-FORMAT删除与GLOSSARY-FORMAT新增，grilling/to-tickets的SKILL更新，
-以及sbtd-task的presentation reference更新；不是整套上游v2.1.0升级。
-精确来源/许可身份继续保存在Kit provenance中。同步、投影与生成位于本包，
-供应链source ID `sbtd-workflow-kit-upstream`保持不变。
+Canonical vendor/lock 基底已全量升级至 **640-skills v2.2.0**
+（`170dc77a44b4064defbe1d220d65bec926960d26`），`stableSet` 为 `2026-11-11.1`，
+transform 为 `p0-v4`。临时局部樱桃摘取机制 `r1-manuals` 已退役。
+精确来源与许可归属继续保存在 Kit provenance 与上游
+`assets/external-skills/notices/*` 中。同步、投影与生成位于本包，供应链
+source ID `sbtd-workflow-kit-upstream` 保持不变。
 
-随包内容包括全部 33 个上游 Python 脚本、九个 runtime assets、两个 schema，
-以及 `sbtd-task` 模板树（八个模板文件，另含 LICENSE、NOTICE）。可识别且需要依赖的 SBTD Python 命令
-（包括 upgrade 和 migration）会隔离预检 `kit/onboard/runtime/requirements.txt`
-中五个钉版依赖：`jsonschema`、`PyYAML`、`markdown-it-py`、`tomlkit` 与
-`cryptography`。缺少依赖即 fail-closed；缺少 `cryptography` 时验签拒绝运行。
-不自动安装，也不降级为 skipped。仅依赖标准库的 onboard 命令仍可使用；
-此宿主 guard 不是通用 shell sandbox。
+随包内容涵盖完整 `v2.2.0` 上游 Python runtime（移除已退役的 5 个 Graft 脚本与
+3 个 Graft 资产，新增 12 个退役/部署/语言工具/外部通知/任务同步脚本）、
+`onboard-contracts.schema.json`、`upgrade.schema.json` 与 `sbtd-task` 模板树
+（另含 LICENSE 与 NOTICE）。可识别且需要依赖的 SBTD Python 命令（包括
+upgrade、migration、recovery、cleanup、deployment、retirement 与 language tooling）
+执行前均对 `kit/onboard/runtime/requirements.txt` 中的五个钉版依赖进行隔离预检：
+`jsonschema`、`PyYAML`、`markdown-it-py`、`tomlkit` 与 `cryptography`。
+缺少依赖即 fail-closed；缺少 `cryptography` 时验签拒绝运行。不自动安装，
+也不降级为 skipped。仅依赖标准库的 onboard 命令仍可使用；此宿主 guard 不是通用
+shell sandbox。
 
-Onboard Skill catalog 使用 `sbtd-task` 替代 `trellis-workflow` 与
-`trellis-channel`。只读任务观测识别 `ai/tasks/**` 与 `.sbtd/tasks/**`
-下的 `in-progress` 和 `checking`；legacy `.trellis` 观测仍为只读。
-任务状态写入继续由 `sbtd-task` 负责。
+遗留的 **Trellis**、**GitNexus** 与 **Graft** 已从运行时、规则、复合 Onboard、
+overlays 与 `/sbtd` 命令面（`/sbtd onboard bootstrap`、`--trellis-user`、
+`--mcp gitnexus`）彻底清除。只读任务观测识别 `ai/tasks/**` 与 `.sbtd/tasks/**`
+下的 `in-progress` 和 `checking`。全局 `AGENTS.md` 路径解析镜像 OMP 18.19+
+（`OMP_PROFILE` > `PI_PROFILE` > `PI_CODING_AGENT_DIR` > `PI_CONFIG_DIR`/`.omp`）。
+`/sbtd doctor` 针对固定路径 `~/.omp/agent/{config.yml,lsp.yml}` 展示严格**只读**的
+`Language Tooling (read-only)` 摘要，绝不自动写入配置或安装 LSP 二进制。
 
-**Handoff 证据：** `omp-extension-v2` 契约与 `omp-host-events-v2` profile
-要求 `session_compact`（13 个必需事件加 1 个可选事件）。成功 handoff
-须由关联事件证明，且 `compactionEntry.method === "handoff"`；缺少 method
-或窗口内存在竞争 compact 均失败。`HANDOFF_EVENT_UNOBSERVABLE` 为硬失败。
-omp 18.11.1 安装路径 smoke 不等于
-模型端到端测试或完整 host-event 认证。
+**Handoff 与宿主契约证据：** `omp-extension-v2` 契约与 `omp-host-events-v2`
+profile 要求 `session_compact`（13 个必需事件加 1 个可选事件），并已适配 OMP
+`19.1.0+` 事件载荷（含 `before_agent_start.reason`、`tool_call`/`tool_result`
+可选 `parentToolCallId` 及 `credential_disabled` 可选元数据键）。本机针对
+`19.1.0` 与 `19.6.1` 的 smoke 验证不等于模型端到端测试或受信云端 §4 认证。
 
 ## 平台支持
 
@@ -135,9 +137,9 @@ docs/deploy/publish-omp-sbtd.sh /absolute/path/kunolu-omp-sbtd-<version>.tgz --t
 操作人还须独立核对受信run、source SHA与完整artifact digest：helper自身
 不验证§4证据。实际获授权发布还要求新鲜且明确的Registry可用性结果。
 
-已授权的本次 `0.2.0-rc.3` 后续发布计划是：先用 helper 把包发到 `next`，
-随后再把 `latest`（以及 `next`）指到 `0.2.0-rc.3`；helper 自身今天仍只
-接受 `--tag next`，且该计划尚未执行。
+`0.2.0-rc.4` **尚未**发布到 npm，也未移动 `next` 或 `latest` dist-tag。
+后续发布须在合入 `main` 后对精确 commit SHA 运行受信 `omp-section4-publish-gate`
+并取得独立发布授权。
 
 `NPM_TOKEN` 必须是对 `@kunolu/omp-sbtd` 或其 scope 具有 **Read and write**
 权限的 npm access token。若账号或组织要求 2FA，请为 token 配置

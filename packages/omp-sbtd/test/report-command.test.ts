@@ -18,7 +18,11 @@ function fillHostEvent(
     session_switch: { type: "session_switch" },
     session_branch: { type: "session_branch", reason: "branch" },
     session_tree: { type: "session_tree", newLeafId: null, oldLeafId: null },
-    before_agent_start: { type: "before_agent_start", systemPrompt: [] },
+    before_agent_start: {
+      type: "before_agent_start",
+      reason: "prompt",
+      systemPrompt: [],
+    },
     "session.compacting": {
       type: "session.compacting",
       sessionId: "session-test",

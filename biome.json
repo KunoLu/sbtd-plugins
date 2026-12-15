@@ -10,6 +10,7 @@
       "!!packages/**/generated-omp",
       "!!packages/**/generated-agent-plugin",
       "!!packages/**/vendor",
+      "!!packages/dsh-sbtd/manuals/sbtd-task/references/task-data.schema.json",
       "!!packages/omp-sbtd/kit",
       "!!packages/omp-sbtd/skills",
       "!!packages/omp-sbtd/SBOM.spdx.json",

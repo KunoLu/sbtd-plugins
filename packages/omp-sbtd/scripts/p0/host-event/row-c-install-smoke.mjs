@@ -102,7 +102,7 @@ function screen() {
 
 try {
   result.version = (await run(["--version"])).trim();
-  assert.equal(result.version, "omp/18.11.1");
+  assert.equal(result.version, "omp/19.1.0");
   await run(["plugin", "--help"]);
   // 18.11.1 routes bare local paths to directory linking. The named npm spec
   // installs the actual archive through PluginManager.install / bun install.
@@ -177,7 +177,6 @@ try {
   const args = [
     executable,
     "--no-session",
-    "--no-tools",
     "--no-skills",
     "--no-rules",
     "--no-lsp",

@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { resolve } from "node:path";
 import { z } from "zod";
 
 /**
@@ -8,7 +9,7 @@ import { z } from "zod";
  * typed one-shot approvals. `beforeToolCall` consumes only
  * {@link observeToolRisk} output; OMP event types stay at the adapter edge.
  *
- * Host contract limitation (OMP 18.11.1): the extension event carries only
+ * Host contract limitation (OMP 19.1.0): the extension event carries only
  * `toolCallId`/`toolName`/`input`; the host's internal ToolTier and shell
  * tokenizer are not exposed. Shell text cannot prove alias/function/wrapper or
  * dynamic-variable behavior, so command parsing here is conservative: it can
@@ -29,7 +30,32 @@ export const toolCapabilities = [
 
 export type ToolCapability = (typeof toolCapabilities)[number];
 
-export type ToolRiskClass = "dependency-install" | "secret-read";
+export type ToolRiskClass =
+  | "dependency-install"
+  | "secret-read"
+  | "external-transfer";
+
+export type ToolSourceKind =
+  | "builtin"
+  | "mcp"
+  | "extension"
+  | "sdk"
+  | "unknown";
+
+export interface VerifiedToolMetadata {
+  readonly name: string;
+  readonly sourceInfo?: {
+    readonly source?: string;
+    readonly path?: string;
+  };
+  readonly mcpServerName?: string;
+  readonly mcpToolName?: string;
+}
+
+export interface ObserveToolRiskOptions {
+  readonly registeredTools?: readonly VerifiedToolMetadata[] | undefined;
+  readonly cwd?: string | undefined;
+}
 
 const toolCallSchema = z.object({ toolName: z.string() }).passthrough();
 
@@ -52,20 +78,28 @@ const pathReadToolCallSchema = z
   .passthrough();
 
 /**
- * Plugin-local capability registry for the OMP 18.11.1 built-in tool set.
+ * Plugin-local capability registry for the OMP 19.1.0 built-in tool set.
  * Mirrors the host's declared read tier where it exists; everything not
- * listed (including `mcp__*` tools) stays `unknown` and fails closed.
+ * listed (including all MCP-backed tools, even when sharing a built-in leaf
+ * or exact name) stays `unknown` and fails closed.
+ *
+ * Native `find` in OMP 19.1.0 sends candidate workspace source snippets to a
+ * configured external judge model (provider search). It is classified as
+ * `external-read` with an explicit external-transfer authorization gate and is
+ * never placed in the local-read safe pass-through set.
  */
 const builtinToolCapabilities: Readonly<Record<string, ToolCapability>> = {
   read: "local-read",
   grep: "local-read",
   glob: "local-read",
+  find: "external-read",
   lsp: "local-read",
   ast_grep: "local-read",
   inspect_image: "local-read",
   web_search: "external-read",
   ask: "coordination",
   todo: "coordination",
+  wait: "coordination",
   debug: "diagnostic",
   recall: "diagnostic",
   reflect: "diagnostic",
@@ -77,6 +111,9 @@ const builtinToolCapabilities: Readonly<Record<string, ToolCapability>> = {
   retain: "workspace-write",
   learn: "workspace-write",
   checkpoint: "workspace-write",
+  context_notes: "workspace-write",
+  new_context: "workspace-write",
+  manage_skill: "workspace-write",
   bash: "destructive",
   eval: "destructive",
   rewind: "destructive",
@@ -448,11 +485,24 @@ function canonicalizeForFingerprint(value: unknown): unknown {
   return value;
 }
 
-/** Stable fingerprint over the normalized tool name and input payload. */
-export function fingerprintToolCall(event: unknown): string {
+/**
+ * Stable fingerprint over the normalized tool origin, execution cwd (when
+ * known), name, and input payload. Any drift in origin, cwd, pattern, scope,
+ * or query changes the digest and invalidates pending/granted approvals.
+ */
+export function fingerprintToolCall(
+  event: unknown,
+  toolOrigin?: ToolSourceKind,
+  executionCwd?: string,
+): string {
   const parsed = toolCallSchema.safeParse(event);
   const payload = parsed.success
-    ? { toolName: parsed.data.toolName, input: parsed.data.input ?? null }
+    ? {
+        ...(toolOrigin === undefined ? {} : { toolOrigin }),
+        ...(executionCwd === undefined ? {} : { cwd: resolve(executionCwd) }),
+        toolName: parsed.data.toolName,
+        input: parsed.data.input ?? null,
+      }
     : null;
   return createHash("sha256")
     .update(JSON.stringify(canonicalizeForFingerprint(payload)))
@@ -535,9 +585,16 @@ export class ToolApprovalBook {
 
 export interface ToolRiskObservation {
   readonly toolName: string | undefined;
+  readonly toolOrigin: ToolSourceKind;
   readonly capability: ToolCapability;
   /** True when a nominally local tool reaches a remote (ssh://) target. */
   readonly remote: boolean;
+  /**
+   * True when a native provider-backed search tool (OMP 19.1.0 `find`) sends
+   * candidate workspace snippets externally and requires explicit transfer
+   * authorization.
+   */
+  readonly externalTransfer: boolean;
   readonly mutationOrPhaseAdvancing: boolean;
   readonly command: string | undefined;
   readonly installingDependency: boolean;
@@ -548,50 +605,97 @@ export interface ToolRiskObservation {
   readonly requiresApproval: boolean;
   readonly installApproved: boolean;
   readonly secretReadApproved: boolean;
+  readonly externalTransferApproved: boolean;
 }
 
 export function riskClassesFor(observation: {
   readonly installingDependency: boolean;
   readonly secretRead: boolean;
+  readonly externalTransfer?: boolean;
 }): ToolRiskClass[] {
   return [
     ...(observation.installingDependency
       ? (["dependency-install"] as const)
       : []),
     ...(observation.secretRead ? (["secret-read"] as const) : []),
+    ...(observation.externalTransfer === true
+      ? (["external-transfer"] as const)
+      : []),
   ];
+}
+
+function isMcpToolMetadata(entry: VerifiedToolMetadata): boolean {
+  return (
+    entry.sourceInfo?.source === "mcp" ||
+    entry.mcpServerName !== undefined ||
+    entry.mcpToolName !== undefined
+  );
+}
+
+function resolveToolOrigin(
+  toolName: string | undefined,
+  registeredTools: readonly VerifiedToolMetadata[] | undefined,
+): ToolSourceKind {
+  if (toolName === undefined) return "unknown";
+  if (toolName.startsWith("mcp__")) return "mcp";
+  if (registeredTools !== undefined) {
+    const matches = registeredTools.filter((entry) => entry.name === toolName);
+    if (matches.length === 0) return "unknown";
+    if (matches.some(isMcpToolMetadata)) return "mcp";
+    const sources = new Set(
+      matches
+        .map((entry) => entry.sourceInfo?.source)
+        .filter((source): source is string => typeof source === "string"),
+    );
+    if (sources.size === 1) {
+      const [only] = sources;
+      if (only === "builtin") return "builtin";
+      if (only === "extension") return "extension";
+      if (only === "sdk") return "sdk";
+    }
+    return "unknown";
+  }
+  return Object.hasOwn(builtinToolCapabilities, toolName)
+    ? "builtin"
+    : "unknown";
 }
 
 export function observeToolRisk(
   event: unknown,
   approvals?: ToolApprovalBook,
+  options?: ObserveToolRiskOptions,
 ): ToolRiskObservation {
   const parsed = toolCallSchema.safeParse(event);
   const toolName = parsed.success ? parsed.data.toolName : undefined;
-  const path = pathReadToolCallSchema.safeParse(event).data?.input.path;
-  const remote = path !== undefined && sshPathPattern.test(path);
-  // MCP-mounted tools reuse the registry by their leaf name when the leaf is
-  // a known safe diagnostic (mcp__x__debug → debug); anything else fails
-  // closed as unknown.
-  const mcpLeaf = toolName?.startsWith("mcp__")
-    ? toolName.split("__").at(-1)
+  const toolOrigin = resolveToolOrigin(toolName, options?.registeredTools);
+  const isVerifiedBuiltin = toolOrigin === "builtin";
+  const path = isVerifiedBuiltin
+    ? pathReadToolCallSchema.safeParse(event).data?.input.path
     : undefined;
-  const mcpLeafCapability =
-    mcpLeaf === undefined ? undefined : builtinToolCapabilities[mcpLeaf];
-  const safeMcpLeaf =
-    mcpLeafCapability !== undefined &&
-    safeDiagnosticCapabilities[mcpLeafCapability] === true
-      ? mcpLeafCapability
-      : undefined;
+  const remote = path !== undefined && sshPathPattern.test(path);
+  // Only verified built-in tools consult the built-in capability registry.
+  // MCP tools (both `mcp__*` and same-name MCP tools) never inherit built-in
+  // safe pass-through and fail closed as `unknown`.
   const capability: ToolCapability =
-    toolName === undefined
+    toolName === undefined || !isVerifiedBuiltin
       ? "unknown"
       : toolName === "read" && remote
         ? "external-read"
-        : (builtinToolCapabilities[toolName] ?? safeMcpLeaf ?? "unknown");
+        : (builtinToolCapabilities[toolName] ?? "unknown");
+  // Fail closed for `find` unless the host tool registry positively verifies
+  // it is an MCP tool (which runs under its own non-native execution boundary).
+  // Built-in `find`, `unknown` (e.g. failed/empty/missing registry metadata),
+  // and unverified non-MCP `find` entries never drop out of the external
+  // transfer gate, and only a verified `builtin` call can ever hold an
+  // approved `external-transfer` grant.
+  const externalTransfer = toolName === "find" && toolOrigin !== "mcp";
   const mutationOrPhaseAdvancing =
-    safeDiagnosticCapabilities[capability] !== true || remote;
-  const command = bashToolCallSchema.safeParse(event).data?.input.command;
+    safeDiagnosticCapabilities[capability] !== true ||
+    remote ||
+    externalTransfer;
+  const command = isVerifiedBuiltin
+    ? bashToolCallSchema.safeParse(event).data?.input.command
+    : undefined;
   const installingDependency = isDependencyInstall(command);
   const secretRead =
     (path !== undefined && isHighConfidenceSecretPath(path)) ||
@@ -600,8 +704,12 @@ export function observeToolRisk(
     !secretRead &&
     ((path !== undefined && isMixedSecretPath(path)) ||
       (command !== undefined && matchesAny(command, mixedSecretPathPatterns)));
-  const fingerprint = fingerprintToolCall(event);
-  const riskClasses = riskClassesFor({ installingDependency, secretRead });
+  const fingerprint = fingerprintToolCall(event, toolOrigin, options?.cwd);
+  const riskClasses = riskClassesFor({
+    installingDependency,
+    secretRead,
+    externalTransfer,
+  });
   const toolCallId = toolCallIdSchema.safeParse(event).data?.toolCallId;
   const installApproved =
     installingDependency &&
@@ -610,10 +718,17 @@ export function observeToolRisk(
   const secretReadApproved =
     secretRead &&
     approvals?.isApproved(toolCallId, "secret-read", fingerprint) === true;
+  const externalTransferApproved =
+    isVerifiedBuiltin &&
+    externalTransfer &&
+    approvals?.isApproved(toolCallId, "external-transfer", fingerprint) ===
+      true;
   return {
     toolName,
+    toolOrigin,
     capability,
     remote,
+    externalTransfer,
     mutationOrPhaseAdvancing,
     command,
     installingDependency,
@@ -624,5 +739,6 @@ export function observeToolRisk(
     requiresApproval: riskClasses.length > 0,
     installApproved,
     secretReadApproved,
+    externalTransferApproved,
   };
 }

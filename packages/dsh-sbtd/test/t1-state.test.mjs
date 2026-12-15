@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { pathToFileURL, fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { getSession, restore, serialize } from "../dist/state.js";
 
 const pkgRoot = join(dirname(fileURLToPath(import.meta.url)), "..");

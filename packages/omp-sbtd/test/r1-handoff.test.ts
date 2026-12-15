@@ -29,29 +29,16 @@ afterEach(async () => {
 });
 
 // These are delivery-input checks, not a simulated Agent dialogue or tracker run.
-describe("Feature: R1 技能交接输入经既有 Kit / Onboard 消费接口交付", () => {
-  it.each([
-    {
-      profile: "legacy",
-      sourceSelection: undefined,
-      vocabularyReference: "CONTEXT-FORMAT.md",
-      absentReference: "GLOSSARY-FORMAT.md",
-      grillingSha256:
-        "10ff989e7498b23b5acb49d5048f11dcd906757d2f79c5cdf8a00001381296f2",
-      ticketsSha256:
-        "5c9fba69845c2519b9b35b9af42ae5142c21f8ca15ac2123dc2722002c8058ae",
-    },
-    {
-      profile: "R1",
-      sourceSelection: "r1-manuals" as const,
+describe("Feature: v2.2.0 技能交接输入经既有 Kit / Onboard 消费接口交付", () => {
+  it("Scenario: v2.2.0 的来源、reference 和目标 role 保持一致", async () => {
+    const profile = {
       vocabularyReference: "GLOSSARY-FORMAT.md",
       absentReference: "CONTEXT-FORMAT.md",
       grillingSha256:
         "a146842ed93ca43d833550fa9adf02e58cb63c83fea9d4b4522995b82242d4e2",
       ticketsSha256:
         "56ec23c5b2782785d4e65bff9e315b6d3aeb4ef977c174a219e99489fada1995",
-    },
-  ])("Scenario: $profile 的来源、reference 和目标 role 保持一致", async (profile) => {
+    };
     const root = await mkdtemp(join(tmpdir(), "kpi-r1-handoff-"));
     temporaryRoots.push(root);
     const outputDirectory = join(root, "kit");
@@ -59,9 +46,6 @@ describe("Feature: R1 技能交接输入经既有 Kit / Onboard 消费接口交�
       packageRoot: upstreamRoot,
       canonicalDirectory: join(upstreamRoot, "generated"),
       outputDirectory,
-      ...(profile.sourceSelection === undefined
-        ? {}
-        : { sourceSelection: profile.sourceSelection }),
     });
     const loaded = await loadEmbeddedKitFromDirectory(outputDirectory);
     const files = createNodeFileAdapter();
@@ -69,7 +53,7 @@ describe("Feature: R1 技能交接输入经既有 Kit / Onboard 消费接口交�
       generated.manifest.projection.generatedSha256,
     );
     expect(loaded.provenance.resolvedRevision).toBe(
-      "1d82494d74f6df9bca7dccef2da409f87091883e",
+      "170dc77a44b4064defbe1d220d65bec926960d26",
     );
     expect(loaded.kit.templates.global).toBe(
       await readFile(

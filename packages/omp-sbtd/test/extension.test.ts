@@ -32,7 +32,11 @@ function fillHostEvent(
     session_switch: { type: "session_switch" },
     session_branch: { type: "session_branch", reason: "branch" },
     session_tree: { type: "session_tree", newLeafId: null, oldLeafId: null },
-    before_agent_start: { type: "before_agent_start", systemPrompt: [] },
+    before_agent_start: {
+      type: "before_agent_start",
+      reason: "prompt",
+      systemPrompt: [],
+    },
     "session.compacting": {
       type: "session.compacting",
       sessionId: "session-test",
@@ -138,7 +142,6 @@ describe("Feature: SBTD 控制引导", () => {
     ]);
     expect(appends).toBe(0);
     expect(commands[0]?.options.getArgumentCompletions?.("onboard ")).toEqual([
-      { value: "onboard bootstrap", label: "onboard bootstrap" },
       { value: "onboard init", label: "onboard init" },
       { value: "onboard init-projects", label: "onboard init-projects" },
       { value: "onboard plan", label: "onboard plan" },
@@ -543,7 +546,7 @@ describe("Feature: SBTD 控制引导", () => {
         "Kit Source: sbtd-workflow-kit-upstream",
       );
       expect(notices.at(-1)).toContain(
-        "Kit Revision: 1d82494d74f6df9bca7dccef2da409f87091883e",
+        "Kit Revision: 170dc77a44b4064defbe1d220d65bec926960d26",
       );
       expect(notices.at(-1)).toMatch(/Kit Manifest Digest: [0-9a-f]{64}/);
       expect(notices.at(-1)).toMatch(
@@ -860,15 +863,15 @@ describe("Feature: SBTD 控制引导", () => {
     await expect(
       events.get("tool_call")?.(
         fillHostEvent("tool_call", {
-          toolName: "bash",
-          input: { command: "trellis init -u test" },
+          toolName: "read",
+          input: { path: ".env" },
         }),
         ctx,
       ),
     ).resolves.toEqual(
       expect.objectContaining({
         block: true,
-        reason: expect.stringContaining("no-trellis-init-outside-onboard"),
+        reason: expect.stringContaining("secret-read-guard"),
       }),
     );
   });
@@ -1192,7 +1195,7 @@ describe("Feature: SBTD 控制引导", () => {
       "---\nschema_version: 1\nstatus: in-progress\n---\n",
       false,
     ],
-    [".trellis/tasks/current/task.json", '{"status":"in_progress"}', true],
+    [".trellis/tasks/current/task.json", '{"status":"in_progress"}', false],
   ])("Scenario: 原生和 legacy 任务记录只读分类: %s %s", async (path, content, active) => {
     const root = await mkdtemp(resolve(tmpdir(), "kpi-task-route-"));
     const entries: unknown[] = [
@@ -1242,7 +1245,7 @@ describe("Feature: SBTD 控制引导", () => {
       expect(entries.at(-1)).toMatchObject({
         data: {
           classification: {
-            route: active ? "trellis-managed-task" : "small-direct-change",
+            route: active ? "sbtd-managed-task" : "small-direct-change",
           },
         },
       });
@@ -1834,7 +1837,7 @@ describe("Feature: SBTD 控制引导", () => {
     expect(notices[0]).toContain("environment observation failed");
   });
 
-  it("Scenario: Resume 当前 Route 所需 Trellis 能力缺失时进入 blocked", async () => {
+  it("Scenario: Resume 当前 Route 所需 BDD/TDD 能力缺失时进入 blocked", async () => {
     const events = new Map<
       string,
       (event: unknown, ctx: unknown) => Promise<void>
@@ -1843,7 +1846,11 @@ describe("Feature: SBTD 控制引导", () => {
     const agentDirectory = await mkdtemp(
       resolve(tmpdir(), "kpi-resume-route-agent-"),
     );
+    const skillsDirectory = await mkdtemp(
+      resolve(tmpdir(), "kpi-resume-route-skills-"),
+    );
     const previousAgentDirectory = process.env.PI_CODING_AGENT_DIR;
+    const previousSkillsDirectory = process.env.AGENT_SKILLS_DIR;
     const entries: unknown[] = [
       {
         customType: SBTD_STATE_CUSTOM_TYPE,
@@ -1852,14 +1859,14 @@ describe("Feature: SBTD 控制引导", () => {
           runtimeMode: "enforced",
           route: "auto",
           classification: classifyTask({
-            userVisibleBehavior: false,
+            userVisibleBehavior: true,
             existingProductionCode: false,
             existingBehaviorBug: false,
             dataRisk: false,
             productionPathRisk: false,
             crossRepoScope: false,
             domainAmbiguity: false,
-            durableRequirements: true,
+            durableRequirements: false,
           }),
           environmentObservation: {
             observedAt: "2026-07-24T00:00:00.000Z",
@@ -1872,6 +1879,7 @@ describe("Feature: SBTD 控制引导", () => {
     ];
     try {
       process.env.PI_CODING_AGENT_DIR = agentDirectory;
+      process.env.AGENT_SKILLS_DIR = skillsDirectory;
       extension({
         ...hostContract,
         registerCommand() {},
@@ -1904,8 +1912,12 @@ describe("Feature: SBTD 控制引导", () => {
       if (previousAgentDirectory === undefined)
         delete process.env.PI_CODING_AGENT_DIR;
       else process.env.PI_CODING_AGENT_DIR = previousAgentDirectory;
+      if (previousSkillsDirectory === undefined)
+        delete process.env.AGENT_SKILLS_DIR;
+      else process.env.AGENT_SKILLS_DIR = previousSkillsDirectory;
       await rm(root, { force: true, recursive: true });
       await rm(agentDirectory, { force: true, recursive: true });
+      await rm(skillsDirectory, { force: true, recursive: true });
     }
   });
 
@@ -1986,11 +1998,7 @@ describe("Feature: SBTD 控制引导", () => {
         },
       });
 
-      expect(calls.map((call) => call.command)).toEqual([
-        "python3",
-        "trellis",
-        "gitnexus",
-      ]);
+      expect(calls.map((call) => call.command)).toEqual(["python3"]);
       expect(notices).toHaveLength(1);
       const payload = JSON.parse(notices[0] ?? "{}") as {
         sourceId: string;
@@ -2005,7 +2013,7 @@ describe("Feature: SBTD 控制引导", () => {
       expect(payload.pythonOnboard).toBeUndefined();
       expect(payload.sourceId).toBe("sbtd-workflow-kit-upstream");
       expect(payload.canonicalRevision).toBe(
-        "1d82494d74f6df9bca7dccef2da409f87091883e",
+        "170dc77a44b4064defbe1d220d65bec926960d26",
       );
       expect(payload.canonicalManifestSha256).toMatch(/^[0-9a-f]{64}$/);
       expect(payload.projectionSha256).toMatch(/^[0-9a-f]{64}$/);
@@ -2025,7 +2033,7 @@ describe("Feature: SBTD 控制引导", () => {
       await rm(agentDirectory, { force: true, recursive: true });
     }
   });
-  it("Scenario: 未完成 Onboard 时 bootstrap 不执行 AGENTS Apply 或 Agent Turn", async () => {
+  it("Scenario: 已退役的 onboard bootstrap 命令拒绝执行且不触碰文件系统", async () => {
     const commands: Array<{
       options: { handler: (args: string, ctx: unknown) => Promise<void> };
     }> = [];
@@ -2051,7 +2059,7 @@ describe("Feature: SBTD 控制引导", () => {
           appends += 1;
         },
         async exec() {
-          throw new Error("bootstrap must not start a subprocess");
+          throw new Error("unknown command must not start a subprocess");
         },
       } as never);
 
@@ -2059,7 +2067,7 @@ describe("Feature: SBTD 控制引导", () => {
         cwd: root,
         ui: {
           async confirm() {
-            throw new Error("bootstrap must not request confirmation");
+            throw new Error("unknown command must not request confirmation");
           },
           notify(message: string) {
             notices.push(message);
@@ -2073,7 +2081,7 @@ describe("Feature: SBTD 控制引导", () => {
       });
 
       expect(notices).toHaveLength(1);
-      expect(notices[0]).toContain("No completed composite Onboard operation");
+      expect(notices[0]).toContain("Unknown /sbtd command");
       expect(appends).toBe(0);
       await expect(
         readFile(resolve(root, "AGENTS.md"), "utf8"),
@@ -2222,8 +2230,8 @@ describe("Feature: SBTD 控制引导", () => {
     }
   });
 
-  it("Scenario: sbtd-task 已安装时不要求 Trellis workflow 文件", async () => {
-    const root = await mkdtemp(resolve(tmpdir(), "kpi-sbtd-task-"));
+  it("Scenario: /sbtd doctor 展示只读 languageTooling 摘要且不包含遗留 Trellis/GitNexus 能力条目", async () => {
+    const root = await mkdtemp(resolve(tmpdir(), "kpi-sbtd-doctor-lang-"));
     const agentDirectory = resolve(root, "agent");
     const skillsDirectory = resolve(root, "skills");
     const previousAgentDirectory = process.env.PI_CODING_AGENT_DIR;
@@ -2231,11 +2239,7 @@ describe("Feature: SBTD 控制引导", () => {
     const notices: string[] = [];
     let command: (args: string, ctx: unknown) => Promise<void>;
     try {
-      await mkdir(resolve(skillsDirectory, "sbtd-task"), { recursive: true });
-      await writeFile(
-        resolve(skillsDirectory, "sbtd-task/SKILL.md"),
-        "# SBTD task\n",
-      );
+      await writeFile(resolve(root, "pyproject.toml"), "[project]\n");
       process.env.PI_CODING_AGENT_DIR = agentDirectory;
       process.env.AGENT_SKILLS_DIR = skillsDirectory;
       extension({
@@ -2259,9 +2263,11 @@ describe("Feature: SBTD 控制引导", () => {
           },
         },
       });
-      expect(notices.join("\n")).toMatch(
-        /Tool Evidence trellis: installation=installed configuration=configured callability=not-needed project-readiness=not-needed/,
-      );
+      const output = notices.join("\n");
+      expect(output).toContain("Language Tooling (read-only):");
+      expect(output).toContain("detectedLanguages: python");
+      expect(output).not.toContain("Tool Evidence trellis:");
+      expect(output).not.toContain("Tool Evidence gitnexus:");
     } finally {
       if (previousAgentDirectory === undefined)
         delete process.env.PI_CODING_AGENT_DIR;
@@ -2350,13 +2356,7 @@ describe("Feature: SBTD 控制引导", () => {
         },
       });
       expect(notices.at(-1)).toContain("SBTD is preflight-only");
-      for (const capability of [
-        "trellis",
-        "gitnexus",
-        "bdd-tdd",
-        "ui",
-        "web-mobile-e2e",
-      ]) {
+      for (const capability of ["bdd-tdd", "ui", "web-mobile-e2e"]) {
         await commands[0]?.options.handler(
           `onboard skip plan create ${capability} --scope project --expires 2099-01-01T00:00:00.000Z --reason "preflight optional gap"`,
           {
@@ -2604,16 +2604,16 @@ describe("Feature: SBTD 控制引导", () => {
     }
   });
 
-  it("Scenario: Trellis init 确认列出每个绝对项目根目录与用户名", async () => {
+  it("Scenario: 已退役的 --trellis-user 参数在 onboard init 中被拒绝", async () => {
     const commands: Array<{
       options: { handler: (args: string, ctx: unknown) => Promise<void> };
     }> = [];
-    const root = await mkdtemp(resolve(tmpdir(), "kpi-trellis-root-"));
+    const root = await mkdtemp(resolve(tmpdir(), "kpi-retired-arg-root-"));
     const agentDirectory = await mkdtemp(
-      resolve(tmpdir(), "kpi-trellis-agent-"),
+      resolve(tmpdir(), "kpi-retired-arg-agent-"),
     );
     const previousAgentDirectory = process.env.PI_CODING_AGENT_DIR;
-    const confirmations: Array<{ title: string; message: string }> = [];
+    const notices: string[] = [];
     try {
       process.env.PI_CODING_AGENT_DIR = agentDirectory;
       extension({
@@ -2633,11 +2633,12 @@ describe("Feature: SBTD 控制引导", () => {
       await commands[0]?.options.handler("onboard init --trellis-user dev640", {
         cwd: root,
         ui: {
-          async confirm(title: string, message: string) {
-            confirmations.push({ title, message });
-            return false;
+          async confirm() {
+            throw new Error("rejected option must not request confirmation");
           },
-          notify() {},
+          notify(message: string) {
+            notices.push(message);
+          },
         },
         sessionManager: {
           getBranch() {
@@ -2646,11 +2647,7 @@ describe("Feature: SBTD 控制引导", () => {
         },
       });
 
-      const trellisConfirm = confirmations.find(
-        (entry) => entry.title === "Initialize Trellis Projects",
-      );
-      expect(trellisConfirm?.message).toContain("dev640");
-      expect(trellisConfirm?.message).toContain(root);
+      expect(notices.at(-1)).toContain("Unknown argument: --trellis-user");
     } finally {
       if (previousAgentDirectory === undefined)
         delete process.env.PI_CODING_AGENT_DIR;
@@ -2660,38 +2657,17 @@ describe("Feature: SBTD 控制引导", () => {
     }
   });
 
-  it("Scenario: Status 与 Doctor 显示中断 bootstrap 的恢复路径且不写入", async () => {
+  it("Scenario: OMP_PROFILE 命名 profile 优先于 PI_CODING_AGENT_DIR 解析全局 AGENTS 目标", async () => {
     const commands: Array<{
       options: { handler: (args: string, ctx: unknown) => Promise<void> };
     }> = [];
-    const root = await mkdtemp(resolve(tmpdir(), "kpi-bootstatus-root-"));
-    const agentDirectory = await mkdtemp(
-      resolve(tmpdir(), "kpi-bootstatus-agent-"),
-    );
+    const root = await mkdtemp(resolve(tmpdir(), "kpi-omp-profile-root-"));
+    const previousOmpProfile = process.env.OMP_PROFILE;
     const previousAgentDirectory = process.env.PI_CODING_AGENT_DIR;
-    const entries: unknown[] = [];
     const notices: string[] = [];
-    const planDigest = "a".repeat(64);
-    const handoffRecord = JSON.stringify({
-      schemaVersion: 1,
-      operationId: "bootstrap-op-1",
-      planDigest,
-      projectRoot: root,
-      state: "scheduled",
-      scheduledAt: "2026-08-12T00:00:00.000Z",
-      lastObservedAt: "2026-08-12T00:00:00.000Z",
-      taskState: "pending",
-    });
     try {
-      process.env.PI_CODING_AGENT_DIR = agentDirectory;
-      await mkdir(resolve(agentDirectory, "kpi/bootstrap"), {
-        recursive: true,
-      });
-      await writeFile(
-        resolve(agentDirectory, "kpi/bootstrap/bootstrap-op-1.json"),
-        handoffRecord,
-        "utf8",
-      );
+      process.env.OMP_PROFILE = "work";
+      process.env.PI_CODING_AGENT_DIR = resolve(root, "ignored-agent");
       extension({
         ...hostContract,
         registerCommand(
@@ -2701,50 +2677,40 @@ describe("Feature: SBTD 控制引导", () => {
           commands.push({ options });
         },
         on() {},
-        appendEntry(_type: string, data: unknown) {
-          entries.push({ customType: SBTD_STATE_CUSTOM_TYPE, data });
+        appendEntry() {},
+        async exec() {
+          return { stdout: "", stderr: "", code: 0, killed: false };
         },
       } as never);
-      const context = {
+      await commands[0]?.options.handler("onboard plan", {
         cwd: root,
         ui: {
-          async confirm() {
-            return false;
-          },
           notify(message: string) {
             notices.push(message);
           },
         },
         sessionManager: {
           getBranch() {
-            return entries;
+            return [];
           },
         },
+      });
+      const plan = JSON.parse(notices.at(-1) ?? "{}") as {
+        targets: Array<{ target: { role: string; path: string } }>;
       };
-
-      await commands[0]?.options.handler("status", context);
-      const statusNotice = notices.at(-1) ?? "";
-      expect(statusNotice).toContain("bootstrap-required");
-      expect(statusNotice).toContain(`/sbtd onboard bootstrap ${planDigest}`);
-
-      await commands[0]?.options.handler("doctor", context);
-      const doctorNotice = notices.at(-1) ?? "";
-      expect(doctorNotice).toContain("bootstrap-required");
-      expect(doctorNotice).toContain(`/sbtd onboard bootstrap ${planDigest}`);
-
-      expect(entries).toHaveLength(0);
-      await expect(
-        readFile(
-          resolve(agentDirectory, "kpi/bootstrap/bootstrap-op-1.json"),
-          "utf8",
-        ),
-      ).resolves.toBe(handoffRecord);
+      const globalTarget = plan.targets.find(
+        (entry) => entry.target.role === "global",
+      );
+      expect(globalTarget?.target.path).toMatch(
+        /\.omp\/profiles\/work\/agent\/AGENTS\.md$/,
+      );
     } finally {
+      if (previousOmpProfile === undefined) delete process.env.OMP_PROFILE;
+      else process.env.OMP_PROFILE = previousOmpProfile;
       if (previousAgentDirectory === undefined)
         delete process.env.PI_CODING_AGENT_DIR;
       else process.env.PI_CODING_AGENT_DIR = previousAgentDirectory;
       await rm(root, { force: true, recursive: true });
-      await rm(agentDirectory, { force: true, recursive: true });
     }
   });
 });
@@ -3103,6 +3069,507 @@ describe("Feature: SBTD 运行时工作流与门禁 - Release Readiness Gate evi
       ).toBe(true);
       expect(releaseGateOf(entries)?.reviewerStatus).toBeUndefined();
     } finally {
+      await rm(root, { force: true, recursive: true });
+    }
+  });
+
+  it("Scenario: 空 prompt 的 revive 保留回放状态中的未通过必需 Book Gate 分类并持续阻断写工具", async () => {
+    const classification = classifyTask({
+      userVisibleBehavior: false,
+      existingProductionCode: true,
+      existingBehaviorBug: true,
+      dataRisk: false,
+      productionPathRisk: false,
+      crossRepoScope: false,
+      domainAmbiguity: false,
+      durableRequirements: false,
+    });
+    const entries: unknown[] = [
+      {
+        customType: SBTD_STATE_CUSTOM_TYPE,
+        data: {
+          ...defaultSessionState("2026-07-25T00:00:00.000Z"),
+          runtimeMode: "enforced",
+          classification,
+          bookGates: createBookGatePlan(classification),
+          environmentObservation: {
+            observedAt: "2026-07-25T00:00:00.000Z",
+            mode: "managed",
+            evidence: ["managed"],
+            repairPath: "/sbtd doctor",
+          },
+        },
+      },
+    ];
+    // Simulate a fresh subagent extension instance rebuilt before revive.
+    const events = new Map<
+      string,
+      (event: unknown, ctx: unknown) => Promise<unknown>
+    >();
+    extension({
+      ...hostContract,
+      registerCommand() {},
+      on(
+        name: string,
+        handler: (event: unknown, ctx: unknown) => Promise<unknown>,
+      ) {
+        events.set(name, handler);
+      },
+      appendEntry(customType: string, data: unknown) {
+        entries.push({ customType, data });
+      },
+      async exec() {
+        return { code: 0, killed: false, stderr: "", stdout: "" };
+      },
+    } as never);
+    const ctx = {
+      cwd: "/project",
+      sessionManager: {
+        getSessionId: () => "revived-subagent",
+        getBranch: () => entries,
+      },
+    };
+
+    await events.get("before_agent_start")?.(
+      fillHostEvent("before_agent_start", {
+        reason: "revive",
+        prompt: "",
+        systemPrompt: [],
+      }),
+      ctx,
+    );
+
+    // Next wake turn skips prompt hook and invokes a write tool directly:
+    // the unpassed required Book Gate MUST still block the write.
+    await expect(
+      events.get("tool_call")?.(
+        fillHostEvent("tool_call", {
+          toolCallId: "revived-write-1",
+          toolName: "write",
+          input: { path: "src/app.ts", content: "export const x = 1;\n" },
+        }),
+        ctx,
+      ),
+    ).resolves.toMatchObject({
+      block: true,
+      reason: expect.stringContaining("book-gate-before-edit"),
+    });
+  });
+
+  it("Scenario: 相对 PI_CODING_AGENT_DIR 以进程 process.cwd() 为准且优先使用宿主 getAgentDir", async () => {
+    const root = await mkdtemp(resolve(tmpdir(), "kpi-agent-dir-cwd-"));
+    const sessionCwd = resolve(root, "session-project");
+    const hostResolvedDir = resolve(root, "host-resolved-agent");
+    await mkdir(sessionCwd, { recursive: true });
+    await mkdir(hostResolvedDir, { recursive: true });
+    const previousAgentDirectory = process.env.PI_CODING_AGENT_DIR;
+    const previousOmpProfile = process.env.OMP_PROFILE;
+    const previousPiProfile = process.env.PI_PROFILE;
+    try {
+      delete process.env.OMP_PROFILE;
+      delete process.env.PI_PROFILE;
+      process.env.PI_CODING_AGENT_DIR = "relative-omp-agent";
+
+      // 1. Without host getAgentDir, fallback resolves relative PI_CODING_AGENT_DIR
+      //    against process.cwd() rather than ctx.cwd.
+      const fallbackCommands: Array<{
+        handler: (args: string, ctx: unknown) => Promise<void>;
+      }> = [];
+      const fallbackNotices: string[] = [];
+      const fallbackEntries: unknown[] = [];
+      extension({
+        ...hostContract,
+        registerCommand(
+          _name: string,
+          options: { handler: (args: string, ctx: unknown) => Promise<void> },
+        ) {
+          fallbackCommands.push(options);
+        },
+        on() {},
+        appendEntry(customType: string, data: unknown) {
+          fallbackEntries.push({ customType, data });
+        },
+        async exec() {
+          return { code: 0, killed: false, stderr: "", stdout: "" };
+        },
+      } as never);
+      await fallbackCommands[0]?.handler("onboard status", {
+        cwd: sessionCwd,
+        sessionManager: { getBranch: () => fallbackEntries },
+        ui: {
+          notify(message: string) {
+            fallbackNotices.push(message);
+          },
+          async confirm() {
+            return false;
+          },
+        },
+      });
+      const expectedProcessCwdTarget = resolve(
+        process.cwd(),
+        "relative-omp-agent",
+        "AGENTS.md",
+      );
+      const wrongSessionCwdTarget = resolve(
+        sessionCwd,
+        "relative-omp-agent",
+        "AGENTS.md",
+      );
+      expect(fallbackNotices.at(-1)).toContain(expectedProcessCwdTarget);
+      expect(fallbackNotices.at(-1)).not.toContain(wrongSessionCwdTarget);
+
+      // 2. When the OMP host exposes pi.pi.getAgentDir(), prefer it over env fallback.
+      const hostCommands: Array<{
+        handler: (args: string, ctx: unknown) => Promise<void>;
+      }> = [];
+      const hostNotices: string[] = [];
+      const hostEntries: unknown[] = [];
+      extension({
+        ...hostContract,
+        pi: { getAgentDir: () => hostResolvedDir },
+        registerCommand(
+          _name: string,
+          options: { handler: (args: string, ctx: unknown) => Promise<void> },
+        ) {
+          hostCommands.push(options);
+        },
+        on() {},
+        appendEntry(customType: string, data: unknown) {
+          hostEntries.push({ customType, data });
+        },
+        async exec() {
+          return { code: 0, killed: false, stderr: "", stdout: "" };
+        },
+      } as never);
+      await hostCommands[0]?.handler("onboard status", {
+        cwd: sessionCwd,
+        sessionManager: { getBranch: () => hostEntries },
+        ui: {
+          notify(message: string) {
+            hostNotices.push(message);
+          },
+          async confirm() {
+            return false;
+          },
+        },
+      });
+      expect(hostNotices.at(-1)).toContain(
+        resolve(hostResolvedDir, "AGENTS.md"),
+      );
+      expect(hostNotices.at(-1)).not.toContain(wrongSessionCwdTarget);
+    } finally {
+      if (previousAgentDirectory === undefined)
+        delete process.env.PI_CODING_AGENT_DIR;
+      else process.env.PI_CODING_AGENT_DIR = previousAgentDirectory;
+      if (previousOmpProfile === undefined) delete process.env.OMP_PROFILE;
+      else process.env.OMP_PROFILE = previousOmpProfile;
+      if (previousPiProfile === undefined) delete process.env.PI_PROFILE;
+      else process.env.PI_PROFILE = previousPiProfile;
+      await rm(root, { force: true, recursive: true });
+    }
+  });
+
+  it("Scenario: /sbtd doctor 的语言工具诊断对齐相对 PI_CODING_AGENT_DIR 与宿主 getAgentDir 优先且严格只读", async () => {
+    const root = await mkdtemp(resolve(tmpdir(), "kpi-doctor-agent-dir-"));
+    const sessionCwd = resolve(root, "session-project");
+    const hostResolvedDir = resolve(root, "host-resolved-agent");
+    const relName = `.tmp-doctor-rel-agent-${Date.now()}`;
+    const processCwdRelAgent = resolve(process.cwd(), relName);
+    await mkdir(sessionCwd, { recursive: true });
+    await mkdir(hostResolvedDir, { recursive: true });
+    await mkdir(processCwdRelAgent, { recursive: true });
+    await writeFile(resolve(sessionCwd, "analysis.jl"), "x = 1\n", "utf8");
+    await writeFile(
+      resolve(processCwdRelAgent, "config.yml"),
+      "astGrep:\n  enabled: true\n",
+      "utf8",
+    );
+    await writeFile(
+      resolve(hostResolvedDir, "config.yml"),
+      "astGrep:\n  enabled: false\n",
+      "utf8",
+    );
+    await writeFile(
+      resolve(hostResolvedDir, "lsp.yml"),
+      [
+        "servers:",
+        "  julia-languageserver:",
+        "    command: julia",
+        '    fileTypes: [".jl"]',
+      ].join("\n"),
+      "utf8",
+    );
+    const previousAgentDirectory = process.env.PI_CODING_AGENT_DIR;
+    const previousOmpProfile = process.env.OMP_PROFILE;
+    const previousPiProfile = process.env.PI_PROFILE;
+    try {
+      delete process.env.OMP_PROFILE;
+      delete process.env.PI_PROFILE;
+      process.env.PI_CODING_AGENT_DIR = relName;
+
+      // 1. Relative PI_CODING_AGENT_DIR (no host getAgentDir): doctor resolves
+      //    against process.cwd(), matching global AGENTS.
+      const relCommands: Array<{
+        handler: (args: string, ctx: unknown) => Promise<void>;
+      }> = [];
+      const relNotices: string[] = [];
+      const relEntries: unknown[] = [];
+      extension({
+        ...hostContract,
+        registerCommand(
+          _name: string,
+          options: { handler: (args: string, ctx: unknown) => Promise<void> },
+        ) {
+          relCommands.push(options);
+        },
+        on() {},
+        appendEntry(customType: string, data: unknown) {
+          relEntries.push({ customType, data });
+        },
+        async exec() {
+          return { code: 0, killed: false, stderr: "", stdout: "" };
+        },
+      } as never);
+      await relCommands[0]?.handler("doctor", {
+        cwd: sessionCwd,
+        sessionManager: { getBranch: () => relEntries },
+        ui: {
+          notify(message: string) {
+            relNotices.push(message);
+          },
+          async confirm() {
+            return false;
+          },
+        },
+      });
+      const relDoctor = relNotices.at(-1) ?? "";
+      expect(relDoctor).toContain(
+        `astGrep: status=enabled path=${resolve(processCwdRelAgent, "config.yml")}`,
+      );
+      expect(relDoctor).toContain(
+        `lspConfig: status=absent path=${resolve(processCwdRelAgent, "lsp.yml")}`,
+      );
+      expect(relDoctor).toContain(
+        "differs from upstream onboard.py --language-tooling default",
+      );
+      expect(relDoctor).not.toContain(resolve(sessionCwd, relName));
+
+      // 2. Host pi.pi.getAgentDir() takes precedence over PI_CODING_AGENT_DIR.
+      const hostCommands: Array<{
+        handler: (args: string, ctx: unknown) => Promise<void>;
+      }> = [];
+      const hostNotices: string[] = [];
+      const hostEntries: unknown[] = [];
+      extension({
+        ...hostContract,
+        pi: { getAgentDir: () => hostResolvedDir },
+        registerCommand(
+          _name: string,
+          options: { handler: (args: string, ctx: unknown) => Promise<void> },
+        ) {
+          hostCommands.push(options);
+        },
+        on() {},
+        appendEntry(customType: string, data: unknown) {
+          hostEntries.push({ customType, data });
+        },
+        async exec() {
+          return { code: 0, killed: false, stderr: "", stdout: "" };
+        },
+      } as never);
+      await hostCommands[0]?.handler("doctor", {
+        cwd: sessionCwd,
+        sessionManager: { getBranch: () => hostEntries },
+        ui: {
+          notify(message: string) {
+            hostNotices.push(message);
+          },
+          async confirm() {
+            return false;
+          },
+        },
+      });
+      const hostDoctor = hostNotices.at(-1) ?? "";
+      expect(hostDoctor).toContain(
+        `astGrep: status=disabled path=${resolve(hostResolvedDir, "config.yml")}`,
+      );
+      expect(hostDoctor).toContain(
+        `lspConfig: status=present path=${resolve(hostResolvedDir, "lsp.yml")}`,
+      );
+      expect(hostDoctor).toContain("Julia (julia): status=ready");
+      expect(hostDoctor).toContain(
+        "differs from upstream onboard.py --language-tooling default",
+      );
+    } finally {
+      if (previousAgentDirectory === undefined)
+        delete process.env.PI_CODING_AGENT_DIR;
+      else process.env.PI_CODING_AGENT_DIR = previousAgentDirectory;
+      if (previousOmpProfile === undefined) delete process.env.OMP_PROFILE;
+      else process.env.OMP_PROFILE = previousOmpProfile;
+      if (previousPiProfile === undefined) delete process.env.PI_PROFILE;
+      else process.env.PI_PROFILE = previousPiProfile;
+      await rm(processCwdRelAgent, { force: true, recursive: true });
+      await rm(root, { force: true, recursive: true });
+    }
+  });
+
+  it("Scenario: /sbtd onboard init 命令输出直接展示可披露临时残留路径、retained_evidence_id 与操作记录入口，不泄露私有 vault 路径", async () => {
+    const root = await mkdtemp(resolve(tmpdir(), "kpi-onboard-vis-"));
+    const sessionCwd = resolve(root, "project");
+    const agentDirectory = resolve(root, "agent");
+    const skillsDirectory = resolve(root, "skills");
+    const previousAgentDirectory = process.env.PI_CODING_AGENT_DIR;
+    const previousSkillsDirectory = process.env.AGENT_SKILLS_DIR;
+    const previousTemp = process.env.TEMP;
+    const previousTmp = process.env.TMP;
+    const commands: Array<{
+      handler: (args: string, ctx: unknown) => Promise<void>;
+    }> = [];
+    const notices: Array<{ message: string; level?: string }> = [];
+    const entries: unknown[] = [];
+    const tempWorkspace =
+      process.platform === "win32"
+        ? resolve(tmpdir(), "sbtd-onboard-external-sources-vis123")
+        : "/var/tmp/sbtd-onboard-external-sources-vis123";
+    const evidenceId = "0123456789abcdef0123456789abcdef";
+    try {
+      await mkdir(sessionCwd, { recursive: true });
+      await mkdir(agentDirectory, { recursive: true });
+      await mkdir(skillsDirectory, { recursive: true });
+      process.env.PI_CODING_AGENT_DIR = agentDirectory;
+      process.env.AGENT_SKILLS_DIR = skillsDirectory;
+      if (process.platform !== "win32") {
+        process.env.TEMP = "/var/tmp";
+        process.env.TMP = "/tmp";
+      }
+      extension({
+        ...hostContract,
+        registerCommand(
+          _name: string,
+          options: { handler: (args: string, ctx: unknown) => Promise<void> },
+        ) {
+          commands.push(options);
+        },
+        on() {},
+        appendEntry(customType: string, data: unknown) {
+          entries.push({ customType, data });
+        },
+        async exec(_command: string, args: string[]) {
+          if (
+            args[0] === "-I" &&
+            args[1] === "-B" &&
+            args[2] === "-c" &&
+            args.length === 4
+          ) {
+            return {
+              stdout: JSON.stringify({ missingPackages: [] }),
+              stderr: "",
+              code: 0,
+              killed: false,
+            };
+          }
+          if (args[3] === "check-agent-cli") {
+            return {
+              stdout: JSON.stringify({
+                mode: "check-agent-cli",
+                platform: "oh-my-pi",
+                label: "Oh My Pi",
+                command: "omp",
+                path: "/bin/omp",
+                version: "19.1.0",
+                installed: true,
+                npmPackage: "@oh-my-pi/pi-coding-agent",
+                installCommand: "npm install -g @oh-my-pi/pi-coding-agent",
+                verifyCommand: "omp --version",
+                advice: "verified",
+              }),
+              stderr: "",
+              code: 0,
+              killed: false,
+            };
+          }
+          if (args[5] === "install-external-skills") {
+            return {
+              stdout: JSON.stringify({
+                mode: "install-external-skills",
+                scope: "global",
+                requestedSource: "auto",
+                targetDir: skillsDirectory,
+                forceOverwriteExisting: true,
+                backupExistingTargets: "temporary-rollback",
+                replaceFlagProvided: false,
+                results: [
+                  {
+                    name: "tdd",
+                    repo: "https://github.com/mattpocock/skills.git",
+                    target: resolve(skillsDirectory, "tdd"),
+                    status: "replaced",
+                    phase: "commit",
+                    replacedExisting: true,
+                    sourceUsed: "stable",
+                    sourceRevision: "4222b15cc0e101bfe3489f1cebc0e5bfb4d1bddb",
+                    stableSet: "2026-11-11.1",
+                    fallbackReason: null,
+                  },
+                ],
+                transaction: {
+                  status: "committed-cleanup-incomplete",
+                  rolledBack: false,
+                  rollbackErrors: [],
+                  rollbackPath: null,
+                  retainedPaths: [
+                    tempWorkspace,
+                    "/Users/private-owner/.sbtd/vault/secret-copy",
+                  ],
+                  retained_evidence_id: evidenceId,
+                },
+              }),
+              stderr: "",
+              code: 1,
+              killed: false,
+            };
+          }
+          return { stdout: "", stderr: "", code: 0, killed: false };
+        },
+      } as never);
+
+      await commands[0]?.handler("onboard init", {
+        cwd: sessionCwd,
+        sessionManager: { getBranch: () => entries },
+        ui: {
+          async confirm() {
+            return true;
+          },
+          notify(message: string, level?: string) {
+            notices.push({ message, level });
+          },
+        },
+      });
+
+      const applyNotice = notices.at(-1);
+      expect(applyNotice?.level).toBe("warning");
+      expect(applyNotice?.message).toContain(
+        `Retained paths (manual cleanup): ${tempWorkspace}`,
+      );
+      expect(applyNotice?.message).toContain(
+        `Private recovery evidence: retained_evidence_id=${evidenceId}`,
+      );
+      expect(applyNotice?.message).toContain(
+        `Operation record: ${resolve(agentDirectory, "kpi/composite")}`,
+      );
+      expect(applyNotice?.message).not.toContain("private-owner");
+      expect(applyNotice?.message).not.toContain("/vault/");
+    } finally {
+      if (previousAgentDirectory === undefined)
+        delete process.env.PI_CODING_AGENT_DIR;
+      else process.env.PI_CODING_AGENT_DIR = previousAgentDirectory;
+      if (previousSkillsDirectory === undefined)
+        delete process.env.AGENT_SKILLS_DIR;
+      else process.env.AGENT_SKILLS_DIR = previousSkillsDirectory;
+      if (previousTemp === undefined) delete process.env.TEMP;
+      else process.env.TEMP = previousTemp;
+      if (previousTmp === undefined) delete process.env.TMP;
+      else process.env.TMP = previousTmp;
       await rm(root, { force: true, recursive: true });
     }
   });

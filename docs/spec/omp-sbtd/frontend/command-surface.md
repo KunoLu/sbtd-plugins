@@ -33,6 +33,13 @@ adding a command means adding one table entry, not touching four places.
    from the table; keep `aliases` accurate so suggestion quality stays high.
 5. **User-facing messages** go through `ctx.ui.notify(message, "info" | "warning")`
    (`src/extension.ts:1472-1485`). Never `console.log`.
+6. **Read-only `/sbtd doctor` `languageTooling` summary (v2.2.0)**: `/sbtd doctor` reports
+   detected repository languages, current status, and recommendations following upstream
+   `sbtd_language_tooling.py` (`~/.omp/agent/{config.yml,lsp.yml}`). It stays strictly
+   read-only — never writes `~/.omp/agent/` files, never installs LSP binaries, and does not
+   expose any `--language-tooling` write subcommand.
+7. **Legacy surface removed (v2.2.0)**: `/sbtd onboard` no longer accepts `--mcp gitnexus` or
+   `--trellis-user`, and `/sbtd onboard bootstrap` is removed.
 
 ## Tests
 

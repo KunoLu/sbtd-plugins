@@ -1,4 +1,4 @@
-<!-- KPi template: project-omp; sourceId=sbtd-workflow-kit-upstream; revision=1d82494d74f6df9bca7dccef2da409f87091883e; transform=p0-v4 -->
+<!-- KPi template: project-omp; sourceId=sbtd-workflow-kit-upstream; revision=170dc77a44b4064defbe1d220d65bec926960d26; transform=p0-v4 -->
 @../AGENTS.md
 
 # OMP Project Adapter
@@ -7,27 +7,13 @@ This adapter preserves Root Project Facts through the import above.
 
 <!-- sbtd-plugins overlay: project-omp policy; version=p0-v4 -->
 
-## sbtd-plugins OMP Trellis Phase Routing
+## sbtd-plugins OMP Runtime Policy
 
-sbtd-plugins owns the OMP task-worker route. A worker follows the active Trellis phase and may not activate a different dispatch model by inheriting upstream text. The upstream dispatch model is not an OMP runtime policy.
+sbtd-plugins owns the OMP runtime adapter for this project. A worker follows the active task record (`.sbtd/tasks/<id>/task.md` or `ai/tasks/<id>/task.md`) and current workflow mode (`default` / `lite` / `strict`), and must not inherit a non-OMP dispatch model.
 
-- Use OMP task workers only for the explicit active task and its declared phase.
-- Keep planning, implementation, validation, and completion gates distinct; do not treat dispatch configuration as permission to skip a gate.
-- A Trellis Channel runtime is separate from OMP task workers and is never enabled merely because a task has multiple changes.
-
-## Trellis Channel
-
-Only start the Channel runtime after the user explicitly requests it or confirms a preflight recommendation. Channel preflight is advisory and does not replace Trellis checks, package validation, or the OMP runtime contract.
-
-### 主动 Preflight 场景
-
-- 用户明确要求代码 review、并行 review、交叉验证或多 Agent 工作。
-- Kit/Plugin promotion requires an independent rollback or validation review after the normal checks.
-- Trellis artifacts, the generated Kit, and the embedded Plugin snapshot need a consistency review.
-
-### Review / Validation 用法
-
-Channel reviewers are read-only by default. The sole OMP task worker retains write ownership; Channel must not publish, install a Plugin, mutate user configuration, or replace a local validation controller.
+- Keep planning, implementation, validation, and completion gates distinct; do not treat host configuration as permission to skip a gate.
+- One responsibility has one writer and one validation environment has one controller. Independent read-only review does not start a persistent collaboration runtime by default.
+- Structural evidence comes from real source code, LSP, and contracts (with optional read-only `ast-grep` or `rg`); never assume legacy third-party graph tools.
 
 ## sbtd-plugins Runtime Marker Contract
 

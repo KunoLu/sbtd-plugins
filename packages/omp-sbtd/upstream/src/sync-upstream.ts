@@ -546,9 +546,8 @@ export async function proveStableInstallPolicy(
         "import json",
         "import sys",
         "from pathlib import Path",
-        // v2.0.2 onboard.py imports sibling runtime modules (for example
-        // graft_runtime); the probe must resolve them from the scripts
-        // directory.
+        // v2.2.0 onboard.py imports sibling runtime modules from the scripts
+        // directory; the probe must resolve them from there.
         `sys.path.insert(0, ${JSON.stringify(dirname(onboardScript))})`,
         `spec = importlib.util.spec_from_file_location("sbtd_onboard", ${JSON.stringify(onboardScript)})`,
         "module = importlib.util.module_from_spec(spec)",
@@ -693,6 +692,10 @@ async function stageCandidate(
       cp(join(pluginRoot, "README.zh.md"), join(stagePlugin, "README.zh.md")),
       cp(join(pluginRoot, "SECURITY.md"), join(stagePlugin, "SECURITY.md")),
       cp(join(pluginRoot, "CHANGELOG.md"), join(stagePlugin, "CHANGELOG.md")),
+      cp(
+        join(pluginRoot, "CHANGELOG.zh.md"),
+        join(stagePlugin, "CHANGELOG.zh.md"),
+      ),
       cp(join(pluginRoot, "LICENSE"), join(stagePlugin, "LICENSE")),
       cp(join(pluginRoot, "skills"), join(stagePlugin, "skills"), {
         recursive: true,

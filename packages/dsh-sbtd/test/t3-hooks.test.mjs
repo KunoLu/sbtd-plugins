@@ -1,18 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { apply, inject, name } from "../dist/index.js";
-import { getSession } from "../dist/state.js";
-import { sbtdClarify } from "../dist/tools/clarify.js";
-import { sbtdPlan } from "../dist/tools/plan.js";
-
 import {
+  isSbtdSource,
   LEGACY_SBTD_SOURCE_KIND,
   PRE_EXECUTE_EVENT,
   PRE_STEP_EVENT,
   SBTD_SOURCE_KIND,
-  isSbtdSource,
 } from "../dist/hooks.js";
-
+import { apply, inject, name } from "../dist/index.js";
+import { getSession } from "../dist/state.js";
+import { sbtdClarify } from "../dist/tools/clarify.js";
+import { sbtdPlan } from "../dist/tools/plan.js";
 
 function loadPlugin(host = { workflowMode: "strict" }) {
   const tools = [];
@@ -109,7 +107,11 @@ test("cwd 外实现文件与无路径 mutating bash 不是生产代码", async (
       nextCalled = true;
       return { kind: "allow" };
     });
-    assert.equal(nextCalled, true, exec.arguments.path ?? exec.arguments.command);
+    assert.equal(
+      nextCalled,
+      true,
+      exec.arguments.path ?? exec.arguments.command,
+    );
     assert.equal(result.kind, "allow");
   }
 });
@@ -136,7 +138,11 @@ test("view 与 git commit status log diff show 放行", async () => {
   const { hooks } = loadPlugin();
   const pre = hooks.get(PRE_EXECUTE_EVENT);
   for (const exec of [
-    { name: "view", arguments: { path: "src/foo.ts" }, agent: { id: "t3-view" } },
+    {
+      name: "view",
+      arguments: { path: "src/foo.ts" },
+      agent: { id: "t3-view" },
+    },
     {
       name: "bash",
       arguments: { command: "git commit -m wip" },
@@ -177,7 +183,11 @@ test("required unpassed 时 deny 去 sbtd_review，顺序 legacy 然后 refactor
   const id = "t3-order";
   sbtdPlan(id, {
     task_summary: "change existing production after completed grill-with-docs",
-    facts: ["existing behavior", "existing production", "completed grill-with-docs"],
+    facts: [
+      "existing behavior",
+      "existing production",
+      "completed grill-with-docs",
+    ],
   });
   const { hooks } = loadPlugin();
   const pre = hooks.get(PRE_EXECUTE_EVENT);
@@ -393,7 +403,9 @@ test("pre-step 先 await next，开发意图无 plan 时注入 dsh-sbtd notice�
       return {
         kind: "enter",
         messages: [
-          { content: [{ type: "text", text: "实现这个功能，改 src/ 生产代码" }] },
+          {
+            content: [{ type: "text", text: "实现这个功能，改 src/ 生产代码" }],
+          },
         ],
       };
     },
@@ -448,7 +460,9 @@ test("isSbtdSource 识别 V4 kind 与迁移后的 plugin:dsh-sbtd，拒绝退役
   assert.equal(LEGACY_SBTD_SOURCE_KIND, "plugin:dsh-sbtd");
   assert.ok(isSbtdSource({ kind: "dsh-sbtd", form: "notice", summary: "x" }));
   // V3→V4 session migration rewrites our V3 wrapper to this form.
-  assert.ok(isSbtdSource({ kind: "plugin:dsh-sbtd", form: "notice", summary: "x" }));
+  assert.ok(
+    isSbtdSource({ kind: "plugin:dsh-sbtd", form: "notice", summary: "x" }),
+  );
   // Retired V3 wrapper: refused by V4 native admission, never recognized.
   assert.equal(isSbtdSource({ kind: "plugin", plugin: "dsh-sbtd" }), false);
   assert.equal(isSbtdSource({ kind: "plugin:other-plugin" }), false);
@@ -487,13 +501,10 @@ test("Loop1 legacy required running seam-required 允许生产 write（whole-win
   gates.legacy.reviewStatus = "seam-required";
   const { hooks } = loadPlugin();
   let nextCalled = false;
-  const result = await hooks.get(PRE_EXECUTE_EVENT)(
-    writeSrc(id),
-    async () => {
-      nextCalled = true;
-      return { kind: "allow" };
-    },
-  );
+  const result = await hooks.get(PRE_EXECUTE_EVENT)(writeSrc(id), async () => {
+    nextCalled = true;
+    return { kind: "allow" };
+  });
   assert.equal(nextCalled, true);
   assert.equal(result.kind, "allow");
 });
@@ -513,13 +524,10 @@ test("Loop2 legacy passed; refactor required running refactor-first 允许生产
   gates.refactor.reviewStatus = "refactor-first";
   const { hooks } = loadPlugin();
   let nextCalled = false;
-  const result = await hooks.get(PRE_EXECUTE_EVENT)(
-    writeSrc(id),
-    async () => {
-      nextCalled = true;
-      return { kind: "allow" };
-    },
-  );
+  const result = await hooks.get(PRE_EXECUTE_EVENT)(writeSrc(id), async () => {
+    nextCalled = true;
+    return { kind: "allow" };
+  });
   assert.equal(nextCalled, true);
   assert.equal(result.kind, "allow");
 });
@@ -705,7 +713,6 @@ test("他任务 docs Complete 后新任务省略 grill 不因陈旧 Complete den
   assert.equal(allowed.kind, "allow");
 });
 
-
 for (const workflowMode of ["default", "lite"]) {
   test(`${workflowMode}: required book gate warns without blocking production edit`, async () => {
     const id = `t3-mode-${workflowMode}`;
@@ -722,7 +729,10 @@ for (const workflowMode of ["default", "lite"]) {
     );
     const notice = entered.messages.at(-1);
     assert.match(JSON.stringify(notice.content), /legacy/);
-    assert.match(JSON.stringify(notice.content), new RegExp(`workflowMode: ${workflowMode}`));
+    assert.match(
+      JSON.stringify(notice.content),
+      new RegExp(`workflowMode: ${workflowMode}`),
+    );
     assert.match(JSON.stringify(notice.content), /workflowModeSource: host/);
   });
 
@@ -745,7 +755,10 @@ for (const workflowMode of ["default", "lite"]) {
 test("strict no-plan notice includes workflow mode and its source", async () => {
   const { hooks } = loadPlugin({ workflowMode: "strict" });
   const entered = await hooks.get(PRE_STEP_EVENT)(
-    { agent: { id: "t3-notice-mode-source" }, messages: [{ content: "implement src/foo.ts" }] },
+    {
+      agent: { id: "t3-notice-mode-source" },
+      messages: [{ content: "implement src/foo.ts" }],
+    },
     async () => ({ kind: "enter", messages: [] }),
   );
   const notice = entered.messages.at(-1);
@@ -759,8 +772,14 @@ test("strict hooks classify absolute production paths against the injected proje
   const id = "t3-injected-root-path";
   const { hooks } = loadPlugin({ cwd, workflowMode: "strict" });
   const pre = hooks.get(PRE_EXECUTE_EVENT);
-  assert.equal((await pre(writeSrc(id, `${cwd}/src/foo.ts`), nextAllow)).kind, "ask");
-  sbtdPlan(id, { task_summary: "fix existing behavior", facts: ["existing behavior"] });
+  assert.equal(
+    (await pre(writeSrc(id, `${cwd}/src/foo.ts`), nextAllow)).kind,
+    "ask",
+  );
+  sbtdPlan(id, {
+    task_summary: "fix existing behavior",
+    facts: ["existing behavior"],
+  });
   const denied = await pre(writeSrc(id, `${cwd}/src/foo.ts`), nextAllow);
   assert.equal(denied.kind, "deny");
   assert.match(denied.reason, /kind=legacy/);

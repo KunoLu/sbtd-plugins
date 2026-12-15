@@ -1,11 +1,24 @@
 import { execFile } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { watch } from "node:fs";
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readdir,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import extension from "../src/extension.ts";
+import {
+  needsIsolatedDependencies,
+  probeIsolatedPythonDependencies,
+} from "../src/onboard/dependency-preflight.ts";
 
 const exec = promisify(execFile);
 const roots: string[] = [];
@@ -266,5 +279,136 @@ describe("Feature: 依赖型 Python 入口在执行前隔离预检", () => {
     ).toMatchObject({ block: true });
     expect(await check("cat sbtd_migration.py")).toBeUndefined();
     expect(probes).toBe(0);
+  });
+
+  it("Scenario: v2.2.0 退役/部署/语言工具/外部通知脚本纳入预检且已删除的 sbtd_graft_deployment 不再匹配", () => {
+    expect(needsIsolatedDependencies("python3 sbtd_graft_deployment.py")).toBe(
+      false,
+    );
+    for (const script of [
+      "sbtd_deployment.py",
+      "sbtd_deployment_smoke.py",
+      "sbtd_retirement.py",
+      "sbtd_retirement_paths.py",
+      "sbtd_retirement_permissions.py",
+      "sbtd_launcher_retirement.py",
+      "sbtd_onboard_retirement.py",
+      "sbtd_language_tooling.py",
+      "sbtd_external_notices.py",
+      "sbtd_installer_omp.py",
+      "sbtd_task_sync.py",
+      "sbtd_windows_cleanup_tree.py",
+    ]) {
+      expect(needsIsolatedDependencies(`python3 scripts/${script}`)).toBe(true);
+    }
+  });
+
+  it("Scenario: 缺依赖预检绝不调用 tempfile.gettempdir()，相对 TMPDIR 或不可写目录回退 cwd 时零探测文件写入", async () => {
+    const root = await mkdtemp(join(tmpdir(), "sbtd-preflight-zero-write-"));
+    roots.push(root);
+    const projectDir = join(root, "project");
+    const relTmpDir = join(projectDir, "rel-tmp");
+    const unwritableTmpDir = join(root, "unwritable-tmp");
+    await mkdir(relTmpDir, { recursive: true });
+    await mkdir(unwritableTmpDir, { recursive: true });
+    await exec("python3", [
+      "-B",
+      "-m",
+      "venv",
+      "--without-pip",
+      join(root, "venv"),
+    ]);
+    const python = join(root, "venv/bin/python3");
+
+    // Case 1: TMPDIR points to a writable relative directory inside the project.
+    // If preflight called tempfile.gettempdir(), CPython would create/write/unlink
+    // a probe file inside relTmpDir (mutating its mtime and triggering fs.watch).
+    const relWatchEvents: string[] = [];
+    const relWatcher = watch(relTmpDir, (eventType, filename) => {
+      relWatchEvents.push(`${eventType}:${filename ?? ""}`);
+    });
+    const beforeRelMtime = (await stat(relTmpDir)).mtimeNs;
+    const seenProbes: string[] = [];
+    try {
+      const probeResult = await probeIsolatedPythonDependencies(
+        python,
+        {
+          async exec(command, args, options) {
+            if (args[2] === "-c" && typeof args[3] === "string") {
+              seenProbes.push(args[3]);
+            }
+            const out = await exec(command, [...args], {
+              cwd: options.cwd,
+              env: {
+                PATH: process.env.PATH,
+                PYTHONDONTWRITEBYTECODE: "1",
+                TMPDIR: "./rel-tmp",
+                TEMP: "./rel-tmp",
+                TMP: "./rel-tmp",
+              },
+            });
+            return {
+              stdout: out.stdout,
+              stderr: out.stderr,
+              code: 0,
+              killed: false,
+            };
+          },
+        },
+        projectDir,
+      );
+      expect(probeResult.ok).toBe(false);
+      expect(probeResult.missingPackages).toEqual(missingAll);
+    } finally {
+      relWatcher.close();
+    }
+    expect(seenProbes[0]).not.toContain("tempfile");
+    expect(seenProbes[0]).not.toContain("gettempdir");
+    expect(await readdir(relTmpDir)).toEqual([]);
+    expect((await stat(relTmpDir)).mtimeNs).toBe(beforeRelMtime);
+    expect(relWatchEvents).toEqual([]);
+
+    // Case 2: TMPDIR/TEMP/TMP point to an unwritable directory (forcing
+    // tempfile.gettempdir() to probe fallback/cwd) while projectDir itself is watched.
+    await chmod(unwritableTmpDir, 0o555);
+    const cwdWatchEvents: string[] = [];
+    const cwdWatcher = watch(projectDir, (eventType, filename) => {
+      cwdWatchEvents.push(`${eventType}:${filename ?? ""}`);
+    });
+    const beforeCwdMtime = (await stat(projectDir)).mtimeNs;
+    try {
+      const probeResult = await probeIsolatedPythonDependencies(
+        python,
+        {
+          async exec(command, args, options) {
+            const out = await exec(command, [...args], {
+              cwd: options.cwd,
+              env: {
+                PATH: process.env.PATH,
+                PYTHONDONTWRITEBYTECODE: "1",
+                TMPDIR: unwritableTmpDir,
+                TEMP: unwritableTmpDir,
+                TMP: unwritableTmpDir,
+              },
+            });
+            return {
+              stdout: out.stdout,
+              stderr: out.stderr,
+              code: 0,
+              killed: false,
+            };
+          },
+        },
+        projectDir,
+      );
+      expect(probeResult.ok).toBe(false);
+      expect(probeResult.missingPackages).toEqual(missingAll);
+    } finally {
+      cwdWatcher.close();
+      await chmod(unwritableTmpDir, 0o755);
+    }
+    expect(await readdir(projectDir)).toEqual(["rel-tmp"]);
+    expect((await stat(projectDir)).mtimeNs).toBe(beforeCwdMtime);
+    expect(cwdWatchEvents).toEqual([]);
   });
 });

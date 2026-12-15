@@ -13,7 +13,6 @@ refreshes the manifest digests and third-party notices.
 | `mattpocock/skills` | MIT | `licenses/mattpocock-skills-LICENSE` |
 | `nextlevelbuilder/ui-ux-pro-max-skill` | MIT | `licenses/ui-ux-pro-max-skill-LICENSE` |
 | `DietrichGebert/ponytail` | MIT | `licenses/ponytail-LICENSE` |
-| `mattpocock/skills` | MIT | `licenses/mattpocock-skills-LICENSE` |
 
 ## Retained metadata attribution
 
@@ -21,8 +20,13 @@ refreshes the manifest digests and third-party notices.
 
 - Applies to npm package member (relative to package root): kit/onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/data/phosphor-icons-upstream.json
 - Scope: 1512 metadata records; no SVG assets.
-- Source archive: https://registry.npmjs.org/@phosphor-icons/core/-/core-2.1.1.tgz
-- Source archive SHA256: 313332be6190b724da24107addd781799b48bf76b13963f24501112ffe1baadd
+- Retained notice: onboard/runtime/assets/external-skills/notices/phosphor-core-NOTICE
+- Retained license: onboard/runtime/assets/external-skills/notices/phosphor-core-LICENSE
+
+The metadata in data/phosphor-icons-upstream.json is derived from
+@phosphor-icons/core (https://github.com/phosphor-icons/core).
+Copyright (c) 2023 Phosphor Icons. See phosphor-core-LICENSE.
+This notice applies to that metadata, not to the entire Skill.
 
 MIT License
 

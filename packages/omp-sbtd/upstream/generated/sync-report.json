@@ -4,12 +4,12 @@
   "removed": [],
   "unmapped": [],
   "inputReadSet": {
-    "sourceTreeSha256": "c1fc3f679c375a22c6272de92c3377ac04ea8edb996acd314ea76f73257739b0",
+    "sourceTreeSha256": "22b578ab39e0e72b07460e86c70f2ce948e573ee61f0621f8b58fd9d1016b932",
     "mappingSha256": "3c9a0aac7d9cdebe107604567343c6965cdae1850e12e737c8f7d7458ce4bbc4",
     "overlayDigests": {
-      "AGENTS.project-omp.md": "500a555c35cd85822e12d738389b591cf42f95ec1571562ea1a7e81fad7b2a3c"
+      "AGENTS.project-omp.md": "f98ae7958b2a00ebed2f03dfaf00801aea7d23196e0adb051cc5d26654c2c9e3"
     },
-    "stableManifestSha256": "0dd20aac6c69f3d65f2c748739bdf8ac234992eb610acc25ad1d87925568bf88"
+    "stableManifestSha256": "66bc9e0c9bf0f962b474f89a105079e0e1ef5e764e9653b89c8fdc93da37eda1"
   },
-  "generatedSha256": "de3686e03a49ae2abe9c677f3b520136fc75ab0c6c32adb2ae871ab217b9c2a2"
+  "generatedSha256": "767848e0c55050f9c5b41b88a58a76bbed6a0507189b86897e73a3f7bcf304f8"
 }

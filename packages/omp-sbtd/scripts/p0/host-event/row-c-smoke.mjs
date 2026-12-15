@@ -16,8 +16,8 @@ const metadata = JSON.parse(
     "utf8",
   ),
 );
-assert.equal(metadata.version, "18.11.1");
-const root = await mkdtemp(join(tmpdir(), "row-c-omp-18.11.1-"));
+assert.equal(metadata.version, "19.1.0");
+const root = await mkdtemp(join(tmpdir(), "row-c-omp-19.1.0-"));
 const home = join(root, "home");
 const project = join(root, "project");
 const agent = join(home, ".omp/agent");
@@ -62,7 +62,7 @@ const version = spawnSync(executable, ["--version"], {
   timeout: 30_000,
 });
 assert.equal(version.status, 0, version.stderr);
-assert.equal(version.stdout.trim(), "omp/18.11.1");
+assert.equal(version.stdout.trim(), "omp/19.1.0");
 console.log(
   JSON.stringify({ executable, version: version.stdout.trim(), root }),
 );
@@ -70,7 +70,6 @@ const quote = (value) => `'${value.replaceAll("'", "'\\''")}'`;
 const args = [
   executable,
   "--no-session",
-  "--no-tools",
   "--no-skills",
   "--no-rules",
   "--no-extensions",

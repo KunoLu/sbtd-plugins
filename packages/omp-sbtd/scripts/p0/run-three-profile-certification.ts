@@ -392,16 +392,14 @@ async function provisionCellOmpRuntime(
   homeDir: string,
   ompVersion: string,
 ): Promise<string> {
-  // Era guard: this provisioner still spawns bun, and OMP 18 no longer uses
-  // bun. This slice must never claim 18 compatibility — an 18+ (or
-  // unparsable) target major fails closed here instead of provisioning a
-  // wrong-artifact Host. The non-bun Host provisioner is a separate slice.
+  // Era guard: certify only the supported OMP 19.x major line using the
+  // non-bun npm Host provisioner contract.
   const major = Number.parseInt(ompVersion.split(".")[0] ?? "", 10);
-  if (!Number.isInteger(major) || major >= 18)
+  if (!Number.isInteger(major) || major !== 19)
     throw new P0ValidationError(
       "COMPATIBILITY_CELL_RUNTIME_UNSUPPORTED_MAJOR",
-      `The bun-based Host provisioner cannot provision OMP ${ompVersion}.`,
-      "OMP 18 dropped bun; certifying an 18+ Host requires the new non-bun provisioner contract, which is a separate slice. Keep the cell out-of-range until then.",
+      `The OMP 19.x Host provisioner cannot provision OMP ${ompVersion}.`,
+      "Only OMP 19.x Hosts (>=19.1.0 <20) are supported by this provisioner; keep other majors out-of-range.",
     );
   await mkdir(stageDir, { recursive: true, mode: 0o700 });
   await writeFile(
@@ -418,12 +416,16 @@ async function provisionCellOmpRuntime(
     { encoding: "utf8", mode: 0o600 },
   );
   const exitCode = await new Promise<number | null>((complete) => {
-    const installer = spawn("bun", ["install", "--ignore-scripts"], {
-      cwd: stageDir,
-      env: { PATH: process.env.PATH ?? "", HOME: homeDir },
-      shell: false,
-      stdio: "ignore",
-    });
+    const installer = spawn(
+      "npm",
+      ["install", "--ignore-scripts", "--no-audit", "--no-fund"],
+      {
+        cwd: stageDir,
+        env: { PATH: process.env.PATH ?? "", HOME: homeDir },
+        shell: false,
+        stdio: "ignore",
+      },
+    );
     installer.once("error", () => complete(null));
     installer.once("close", complete);
   });

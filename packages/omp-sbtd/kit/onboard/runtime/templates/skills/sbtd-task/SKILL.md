@@ -9,6 +9,8 @@ Use host-native tools to carry out the user's task. This Skill supplies task rul
 
 ## Route before work
 
+每个工作流节点先按 [状态核对](references/state.md#节点核对与及时记录) 读取 task.md 与实际进度：开始／换会话／恢复、收到审查结论或决定、提交／push／开 PR 前、结束会话前均适用。先追加差异或关闭已解决等待项，再做后续动作；步骤成对记「开始 X」／「完成 X＋验证结果」，写入者与时间不可省略。进展、状态、事件与代码同 commit；多 PR 中间轮次只更新进度，不提前完成或回填上一 PR 的合入信息。
+
 1. Identify the task, authorized project root, branch, and read-only constraints using only necessary reads. An existing task's branch mismatch pauses business and metadata writes: offer its correct worktree, explicitly authorized rebinding, or read-only inspection. "Continue" or choosing a mode does not authorize rebinding.
 2. Mode precedence: the user's current explicit choice; otherwise the same task's confirmed/effective record; otherwise `default` for a genuinely new task. A missing, invalid, or ambiguous old record is not a new task: ask which task or mode to use. Do not choose by mtime. A valid task outranks an old handoff.
 3. Assess fit without implementing first. If another mode is preferable, explain the current mode, recommendation and reason, and the option to keep the current mode; pause substantive work for the user's decision. Upgrades and downgrades use the same confirmation rule. Never infer a mode from output compression, installed tools, task complexity, or an existing task directory.
@@ -41,7 +43,7 @@ A user's explicit PRD, scenarios, tests, report, history or completion-time requ
 
 - Use one writer per responsibility and one controller per validation environment. Native independent review is available; do not automatically dispatch implementation/check roles for every task.
 - Missing nonessential tools, Skills or indexes should not freeze unrelated safe default/lite work. Use actual source, contracts and available tools as alternatives; do not loop on installation or claim unavailable capabilities. Data loss risk, missing authorization and unproven required facts still constrain the affected action in every mode.
-- Graft is optional structural evidence, not complete compiler semantics or business validation. Never use a parent directory as a multi-project entry; aggregate independent authorized-root reads only. Do not enable LLM/cloud enrichment or upload project data. Managed commands require the established privacy and side-effect safeguards; without them use source inspection instead. A stale/empty graph is not proof of no impact.
+- Structural evidence prefers actual source, LSP, and contracts. Use `ast-grep` or `rg` when already available. An empty result or exit 0 is not proof of no impact. Read only an authorized single repository root. Do not upload source, diffs, or author data, and do not enable LLM/cloud enrichment. Do not use a parent directory as a multi-project entry.
 - A real formal validation run obeys the project's report, privacy and evidence contract regardless of mode. Distinguish diagnostics, mocks, local/CI evidence and full-stack proof. Preserve failure reports; a generated report is not a passing test. Use `project-validation` when applicable; do not require unrelated tools merely to fill a report table.
 - Use the simplest correct implementation and protect readability, real seams and security. Do not rewrite third-party mirrors or add an abstraction merely to shorten a function.
 - New task records do not require developer identity. Identity is only needed for a lesson write: ask for it when needed, preserve historical IDs/markers, and never guess a name. Missing identity does not stop unrelated safe default/lite work.

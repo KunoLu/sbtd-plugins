@@ -24,6 +24,7 @@ import {
 } from "../report/index.js";
 import type { RuleDecision, RuleMatch } from "../rules/index.js";
 import {
+  normalizeLegacyWorkflowRouteId,
   type SBTDClassification,
   workflowRouteIds,
 } from "../workflow/index.js";
@@ -228,11 +229,51 @@ export function defaultSessionState(
   };
 }
 
-function migrateDraftSessionState(candidate: unknown): unknown {
-  const record = z.record(z.string(), z.unknown()).safeParse(candidate);
-  if (!record.success || Object.hasOwn(record.data, "stateVersion"))
+function normalizeLegacyPersistedState(candidate: unknown): unknown {
+  if (
+    typeof candidate !== "object" ||
+    candidate === null ||
+    Array.isArray(candidate)
+  )
     return candidate;
-  const parsed = draftSessionStateSchema.safeParse(candidate);
+  const record = candidate as Record<string, unknown>;
+  const normalizedRoute =
+    "route" in record
+      ? normalizeLegacyWorkflowRouteId(record.route)
+      : undefined;
+  const rawClassification = record.classification;
+  let normalizedClassification = rawClassification;
+  let classificationChanged = false;
+  if (
+    typeof rawClassification === "object" &&
+    rawClassification !== null &&
+    !Array.isArray(rawClassification) &&
+    "route" in rawClassification
+  ) {
+    const classRecord = rawClassification as Record<string, unknown>;
+    const nextClassRoute = normalizeLegacyWorkflowRouteId(classRecord.route);
+    if (nextClassRoute !== classRecord.route) {
+      normalizedClassification = { ...classRecord, route: nextClassRoute };
+      classificationChanged = true;
+    }
+  }
+  const routeChanged = "route" in record && normalizedRoute !== record.route;
+  if (!routeChanged && !classificationChanged) return candidate;
+  return {
+    ...record,
+    ...(routeChanged ? { route: normalizedRoute } : {}),
+    ...(classificationChanged
+      ? { classification: normalizedClassification }
+      : {}),
+  };
+}
+
+function migrateDraftSessionState(candidate: unknown): unknown {
+  const normalized = normalizeLegacyPersistedState(candidate);
+  const record = z.record(z.string(), z.unknown()).safeParse(normalized);
+  if (!record.success || Object.hasOwn(record.data, "stateVersion"))
+    return normalized;
+  const parsed = draftSessionStateSchema.safeParse(normalized);
   if (
     !parsed.success ||
     (parsed.data.enabled === undefined &&
@@ -240,7 +281,7 @@ function migrateDraftSessionState(candidate: unknown): unknown {
       parsed.data.runtimeMode === undefined &&
       parsed.data.policyProfile === undefined)
   )
-    return candidate;
+    return normalized;
   const runtimeCandidates = [
     parsed.data.runtimeMode,
     parsed.data.enabled === undefined

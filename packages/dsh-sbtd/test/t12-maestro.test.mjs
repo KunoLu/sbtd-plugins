@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  FORBIDDEN_MODEL_KEYS,
   defaultDetectCli,
   defaultDetectDevice,
   defaultDetectJava,
+  FORBIDDEN_MODEL_KEYS,
   modelSchemaForbidsTrustHandles,
   pickModelInput,
   preflight,
@@ -124,10 +124,7 @@ test("preflight: missing-device guidance points at Booted/adb; only cloud is dec
     noPlatform.guidance,
     /declare deviceClass=cloud\|sim\|emulator\|usb/,
   );
-  assert.doesNotMatch(
-    noPlatform.guidance,
-    /declare deviceClass=sim/,
-  );
+  assert.doesNotMatch(noPlatform.guidance, /declare deviceClass=sim/);
 
   const ios = await preflight(
     okProbes({
@@ -137,7 +134,10 @@ test("preflight: missing-device guidance points at Booted/adb; only cloud is dec
     }),
   );
   assert.match(ios.guidance, /Booted/i);
-  assert.doesNotMatch(ios.guidance, /declare deviceClass=cloud\|sim\|emulator\|usb/);
+  assert.doesNotMatch(
+    ios.guidance,
+    /declare deviceClass=cloud\|sim\|emulator\|usb/,
+  );
 
   const android = await preflight(
     okProbes({

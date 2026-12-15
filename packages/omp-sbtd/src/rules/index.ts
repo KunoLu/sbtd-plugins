@@ -21,12 +21,13 @@ export interface RuleEvaluationFacts {
     | "contract-backed"
     | "mock-backed"
     | "app-mocked";
-  readonly gitnexusReady?: boolean;
   readonly maestroJava17?: boolean;
   readonly installingDependency?: boolean;
   readonly installApproved?: boolean;
   readonly secretRead?: boolean;
   readonly secretReadApproved?: boolean;
+  readonly externalTransfer?: boolean;
+  readonly externalTransferApproved?: boolean;
   readonly policyProfile?: PolicyProfile;
   readonly reportingTestUsingRtk?: boolean;
   readonly rtkSideEffectsVerified?: boolean;
@@ -36,15 +37,14 @@ export interface RuleEvaluationFacts {
 
 export interface RuleSpec {
   readonly id:
-    | "no-trellis-init-outside-onboard"
     | "bdd-required-for-visible-behavior"
     | "book-gate-before-edit"
     | "report-artifact-required"
     | "mock-is-not-full-stack"
-    | "gitnexus-requires-mcp-and-index"
     | "maestro-requires-java17"
     | "secret-read-guard"
     | "install-requires-approval"
+    | "external-transfer-requires-approval"
     | "rtk-is-not-test-runner"
     | "release-gate-before-complete";
   readonly decision: Exclude<RuleDecisionKind, "allow">;
@@ -73,24 +73,7 @@ export interface RuleDecision {
   readonly matches?: readonly RuleMatch[];
 }
 
-const isTrellisInit = (command: string | undefined): boolean =>
-  /^\s*trellis\s+init(?:\s|$)/.test(command ?? "");
-
 export const ruleRegistry: readonly RuleSpec[] = [
-  {
-    id: "no-trellis-init-outside-onboard",
-    decision: "block-tool",
-    configurable: false,
-    enabled: true,
-    applies: (facts) =>
-      facts.action === "tool" &&
-      facts.insideOnboard !== true &&
-      isTrellisInit(facts.toolCommand),
-    reason:
-      "Trellis initialization is only permitted through the approved Onboard workflow.",
-    recovery:
-      "Use /sbtd onboard plan, then confirm the generated Onboard action.",
-  },
   {
     id: "bdd-required-for-visible-behavior",
     decision: "block-delivery",
@@ -156,18 +139,6 @@ export const ruleRegistry: readonly RuleSpec[] = [
     recovery: "Report the actual E2E mode or run the complete real chain.",
   },
   {
-    id: "gitnexus-requires-mcp-and-index",
-    decision: "block-stage",
-    configurable: false,
-    enabled: true,
-    applies: (facts) =>
-      facts.action === "stage" && facts.gitnexusReady === false,
-    reason:
-      "GitNexus evidence requires both a callable MCP and a current index.",
-    recovery:
-      "Restore the current GitNexus index or omit GitNexus from this route's evidence.",
-  },
-  {
     id: "maestro-requires-java17",
     decision: "block-stage",
     configurable: false,
@@ -217,6 +188,20 @@ export const ruleRegistry: readonly RuleSpec[] = [
     reason: "Dependency and global installation requires explicit approval.",
     recovery:
       "Present the installation plan and obtain approval before installing.",
+  },
+  {
+    id: "external-transfer-requires-approval",
+    decision: "block-tool",
+    configurable: false,
+    enabled: true,
+    applies: (facts) =>
+      facts.action === "tool" &&
+      facts.externalTransfer === true &&
+      facts.externalTransferApproved !== true,
+    reason:
+      "Native provider search (find) transfers candidate workspace snippets externally and requires explicit external-transfer authorization.",
+    recovery:
+      "Obtain explicit external-transfer approval for this call or use local-only grep/glob/ast_grep search.",
   },
 ] as const;
 

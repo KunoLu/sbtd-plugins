@@ -138,6 +138,18 @@ const planCompletion = (body) => {
       args: JSON.stringify({ value: "plain" }),
       id: `call_spike_${completionCount}`,
     };
+  if (
+    messages.some((m) => {
+      const content =
+        typeof m?.content === "string"
+          ? m.content
+          : Array.isArray(m?.content)
+            ? m.content.map((c) => c?.text ?? "").join("\n")
+            : "";
+      return /\b## Goal\b|handoff/i.test(content);
+    })
+  )
+    return { text: "## Goal\nSPIKE_HANDOFF_OK\n" };
   return { text: "SPIKE_OK" };
 };
 
@@ -335,7 +347,8 @@ const child = spawn(
     "rpc-ui",
     "--cwd",
     PROJECT_DIR,
-    "--no-tools",
+    "--no-extensions",
+    "--no-lsp",
     "--no-skills",
     "--no-rules",
     "--no-pty",
@@ -401,13 +414,13 @@ const failAll = (error) => {
   for (const w of terminalWaiters.splice(0)) w.reject(error);
 };
 
+let childClosedError;
 child.on("close", (code, signal) => {
   dlog({ kind: "child_close", code, signal });
-  failAll(
-    new Error(
-      `omp closed early code=${code} signal=${signal} stderr=${sanitizeStderr(stderrTail.slice(-800))}`,
-    ),
+  childClosedError = new Error(
+    `omp closed early code=${code} signal=${signal} stderr=${sanitizeStderr(stderrTail.slice(-800))}`,
   );
+  failAll(childClosedError);
 });
 
 const send = (obj) => child.stdin.write(`${JSON.stringify(obj)}\n`);
@@ -531,6 +544,7 @@ child.stdout.on("data", (chunk) => {
 const waitReady = async (timeoutMs = 30_000) => {
   const start = Date.now();
   while (!ready) {
+    if (childClosedError !== undefined) throw childClosedError;
     if (Date.now() - start > timeoutMs)
       throw new Error(
         `omp did not become ready; stderr=${sanitizeStderr(stderrTail.slice(-1200))}`,

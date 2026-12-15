@@ -3,8 +3,8 @@
 # Usage: sync-manuals.sh [SOURCE]
 set -euo pipefail
 
-PINNED_REVISION="3c835303c23d59d3157ca84121a92f1bd87d4997"
-PINNED_VERSION="2.1.0"
+PINNED_REVISION="170dc77a44b4064defbe1d220d65bec926960d26"
+PINNED_VERSION="2.2.0"
 SOURCE_REPO="https://github.com/KunoLu/640-skills.git"
 SOURCE_ID="KunoLu/640-skills"
 

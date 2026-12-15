@@ -4,14 +4,14 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { apply, inject, name } from "../dist/index.js";
+import { FORBIDDEN_MODEL_KEYS as MAESTRO_FORBIDDEN } from "../dist/backends/maestro.js";
 import {
   executeSbtdCommand,
   FORBIDDEN_MODEL_KEYS,
   parseSbtdArgv,
   runSbtdCommand,
 } from "../dist/commands/sbtd.js";
-import { FORBIDDEN_MODEL_KEYS as MAESTRO_FORBIDDEN } from "../dist/backends/maestro.js";
+import { apply, inject, name } from "../dist/index.js";
 import { getSession, serialize } from "../dist/state.js";
 
 const pkgRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -45,7 +45,10 @@ test("apply 注册人类 sbtd 命令且不注册同名模型 tool", () => {
   assert.equal(commands[0].name, "sbtd");
   assert.equal(typeof commands[0].handler, "function");
   assert.equal(tools.length, 9);
-  assert.equal(tools.some((t) => t.name === "sbtd"), false);
+  assert.equal(
+    tools.some((t) => t.name === "sbtd"),
+    false,
+  );
 });
 
 test("空会话裸 /sbtd 只读 no-plan 且给出 maestro missing", async () => {
@@ -87,10 +90,7 @@ test("/sbtd plan 只查看会话 plan 不创建", async () => {
   assert.doesNotMatch(planOut, /maestro missing/);
   // R3 Q4 A：仅 /sbtd status 显示模式层，plan 视图不带
   assert.doesNotMatch(planOut, /workflowMode/);
-  const src = readFileSync(
-    join(pkgRoot, "src/commands/sbtd.ts"),
-    "utf8",
-  );
+  const src = readFileSync(join(pkgRoot, "src/commands/sbtd.ts"), "utf8");
   assert.doesNotMatch(src, /sbtdPlan/);
 });
 
@@ -114,10 +114,7 @@ test("/sbtd maestro 复用 T12 preflight 且不静默安装", async () => {
   assert.match(out, /maestro preflight: blocked/);
   assert.match(out, /missing: java/);
   assert.match(out, /install Java 17\+ after approval/);
-  const src = readFileSync(
-    join(pkgRoot, "src/commands/sbtd.ts"),
-    "utf8",
-  );
+  const src = readFileSync(join(pkgRoot, "src/commands/sbtd.ts"), "utf8");
   assert.doesNotMatch(src, /spawn\(.*maestro/);
   assert.doesNotMatch(src, /sdkmanager/);
   assert.doesNotMatch(src, /brew install/);
@@ -244,10 +241,7 @@ test("Q4A trust handles use canonical FORBIDDEN_MODEL_KEYS from maestro", () => 
   const src = readFileSync(join(pkgRoot, "src/commands/sbtd.ts"), "utf8");
   assert.doesNotMatch(src, /FORBIDDEN_COMMAND_KEYS/);
   assert.match(src, /FORBIDDEN_MODEL_KEYS/);
-  assert.doesNotMatch(
-    src,
-    /\[\s*"cwd"\s*,\s*"mcp"\s*,\s*"runRefresh"/,
-  );
+  assert.doesNotMatch(src, /\[\s*"cwd"\s*,\s*"mcp"\s*,\s*"runRefresh"/);
 });
 
 test("t15 node:test titles mirror feature Scenario titles", () => {
@@ -267,7 +261,10 @@ test("t15 node:test titles mirror feature Scenario titles", () => {
   ];
   for (const title of scenarioTitles) {
     assert.match(feature, new RegExp(`Scenario: ${title}`));
-    assert.match(testSrc, new RegExp(`test\\("${title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"`));
+    assert.match(
+      testSrc,
+      new RegExp(`test\\("${title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"`),
+    );
   }
 });
 
