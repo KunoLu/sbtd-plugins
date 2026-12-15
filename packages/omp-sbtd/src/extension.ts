@@ -1776,19 +1776,15 @@ export default function extension(
     if (!activeInRegistry) return false;
     const getActiveTools = (pi as { readonly getActiveTools?: unknown })
       .getActiveTools;
-    if (typeof getActiveTools === "function") {
-      let activeToolNames: unknown;
-      try {
-        activeToolNames = (getActiveTools as () => unknown)();
-      } catch {
-        return false;
-      }
-      if (
-        !Array.isArray(activeToolNames) ||
-        !activeToolNames.includes("find")
-      ) {
-        return false;
-      }
+    if (typeof getActiveTools !== "function") return false;
+    let activeToolNames: unknown;
+    try {
+      activeToolNames = (getActiveTools as () => unknown)();
+    } catch {
+      return false;
+    }
+    if (!Array.isArray(activeToolNames) || !activeToolNames.includes("find")) {
+      return false;
     }
     return true;
   };

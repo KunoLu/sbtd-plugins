@@ -439,27 +439,39 @@ export function resolveOmpFindSearchScope(
     // `path.win32.isAbsolute` is true, leaving the OS to resolve them against
     // the process current drive rather than session `cwd`'s drive
     // (`internal-urls/url-filesystem.ts:408-418,795-797`). Fail closed and
-    // require an explicit fully-qualified path (e.g. `D:\foo`).
-    const isRootRelative =
-      (driveAliased.startsWith("\\") || driveAliased.startsWith("/")) &&
-      !driveAliased.startsWith("\\\\") &&
-      !driveAliased.startsWith("//");
-    if (isRootRelative) {
-      return {
-        ok: false,
-        reason:
-          "Windows drive-less root-relative path resolves against the process current drive rather than session cwd; pass an explicit fully-qualified path (e.g. D:\\path)",
-      };
-    }
-    if (
-      (driveAliased.startsWith("\\\\") || driveAliased.startsWith("//")) &&
-      !/^(?:\\\\|\/\/)[^\\/]+[\\/][^\\/]+/.test(driveAliased)
-    ) {
-      return {
-        ok: false,
-        reason:
-          "Windows UNC path must specify both server and share (e.g. \\\\server\\share\\path)",
-      };
+    // require an explicit fully-qualified path (e.g. `D:\foo`) or a complete
+    // ordinary UNC path (`\\server\share\...`).
+    if (/^[\\/]/.test(driveAliased)) {
+      const hasUncPrefix = /^[\\/]{2}(?![\\/])/.test(driveAliased);
+      if (!hasUncPrefix) {
+        return {
+          ok: false,
+          reason:
+            "Windows drive-less root-relative path resolves against the process current drive rather than session cwd; pass an explicit fully-qualified path (e.g. D:\\path)",
+        };
+      }
+      const winNormalized = win32Path.normalize(driveAliased);
+      if (WINDOWS_UNRESOLVED_DEVICE_PREFIX.test(winNormalized)) {
+        return {
+          ok: false,
+          reason:
+            "Windows device/volume namespace path cannot be resolved to a consistent scope",
+        };
+      }
+      const uncMatch = /^\\\\([^\\]+)\\([^\\]+)/.exec(winNormalized);
+      if (
+        uncMatch === null ||
+        uncMatch[1] === "." ||
+        uncMatch[1] === ".." ||
+        uncMatch[2] === "." ||
+        uncMatch[2] === ".."
+      ) {
+        return {
+          ok: false,
+          reason:
+            "Windows UNC path must specify both server and share (e.g. \\\\server\\share\\path)",
+        };
+      }
     }
   }
 

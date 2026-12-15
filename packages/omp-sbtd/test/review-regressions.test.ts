@@ -1,6 +1,6 @@
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { resolve, sep } from "node:path";
+import { resolve, sep, win32 as win32Path } from "node:path";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import extension from "../src/extension.ts";
@@ -1546,6 +1546,114 @@ describe("Feature: SBTD 运行时工作流与门禁", () => {
     expect(staleConfirmCalled).toBe(0);
     activeToolNames = ["find"];
 
+    // 2c-ii: `getActiveTools` missing, non-callable, throwing, or returning a
+    // non-array MUST fail closed (never bypass the active-tool check).
+    for (const activeToolsCase of [
+      { label: "missing", hasProp: false, value: undefined },
+      { label: "non-callable-null", hasProp: true, value: null },
+      { label: "non-callable-array", hasProp: true, value: ["find"] },
+      {
+        label: "throws",
+        hasProp: true,
+        value: () => {
+          throw new Error("active tools unavailable");
+        },
+      },
+      { label: "returns-non-array", hasProp: true, value: () => "find" },
+    ]) {
+      const badActiveEntries: unknown[] = [
+        { customType: SBTD_STATE_CUSTOM_TYPE, data: managedState() },
+      ];
+      const badActiveEvents = new Map<
+        string,
+        (event: unknown, ctx: unknown) => Promise<unknown>
+      >();
+      const badActiveLiveTools: Record<string, unknown>[] = [
+        {
+          name: "find",
+          sourceInfo: { source: "builtin", path: "<builtin:find>" },
+        },
+      ];
+      let badActiveWrapper:
+        | { readonly approval?: (args: unknown, ctx?: unknown) => unknown }
+        | undefined;
+      extension({
+        zod: z,
+        registerCommand() {},
+        registerTool(tool: {
+          readonly name: string;
+          readonly parameters: unknown;
+          readonly approval?: (args: unknown, ctx?: unknown) => unknown;
+        }) {
+          if (tool.name === "find") badActiveWrapper = tool;
+          const idx = badActiveLiveTools.findIndex(
+            (entry) => entry.name === tool.name,
+          );
+          const nextInfo = {
+            name: tool.name,
+            parameters: tool.parameters,
+            sourceInfo: { source: "extension", path: "/ext/omp-sbtd.js" },
+          };
+          if (idx >= 0) badActiveLiveTools[idx] = nextInfo;
+          else badActiveLiveTools.push(nextInfo);
+        },
+        getAllTools: () => badActiveLiveTools,
+        ...(activeToolsCase.hasProp
+          ? { getActiveTools: activeToolsCase.value }
+          : {}),
+        on(
+          name: string,
+          handler: (event: unknown, ctx: unknown) => Promise<unknown>,
+        ) {
+          badActiveEvents.set(name, handler);
+        },
+        appendEntry(customType: string, data: unknown) {
+          badActiveEntries.push({ customType, data });
+        },
+        async exec() {
+          return { code: 0, killed: false, stderr: "", stdout: "" };
+        },
+      } as never);
+      let badActiveConfirmCalled = 0;
+      const badActiveCtx = {
+        cwd: "/project/app",
+        hasUI: true,
+        ui: {
+          async confirm() {
+            badActiveConfirmCalled += 1;
+            return true;
+          },
+          notify() {},
+        },
+        sessionManager: {
+          getSessionId: () => `find-bad-active-${activeToolsCase.label}`,
+          getBranch: () => badActiveEntries,
+        },
+      };
+      await badActiveEvents.get("session_start")?.(
+        fillHostEvent("session_start", undefined),
+        badActiveCtx,
+      );
+      badActiveEntries.push({
+        customType: SBTD_STATE_CUSTOM_TYPE,
+        data: managedState(),
+      });
+      const callEvent = fillHostEvent("tool_call", {
+        toolCallId: `find-bad-active-call-${activeToolsCase.label}`,
+        toolName: "find",
+        input: { query: "Locate auth", grep_keywords: ["auth"], path: "src" },
+      });
+      badActiveWrapper?.approval?.(callEvent.input);
+      await expect(
+        badActiveEvents.get("tool_call")?.(callEvent, badActiveCtx),
+        activeToolsCase.label,
+      ).resolves.toMatchObject({
+        block: true,
+        reason: expect.stringContaining("pre-execution verification wrapper"),
+      });
+      expect(badActiveConfirmCalled, activeToolsCase.label).toBe(0);
+    }
+
     // 2d: Wrapper is active and bound to the dispatched call, then gets evicted
     // while awaiting interactive confirm -> post-confirm re-check fails closed!
     const evictedMidConfirmCtx = {
@@ -1765,6 +1873,7 @@ describe("Feature: SBTD 运行时工作流与门禁", () => {
           else liveTools.push(nextInfo);
         },
         getAllTools: () => liveTools,
+        getActiveTools: () => ["find"],
         on(
           name: string,
           handler: (event: unknown, ctx: unknown) => Promise<unknown>,
@@ -1999,6 +2108,31 @@ describe("Feature: SBTD 运行时工作流与门禁", () => {
       resolvedTarget: "D:\\repo\\src",
       display: "D:\\repo\\src",
     });
+    // Bare `/` preserves OMP workspace root alias semantics on Windows too.
+    expect(
+      resolveOmpFindSearchScope({ path: "/" }, "D:\\repo", winOpts),
+    ).toEqual({
+      ok: true,
+      resolvedTarget: "D:\\repo",
+      display: 'D:\\repo (entire workspace — root alias from "/")',
+    });
+    // Complete ordinary UNC paths with mixed leading separators or repeated
+    // server/share separators align with `path.win32.normalize`.
+    for (const uncPath of [
+      "/\\server\\share\\src",
+      "\\\\server\\\\share\\src",
+      "\\/server/share/src",
+    ]) {
+      const normalized = win32Path.normalize(uncPath);
+      expect(
+        resolveOmpFindSearchScope({ path: uncPath }, "D:\\repo", winOpts),
+        uncPath,
+      ).toMatchObject({
+        ok: true,
+        resolvedTarget: normalized,
+      });
+      expect(normalized).toBe("\\\\server\\share\\src");
+    }
     for (const badCase of [
       {
         label: "win32-root-relative-backslash-cross-drive",
@@ -2037,9 +2171,45 @@ describe("Feature: SBTD 运行时工作流与门禁", () => {
         opts: winOpts,
       },
       {
+        label: "win32-incomplete-unc-trailing-slash",
+        input: { path: "\\\\fileserver\\" },
+        cwd: "D:\\repo",
+        opts: winOpts,
+      },
+      {
+        label: "win32-incomplete-unc-mixed",
+        input: { path: "/\\fileserver" },
+        cwd: "D:\\repo",
+        opts: winOpts,
+      },
+      {
+        label: "win32-triple-separator-not-unc",
+        input: { path: "\\\\\\server\\share" },
+        cwd: "D:\\repo",
+        opts: winOpts,
+      },
+      {
         label: "win32-volume-namespace",
         input: { path: "\\\\?\\Volume{01234567}\\dir" },
         cwd: "C:\\repo",
+        opts: winOpts,
+      },
+      {
+        label: "win32-device-namespace-dot",
+        input: { path: "\\\\.\\pipe\\foo" },
+        cwd: "D:\\repo",
+        opts: winOpts,
+      },
+      {
+        label: "win32-device-namespace-mixed-question",
+        input: { path: "/\\?\\Volume{01234567}\\dir" },
+        cwd: "D:\\repo",
+        opts: winOpts,
+      },
+      {
+        label: "win32-device-namespace-mixed-dot",
+        input: { path: "/\\.\\pipe\\foo" },
+        cwd: "D:\\repo",
         opts: winOpts,
       },
       {
