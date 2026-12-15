@@ -1,44 +1,43 @@
 # dsh-sbtd Frontend Guidelines
 
 > Reshaped layer: this package has **no UI**. "Frontend" here means the **host-facing contract
-> surface**: the cordis-style plugin exports and the bundle patch the DSH host consumes. Everything
-> else about the (stub) package lives in [../backend/](../backend/index.md).
+> surface**: the Cordis plugin exports, bundle patch, compatibility range, and host smoke harness
+> consumed by `@deepseek-ai/dsh`. Everything else about the package lives in [../backend/](../backend/index.md).
 
 ---
 
 ## Overview
 
-The entire host-facing surface today:
+The host-facing surface of `@kunolu/dsh-sbtd`:
 
 | Surface | File |
 |---|---|
 | Plugin contract exports (`name`, `inject`, `apply`) | `packages/dsh-sbtd/src/index.ts` |
-| Bundle patch | `packages/dsh-sbtd/cordis.patch.yml` |
-| Patch locator key | `package.json` → `"dsh": { "bundle": { "patch": "./cordis.patch.yml" } }` |
+| Bundle patch (`insert { id: sbtd, name: "@kunolu/dsh-sbtd" }`) | `packages/dsh-sbtd/cordis.patch.yml` |
+| Patch locator and host range (`peerDependencies`, `engines.dsh`, `dsh.bundle.patch`) | `packages/dsh-sbtd/package.json` |
+| Shared packed-tarball registration smoke | `.github/workflows/scripts/dsh-host-register-smoke.mjs` |
+| Pinned dev-host schema and pre-step test | `packages/dsh-sbtd/test/fu4-host-schema.test.mjs` |
 
-The package is a stub (see `README.md`: "当前仅为 stub，尚未实现 tools / hooks。目标宿主：
-dsh@0.1.0-rc.7。"). The stub comment names the planned surface: `sbtd_*` tools, hooks, and "the
-short section".
+Supported host range: `>=0.2.0-rc.2 <0.4.0-0` (REQUIRED host-compat matrix: `0.2.0-rc.2`, `0.2.1-rc.2`, `0.3.0-rc.1`; dev pin: `@deepseek-ai/dsh@0.3.0-rc.1`).
 
 ## Guidelines Index
 
 | Guide | Description |
 |-------|-------------|
-| [Host Contract](./host-contract.md) | The cordis plugin shape and patch file rules |
+| [Host Contract](./host-contract.md) | Cordis plugin shape, patch rules, and 0.2.x / 0.3.0-rc.1 host wiring |
 
 ---
 
 ## Pre-Development Checklist
 
-- [ ] Changes to the host-facing surface keep the three exports and the patch file consistent with
-  each other and with `package.json#dsh.bundle.patch`.
-- [ ] When `sbtd_*` tools/hooks land, their user-visible behavior gets `.feature` scenarios first,
-  following the sibling convention (`packages/omp-sbtd/features/`).
+- [ ] Keep `src/index.ts` (`name`, `inject`, `apply`), `cordis.patch.yml`, `package.json#dsh.bundle.patch`, `peerDependencies["@deepseek-ai/dsh"]`, and `engines.dsh` aligned.
+- [ ] Keep `output.schema` free of JSON Schema `type` arrays so DSH `ToolRuntime` accepts registration across supported hosts.
+- [ ] Keep pre-step notices on V4 source kind `"dsh-sbtd"` (recognizing legacy `"plugin:dsh-sbtd"`) and preserve `startsRequestSeries`.
 
 ## Quality Check
 
-- [ ] `pnpm --filter @kunolu/dsh-sbtd lint` / `typecheck` / `build` pass.
-- [ ] The package remains `"private": true`; nothing here is published.
+- [ ] `pnpm --filter @kunolu/dsh-sbtd lint`, `typecheck`, `build`, and `test` pass (including `fu4-host-schema.test.mjs`).
+- [ ] Packed tarball contains `package/dist/index.js` and passes `.github/workflows/scripts/dsh-host-register-smoke.mjs` against `@deepseek-ai/dsh@0.3.0-rc.1`.
 
 ---
 

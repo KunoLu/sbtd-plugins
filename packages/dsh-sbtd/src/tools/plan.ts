@@ -76,32 +76,6 @@ export type PlanToolDefinition = {
 export type ToolsHost = {
   tools: {
     register: (definition: { name: string }) => unknown;
-    /** Optional: list registered tool schemas (production ToolRuntime.schemas). */
-    schemas?: (scope?: unknown) => Array<{ name: string }>;
-    /**
-     * Optional: execute a registered tool (production ToolRuntime.execute).
-     * Used only as a host-owned MCP bridge for Graft — never model-controlled.
-     */
-    execute?: (exec: {
-      callId: string;
-      name: string;
-      arguments: unknown;
-      signal: AbortSignal;
-      /** Outer agent — required under code presentation so nested MCP resolves in agent scope. */
-      agent?: { id?: string };
-      /**
-       * Outer execution token as parent: under mode=code, only parented sub-dispatches
-       * may call native tool names (else UNKNOWN_TOOL). See DSH ToolExecutionInput.parent.
-       */
-      parent?: symbol;
-      /** Propagate root model call id for nested MCP dispatch. */
-      rootCallId?: string;
-    }) => Promise<{
-      isError: boolean;
-      value?: unknown;
-      content?: unknown;
-      error?: { message?: string };
-    }>;
   };
 };
 

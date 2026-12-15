@@ -4,17 +4,20 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
-  readFileSync,
   readdirSync,
+  readFileSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { apply, inject, name, SBTD_LESSONS_TOOL_NAME } from "../dist/index.js";
 import {
   createLessonsTool,
+  LEGACY_LESSON_EVENTS,
   LESSON_EVENTS,
   LESSON_INTENTS,
   modelSchemaForbidsTrustHandles,
@@ -130,13 +133,17 @@ test("Q4A: model schema forbids cwd/mcp/runRefresh/serverName/toolNames", () => 
   assert.deepEqual(tool.parameters.required, ["intent"]);
   assert.equal(tool.parameters.additionalProperties, false);
   assert.deepEqual(props.intent.enum, [...LESSON_INTENTS]);
-  assert.deepEqual(props.event.enum, [...LESSON_EVENTS]);
+  assert.deepEqual(props.event.enum, [
+    ...LESSON_EVENTS,
+    ...LEGACY_LESSON_EVENTS,
+  ]);
 });
 
 test("Q4A: pickLessonsInput rejects T10 trust keys", () => {
   for (const key of ["cwd", "mcp", "runRefresh", "serverName", "toolNames"]) {
     assert.throws(
-      () => pickLessonsInput({ intent: "record", event: "bug-fix", [key]: "x" }),
+      () =>
+        pickLessonsInput({ intent: "record", event: "bug-fix", [key]: "x" }),
       /forbids trust handle/,
     );
   }
@@ -391,7 +398,11 @@ test("Q6A: match/read does not enumerate topics/archive (decoy ignored)", () => 
 | LESSON-20260101-bug-fix | bug-fix | when fail | indexed only | topics/bug-fix.md#LESSON-20260101-bug-fix |
 `,
   );
-  writeFileSync(layeredTopicPath(root, "bug-fix"), LEGACY_TRELLIS_TOPIC, "utf8");
+  writeFileSync(
+    layeredTopicPath(root, "bug-fix"),
+    LEGACY_TRELLIS_TOPIC,
+    "utf8",
+  );
   writeFileSync(
     layeredTopicPath(root, "secret"),
     "# secret decoy\n\nnot in index\n",
@@ -424,7 +435,7 @@ test("Q6A: match/read does not enumerate topics/archive (decoy ignored)", () => 
 
   const miss = sbtdLessons(
     "s1",
-    { intent: "match", event: "graft-mismatch" },
+    { intent: "match", event: "structural-mismatch" },
     { cwd: root },
   );
   assert.equal(miss.status, "not-found");
@@ -439,27 +450,321 @@ test("Q6A: lessons.ts never imports readdirSync or deleted backends (no topic wa
   assert.doesNotMatch(src, /readdirSync/);
   assert.doesNotMatch(src, /backends\/gitnexus/);
   assert.doesNotMatch(src, /backends\/trellis/);
-  assert.doesNotMatch(src, /from\s+["'].*(?:gitnexus|trellis)\.js["']/i);
+  assert.doesNotMatch(src, /backends\/graft/);
+  assert.doesNotMatch(src, /from\s+["'].*(?:gitnexus|trellis|graft)\.js["']/i);
 });
 
-test("graft-mismatch record writes a layered topic file", () => {
-  const root = fixtureRoot("graft-event");
+test("structural-mismatch record writes a layered topic file", () => {
+  const root = fixtureRoot("structural-event");
   plantDeveloper(root);
   const result = sbtdLessons(
     "s1",
     {
       intent: "record",
-      event: "graft-mismatch",
+      event: "structural-mismatch",
       summary: "impact under-reported",
     },
     { cwd: root },
   );
   assert.equal(result.ok, true);
   assert.equal(result.status, "recorded");
-  assert.ok(existsSync(layeredTopicPath(root, "graft-mismatch")));
+  assert.ok(existsSync(layeredTopicPath(root, "structural-mismatch")));
   assert.match(
-    readFileSync(layeredTopicPath(root, "graft-mismatch"), "utf8"),
+    readFileSync(layeredTopicPath(root, "structural-mismatch"), "utf8"),
     /impact under-reported/,
+  );
+});
+
+test("retired graft-mismatch is refused on record with no write, but readable on match/read", () => {
+  const root = fixtureRoot("legacy-graft-event");
+  plantDeveloper(root);
+
+  const refused = sbtdLessons(
+    "s1",
+    {
+      intent: "record",
+      event: "graft-mismatch",
+      summary: "should not write",
+    },
+    { cwd: root },
+  );
+  assert.equal(refused.ok, false);
+  assert.equal(refused.status, "skipped");
+  assert.equal(refused.kind, "ordinary-or-unknown");
+  assert.equal(refused.mutation, "none");
+  assert.match(refused.note ?? "", /structural-mismatch/);
+  assert.equal(existsSync(layeredIndexPath(root)), false);
+
+  // Seed historical layered graft-mismatch record
+  mkdirSync(join(root, "docs", "lessons", "topics"), { recursive: true });
+  writeFileSync(
+    layeredIndexPath(root),
+    [
+      "# Lessons index",
+      "",
+      "<!-- lessons:alice:start -->",
+      "| id | tags | read_when | summary | detail |",
+      "| --- | --- | --- | --- | --- |",
+      "| LESSON-20261019-alice-graft-mismatch | graft-mismatch, legacy | | old graft gap | topics/graft-mismatch.md#LESSON-20261019-alice-graft-mismatch |",
+      "<!-- lessons:alice:end -->",
+      "",
+    ].join("\n"),
+    "utf8",
+  );
+  writeFileSync(
+    layeredTopicPath(root, "graft-mismatch"),
+    [
+      "<!-- lessons:alice:start -->",
+      "## LESSON-20261019-alice-graft-mismatch",
+      "",
+      "**event:** graft-mismatch",
+      "**topic:** graft-mismatch",
+      "**summary:** old graft gap",
+      "**tags:** legacy",
+      "<!-- lessons:alice:end -->",
+      "",
+    ].join("\n"),
+    "utf8",
+  );
+
+  // Direct historical match & read by graft-mismatch
+  const matchLegacy = sbtdLessons(
+    "s1",
+    { intent: "match", event: "graft-mismatch" },
+    { cwd: root },
+  );
+  assert.equal(matchLegacy.ok, true);
+  assert.equal(matchLegacy.status, "matched");
+  assert.equal(matchLegacy.hits.length, 1);
+  assert.equal(matchLegacy.hits[0].id, "LESSON-20261019-alice-graft-mismatch");
+
+  const readLegacy = sbtdLessons(
+    "s1",
+    { intent: "read", event: "graft-mismatch" },
+    { cwd: root },
+  );
+  assert.equal(readLegacy.ok, true);
+  assert.equal(readLegacy.status, "read");
+  assert.match(readLegacy.hits[0].body ?? "", /old graft gap/);
+
+  // Querying by new structural-mismatch also surfaces historical graft-mismatch entries
+  const matchViaNew = sbtdLessons(
+    "s1",
+    { intent: "match", event: "structural-mismatch" },
+    { cwd: root },
+  );
+  assert.equal(matchViaNew.ok, true);
+  assert.equal(matchViaNew.status, "matched");
+  assert.equal(matchViaNew.hits.length, 1);
+  assert.equal(matchViaNew.hits[0].id, "LESSON-20261019-alice-graft-mismatch");
+
+  // Historical flat short-entry file with **event:** graft-mismatch also parses cleanly
+  const flatRoot = fixtureRoot("legacy-graft-flat");
+  mkdirSync(join(flatRoot, "docs", "spec"), { recursive: true });
+  writeFileSync(
+    join(flatRoot, "docs", "spec", "lessons.md"),
+    [
+      "# Lessons",
+      "",
+      "<!-- lessons:alice:start -->",
+      "## LESSON-20261019-alice-graft-mismatch",
+      "",
+      "**event:** graft-mismatch",
+      "**topic:** graft-mismatch",
+      "**summary:** flat old graft gap",
+      "**tags:** graph",
+      "<!-- lessons:alice:end -->",
+      "",
+    ].join("\n"),
+    "utf8",
+  );
+  const flatMatch = sbtdLessons(
+    "s1",
+    { intent: "match", event: "graft-mismatch" },
+    { cwd: flatRoot },
+  );
+  assert.equal(flatMatch.ok, true);
+  assert.equal(flatMatch.status, "matched");
+  assert.equal(flatMatch.hits.length, 1);
+  assert.equal(flatMatch.hits[0].id, "LESSON-20261019-alice-graft-mismatch");
+});
+
+test("e2e via dsh@0.3.0-rc.1 host registry + JSON schema validator: graft-mismatch passes match/read and is refused on record", async () => {
+  const pkgRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
+  const requireFromPkg = createRequire(join(pkgRoot, "package.json"));
+  const dshPkgPath = requireFromPkg.resolve("@deepseek-ai/dsh/package.json");
+  const fromDsh = createRequire(dshPkgPath);
+  const resolveFromHost = (specifier) => {
+    for (const anchor of [
+      null,
+      "@deepseek-ai/dsh-base/package.json",
+      "@deepseek-ai/dsh-sdk-minimal/package.json",
+    ]) {
+      try {
+        const req = anchor ? createRequire(fromDsh.resolve(anchor)) : fromDsh;
+        return req.resolve(specifier);
+      } catch {
+        // try next anchor
+      }
+    }
+    throw new Error(`Unable to resolve ${specifier} from @deepseek-ai/dsh`);
+  };
+  const importPinned = (specifier) =>
+    import(pathToFileURL(resolveFromHost(specifier)).href);
+
+  const [
+    { Context },
+    { default: SystemPrompt },
+    dshToolsMod,
+    { default: CommandRuntime },
+    plugin,
+  ] = await Promise.all([
+    importPinned("@deepseek-ai/cordis"),
+    importPinned("@deepseek-ai/dsh-system-prompt"),
+    importPinned("@deepseek-ai/dsh-tools"),
+    importPinned("@deepseek-ai/dsh-commands"),
+    import(pathToFileURL(join(pkgRoot, "dist/index.js")).href),
+  ]);
+  const { default: ToolRuntime, validateJsonSchemaValue } = dshToolsMod;
+  assert.equal(typeof validateJsonSchemaValue, "function");
+
+  const root = fixtureRoot("e2e-dsh-legacy-graft");
+  plantDeveloper(root, "alice");
+  mkdirSync(join(root, "docs", "lessons", "topics"), { recursive: true });
+  const initialIndex = [
+    "# Lessons index",
+    "",
+    "<!-- lessons:alice:start -->",
+    "| id | tags | read_when | summary | detail |",
+    "| --- | --- | --- | --- | --- |",
+    "| LESSON-20261019-alice-graft-mismatch | graft-mismatch, legacy | | legacy graft gap | topics/graft-mismatch.md#LESSON-20261019-alice-graft-mismatch |",
+    "<!-- lessons:alice:end -->",
+    "",
+  ].join("\n");
+  const initialTopic = [
+    "<!-- lessons:alice:start -->",
+    "## LESSON-20261019-alice-graft-mismatch",
+    "",
+    "**event:** graft-mismatch",
+    "**topic:** graft-mismatch",
+    "**summary:** legacy graft gap",
+    "**tags:** legacy",
+    "<!-- lessons:alice:end -->",
+    "",
+  ].join("\n");
+  writeFileSync(layeredIndexPath(root), initialIndex, "utf8");
+  writeFileSync(layeredTopicPath(root, "graft-mismatch"), initialTopic, "utf8");
+
+  const ctx = new Context();
+  if (
+    Array.isArray(SystemPrompt.inject) &&
+    SystemPrompt.inject.includes("sessionProjections")
+  ) {
+    const [{ default: SessionData }, { default: SessionProjections }] =
+      await Promise.all([
+        importPinned("@deepseek-ai/dsh-session-data-persisted"),
+        importPinned("@deepseek-ai/dsh-session-projection"),
+      ]);
+    await ctx.plugin(SessionData);
+    await ctx.plugin(SessionProjections);
+  }
+  await ctx.plugin(SystemPrompt);
+  await ctx.plugin(ToolRuntime);
+  if (typeof ctx.tools?.setRoot === "function") {
+    await ctx.plugin(
+      await importPinned("@deepseek-ai/dsh-tool-registry-native"),
+    );
+  } else if (typeof ctx.tools?.setExecutor === "function") {
+    await ctx.plugin(
+      await importPinned("@deepseek-ai/dsh-tool-executor-native"),
+    );
+  }
+  await ctx.plugin(CommandRuntime);
+  ctx.provide("cwd", root);
+  await ctx.plugin({
+    name: plugin.name,
+    inject: [...plugin.inject],
+    apply: plugin.apply,
+  });
+
+  const registered = ctx.tools.get(SBTD_LESSONS_TOOL_NAME);
+  assert.ok(registered, "sbtd_lessons registered in real dsh host");
+
+  // Unknown event must fail the published JSON schema validator.
+  const invalidViolations = validateJsonSchemaValue(
+    registered.parameters,
+    { intent: "match", event: "not-a-real-event" },
+    "arguments",
+  );
+  assert.ok(
+    invalidViolations.length > 0,
+    "schema must reject unknown event values",
+  );
+
+  // match with retired graft-mismatch passes schema and finds historical record.
+  const matchArgs = { intent: "match", event: "graft-mismatch" };
+  assert.deepEqual(
+    validateJsonSchemaValue(registered.parameters, matchArgs, "arguments"),
+    [],
+  );
+  const matchRes = await registered.execute(matchArgs, {
+    agent: { id: "t14-e2e" },
+  });
+  assert.deepEqual(
+    validateJsonSchemaValue(registered.output.schema, matchRes, "output"),
+    [],
+  );
+  assert.equal(matchRes.ok, true);
+  assert.equal(matchRes.status, "matched");
+  assert.equal(matchRes.mutation, "none");
+  assert.equal(matchRes.hits.length, 1);
+  assert.equal(matchRes.hits[0].id, "LESSON-20261019-alice-graft-mismatch");
+
+  // read with retired graft-mismatch passes schema and returns body.
+  const readArgs = { intent: "read", event: "graft-mismatch" };
+  assert.deepEqual(
+    validateJsonSchemaValue(registered.parameters, readArgs, "arguments"),
+    [],
+  );
+  const readRes = await registered.execute(readArgs, {
+    agent: { id: "t14-e2e" },
+  });
+  assert.deepEqual(
+    validateJsonSchemaValue(registered.output.schema, readRes, "output"),
+    [],
+  );
+  assert.equal(readRes.ok, true);
+  assert.equal(readRes.status, "read");
+  assert.equal(readRes.mutation, "none");
+  assert.match(readRes.hits[0].body ?? "", /legacy graft gap/);
+
+  // record with retired graft-mismatch is accepted by schema (shared enum)
+  // but stably refused at execution with no filesystem mutation.
+  const recordArgs = {
+    intent: "record",
+    event: "graft-mismatch",
+    summary: "must not write",
+  };
+  assert.deepEqual(
+    validateJsonSchemaValue(registered.parameters, recordArgs, "arguments"),
+    [],
+  );
+  const recordRes = await registered.execute(recordArgs, {
+    agent: { id: "t14-e2e" },
+  });
+  assert.deepEqual(
+    validateJsonSchemaValue(registered.output.schema, recordRes, "output"),
+    [],
+  );
+  assert.equal(recordRes.ok, false);
+  assert.equal(recordRes.status, "skipped");
+  assert.equal(recordRes.kind, "ordinary-or-unknown");
+  assert.equal(recordRes.mutation, "none");
+  assert.match(recordRes.note ?? "", /structural-mismatch/);
+  assert.equal(readFileSync(layeredIndexPath(root), "utf8"), initialIndex);
+  assert.equal(
+    readFileSync(layeredTopicPath(root, "graft-mismatch"), "utf8"),
+    initialTopic,
   );
 });
 
@@ -467,7 +772,10 @@ test("isConcurrencySafe: read/match true; record false", () => {
   const tool = createLessonsTool();
   assert.equal(tool.isConcurrencySafe({ intent: "read" }), true);
   assert.equal(tool.isConcurrencySafe({ intent: "match" }), true);
-  assert.equal(tool.isConcurrencySafe({ intent: "record", event: "bug-fix" }), false);
+  assert.equal(
+    tool.isConcurrencySafe({ intent: "record", event: "bug-fix" }),
+    false,
+  );
 });
 
 test("R1: index round-trip keeps empty read_when in established column order", () => {
@@ -603,7 +911,11 @@ test("R4: match covers tags column and read_when substring", () => {
 | LESSON-20260101-bug-fix | bug-fix, gate | consult release gate docs | tag lesson | topics/bug-fix.md#LESSON-20260101-bug-fix |
 `,
   );
-  writeFileSync(layeredTopicPath(root, "bug-fix"), LEGACY_TRELLIS_TOPIC, "utf8");
+  writeFileSync(
+    layeredTopicPath(root, "bug-fix"),
+    LEGACY_TRELLIS_TOPIC,
+    "utf8",
+  );
 
   const byTag = sbtdLessons(
     "s1",
@@ -636,7 +948,12 @@ test("R5: symlink docs/lessons store outside cwd refuses record", () => {
   try {
     symlinkSync(outsideLessons, lessonsLink, "dir");
   } catch (err) {
-    if (err && typeof err === "object" && "code" in err && err.code === "EPERM") {
+    if (
+      err &&
+      typeof err === "object" &&
+      "code" in err &&
+      err.code === "EPERM"
+    ) {
       return;
     }
     throw err;
@@ -659,7 +976,11 @@ test("R5: symlink docs/lessons store outside cwd refuses record", () => {
 test("R4 docs-short: parseFlatSections unions event and user tags", () => {
   const root = fixtureRoot("r4-short-event-tags");
   mkdirSync(join(root, "docs", "spec"), { recursive: true });
-  writeFileSync(join(root, "docs", "spec", "lessons.md"), "# Lessons\n\n", "utf8");
+  writeFileSync(
+    join(root, "docs", "spec", "lessons.md"),
+    "# Lessons\n\n",
+    "utf8",
+  );
   plantDeveloper(root);
   const recorded = sbtdLessons(
     "s1",
@@ -712,7 +1033,12 @@ test("R5: symlink docs/lessons.md outside cwd refuses match/read", () => {
   try {
     symlinkSync(outsideFile, linkPath);
   } catch (err) {
-    if (err && typeof err === "object" && "code" in err && err.code === "EPERM") {
+    if (
+      err &&
+      typeof err === "object" &&
+      "code" in err &&
+      err.code === "EPERM"
+    ) {
       return;
     }
     throw err;
@@ -772,7 +1098,12 @@ test("R5: symlink legacy .trellis index.md outside cwd refuses match/read", () =
   try {
     symlinkSync(outsideIndex, indexLink);
   } catch (err) {
-    if (err && typeof err === "object" && "code" in err && err.code === "EPERM") {
+    if (
+      err &&
+      typeof err === "object" &&
+      "code" in err &&
+      err.code === "EPERM"
+    ) {
       return;
     }
     throw err;
@@ -854,7 +1185,10 @@ test("record with name=alice writes ID, markers, and alice index table; .sbtd/de
   assert.ok(indexStart !== -1);
   assert.ok(indexEnd > indexStart);
   const aliceTable = indexBody.slice(indexStart, indexEnd);
-  assert.match(aliceTable, /\| id \| tags \| read_when \| summary \| detail \|/);
+  assert.match(
+    aliceTable,
+    /\| id \| tags \| read_when \| summary \| detail \|/,
+  );
   assert.match(aliceTable, /\| LESSON-\d{8}-alice-[^|]+ \|/);
   assert.match(indexBody, /^# Lessons index/m);
 
@@ -930,7 +1264,12 @@ test("P1-3: symlink .sbtd/developer outside cwd refuses record; identity never f
   try {
     symlinkSync(outsideFile, join(root, ".sbtd", "developer"));
   } catch (err) {
-    if (err && typeof err === "object" && "code" in err && err.code === "EPERM") {
+    if (
+      err &&
+      typeof err === "object" &&
+      "code" in err &&
+      err.code === "EPERM"
+    ) {
       return;
     }
     throw err;
@@ -954,7 +1293,12 @@ test("P1-3: symlink .sbtd/developer outside cwd refuses record; identity never f
   try {
     symlinkSync(outsideDir, join(root2, ".sbtd"), "dir");
   } catch (err) {
-    if (err && typeof err === "object" && "code" in err && err.code === "EPERM") {
+    if (
+      err &&
+      typeof err === "object" &&
+      "code" in err &&
+      err.code === "EPERM"
+    ) {
       return;
     }
     throw err;
@@ -985,7 +1329,16 @@ test("P1-3: symlink main-worktree .sbtd/developer stops fallback identity resolu
   if (git(["init"], main) == null) return; // git unavailable
   if (
     git(
-      ["-c", "user.email=t14@example.invalid", "-c", "user.name=t14", "commit", "--allow-empty", "-m", "init"],
+      [
+        "-c",
+        "user.email=t14@example.invalid",
+        "-c",
+        "user.name=t14",
+        "commit",
+        "--allow-empty",
+        "-m",
+        "init",
+      ],
       main,
     ) == null
   ) {
@@ -993,14 +1346,21 @@ test("P1-3: symlink main-worktree .sbtd/developer stops fallback identity resolu
   }
   if (git(["worktree", "add", linked], main) == null) return;
 
-  const outsideDir = mkdtempSync(join(tmpdir(), "dsh-sbtd-t14-p13-wt-outside-"));
+  const outsideDir = mkdtempSync(
+    join(tmpdir(), "dsh-sbtd-t14-p13-wt-outside-"),
+  );
   const outsideFile = join(outsideDir, "developer");
   writeFileSync(outsideFile, "name=outsider0\n", "utf8");
   mkdirSync(join(main, ".sbtd"), { recursive: true });
   try {
     symlinkSync(outsideFile, join(main, ".sbtd", "developer"));
   } catch (err) {
-    if (err && typeof err === "object" && "code" in err && err.code === "EPERM") {
+    if (
+      err &&
+      typeof err === "object" &&
+      "code" in err &&
+      err.code === "EPERM"
+    ) {
       return;
     }
     throw err;
@@ -1039,10 +1399,7 @@ test("second record for same name extends the same marker block", () => {
   assert.notEqual(first.id, second.id);
 
   const topicBody = readFileSync(layeredTopicPath(root, "bug-fix"), "utf8");
-  assert.equal(
-    topicBody.split("<!-- lessons:alice:start -->").length - 1,
-    1,
-  );
+  assert.equal(topicBody.split("<!-- lessons:alice:start -->").length - 1, 1);
   assert.equal(topicBody.split("<!-- lessons:alice:end -->").length - 1, 1);
   const start = topicBody.indexOf("<!-- lessons:alice:start -->");
   const end = topicBody.indexOf("<!-- lessons:alice:end -->");
@@ -1051,10 +1408,7 @@ test("second record for same name extends the same marker block", () => {
   assert.match(inner, /second/);
 
   const indexBody = readFileSync(layeredIndexPath(root), "utf8");
-  assert.equal(
-    indexBody.split("<!-- lessons:alice:start -->").length - 1,
-    1,
-  );
+  assert.equal(indexBody.split("<!-- lessons:alice:start -->").length - 1, 1);
   const indexInner = indexBody.slice(
     indexBody.indexOf("<!-- lessons:alice:start -->"),
     indexBody.indexOf("<!-- lessons:alice:end -->"),
@@ -1144,11 +1498,15 @@ test("malformed start-without-end marker skips record and does not write a secon
   assert.equal(result.mutation, "none");
   assert.equal(readFileSync(topicPath, "utf8"), brokenTopic);
   assert.equal(
-    readFileSync(layeredIndexPath(root), "utf8").split("<!-- lessons:alice:start -->")
-      .length - 1,
+    readFileSync(layeredIndexPath(root), "utf8").split(
+      "<!-- lessons:alice:start -->",
+    ).length - 1,
     1,
   );
-  assert.doesNotMatch(readFileSync(layeredIndexPath(root), "utf8"), /must not append/);
+  assert.doesNotMatch(
+    readFileSync(layeredIndexPath(root), "utf8"),
+    /must not append/,
+  );
 });
 
 test("R6b: forged lessons end-marker in summary is neutralized and does not hijack next append", () => {
@@ -1166,7 +1524,10 @@ test("R6b: forged lessons end-marker in summary is neutralized and does not hija
   const topicPath = layeredTopicPath(root, "bug-fix");
   const afterFirst = readFileSync(topicPath, "utf8");
   // Forged marker in the summary cell must be escaped; the real block end remains.
-  assert.match(afterFirst, /\*\*summary:\*\* ok summary &lt;!-- lessons:alice:end/);
+  assert.match(
+    afterFirst,
+    /\*\*summary:\*\* ok summary &lt;!-- lessons:alice:end/,
+  );
   assert.doesNotMatch(
     afterFirst,
     /\*\*summary:\*\*[^\n]*<!--\s*lessons:alice:end/,
@@ -1185,10 +1546,7 @@ test("R6b: forged lessons end-marker in summary is neutralized and does not hija
   assert.equal(second.ok, true);
   const afterSecond = readFileSync(topicPath, "utf8");
   assert.match(afterSecond, /second honest/);
-  assert.equal(
-    afterSecond.split("<!-- lessons:alice:start -->").length - 1,
-    1,
-  );
+  assert.equal(afterSecond.split("<!-- lessons:alice:start -->").length - 1, 1);
   assert.equal(
     afterSecond.split("<!-- lessons:alice:end -->").length - 1,
     1,

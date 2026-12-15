@@ -3,15 +3,15 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { apply, inject, name } from "../dist/index.js";
 import { PRE_EXECUTE_EVENT } from "../dist/hooks.js";
-import { getSession, restore, serialize } from "../dist/state.js";
+import { apply, inject, name } from "../dist/index.js";
 import { SBTD_SECTION_TEXT } from "../dist/section.js";
+import { getSession, restore, serialize } from "../dist/state.js";
 import {
   createClarifyTool,
   GRILL_WITH_DOCS_FACT,
-  sbtdClarify,
   SBTD_CLARIFY_TOOL_NAME,
+  sbtdClarify,
 } from "../dist/tools/clarify.js";
 import { inferRequirements, sbtdPlan } from "../dist/tools/plan.js";
 import { SBTD_REVIEW_TOOL_NAME } from "../dist/tools/review.js";
@@ -52,7 +52,6 @@ function writeSrc(sessionId, file = "src/foo.ts") {
 function planHello(id) {
   return sbtdPlan(id, { task_summary: "hello world clarify" });
 }
-
 
 // Q3C unit coverage: schema shape + execute omit-null. Pinned-host register/load:
 // test/fu4-host-schema.test.mjs (not T16 / Q5A).
@@ -136,13 +135,15 @@ test("docs Complete 经 haystack 提升 ddd 并调用共享 mapper", () => {
   assert.equal(done.ddd.reviewStatus, "blocked");
   assert.equal(getSession(id).plan.gates.ddd.requirement, "required");
   assert.equal(getSession(id).plan.gates.ddd.reviewStatus, "blocked");
-  assert.equal(getSession(id).clarifyCompleteTaskId, getSession(id).plan.taskId);
+  assert.equal(
+    getSession(id).clarifyCompleteTaskId,
+    getSession(id).plan.taskId,
+  );
   const inferred = inferRequirements("hello world clarify", [
     GRILL_WITH_DOCS_FACT,
   ]);
   assert.equal(inferred.ddd.requirement, "required");
 });
-
 
 test("Partial 不调用 sbtdReview", () => {
   const id = "t6-partial-no-review";
@@ -286,12 +287,10 @@ test("Interview Reset 后同摘要省略 facts 允许 demote Forced Docs DDD", (
   assert.equal(getSession(id).clarifyStatus, undefined);
   assert.equal(getSession(id).clarifyCompleteTaskId, undefined);
 
-
   const omitted = sbtdPlan(id, { task_summary: "hello world clarify" });
   assert.equal(omitted.plan.gates.ddd.requirement, "on-demand");
   assert.equal(omitted.plan.gates.ddd.state, "not-required");
 });
-
 
 test("generic Complete 不粘滞独立 required ddd，省略 facts 可 demote", () => {
   const id = "t6-fu3-generic-no-sticky";
@@ -351,8 +350,6 @@ test("他任务 docs Complete 后新任务省略 grill 可 demote 且 T3 不因�
   assert.equal(allowed.kind, "allow");
 });
 
-
-
 test("createClarifyTool output.schema 无 type 数组且 mode/currentQuestion 为 string", () => {
   const tool = createClarifyTool();
   assert.equal(tool.output.schema.properties.mode.type, "string");
@@ -363,7 +360,11 @@ test("createClarifyTool output.schema 无 type 数组且 mode/currentQuestion �
 
 test("apply 收集的 clarify/spec/tickets output.schema 无 type 数组（单元 stub，非 DSH 宿主校验）", () => {
   const { tools } = loadPlugin();
-  for (const toolName of [SBTD_CLARIFY_TOOL_NAME, "sbtd_spec", "sbtd_tickets"]) {
+  for (const toolName of [
+    SBTD_CLARIFY_TOOL_NAME,
+    "sbtd_spec",
+    "sbtd_tickets",
+  ]) {
     const tool = tools.find((t) => t.name === toolName);
     assert.ok(tool, toolName);
     assertNoTypeArraysInOutputSchema(tool);
@@ -430,5 +431,4 @@ test("hydrate 空 snapshot 清除 clarify 绑定", () => {
   assert.equal(after.clarifyMode, undefined);
   assert.equal(after.clarifyStatus, undefined);
   assert.equal(after.clarifyCompleteTaskId, undefined);
-
 });

@@ -3,8 +3,8 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { apply, inject, name } from "../dist/index.js";
 import { PRE_EXECUTE_EVENT } from "../dist/hooks.js";
+import { apply, inject, name } from "../dist/index.js";
 import { getSession, serialize } from "../dist/state.js";
 import { sbtdPlan } from "../dist/tools/plan.js";
 import {
@@ -12,8 +12,8 @@ import {
   loadReviewManual,
   REVIEW_KINDS,
   REVIEW_TITLES,
-  sbtdReview,
   SBTD_REVIEW_TOOL_NAME,
+  sbtdReview,
 } from "../dist/tools/review.js";
 
 const pkgRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -33,7 +33,12 @@ const PASS_TUPLES = [
   ],
   ["ddd", "confirmed", "completed grill-with-docs", "DDD Boundary Review"],
   ["ddia", "confirmed", "persist shared data", "DDIA Data Design Review"],
-  ["release", "ready", "deploy production path job", "Release Readiness Review"],
+  [
+    "release",
+    "ready",
+    "deploy production path job",
+    "Release Readiness Review",
+  ],
 ];
 
 function loadPlugin(host = {}) {
@@ -106,7 +111,6 @@ function assertRefactorOrderError(fn, expectedState, expectedReviewStatus) {
   });
 }
 
-
 test("apply 注册 sbtd_plan、sbtd_review、sbtd_clarify、sbtd_spec 与 sbtd_tickets", () => {
   const { tools } = loadPlugin();
   assert.equal(name, "dsh-sbtd");
@@ -120,13 +124,10 @@ test("apply 注册 sbtd_plan、sbtd_review、sbtd_clarify、sbtd_spec 与 sbtd_t
 });
 
 test("五个规范 kind 成功且拒绝别名", () => {
-  assert.deepEqual([...REVIEW_KINDS], [
-    "legacy",
-    "refactor",
-    "ddd",
-    "ddia",
-    "release",
-  ]);
+  assert.deepEqual(
+    [...REVIEW_KINDS],
+    ["legacy", "refactor", "ddd", "ddia", "release"],
+  );
   for (const [kind, status, summary] of PASS_TUPLES) {
     const id = `t5-kind-ok-${kind}`;
     sbtdPlan(id, { task_summary: summary });
@@ -297,7 +298,10 @@ test("on-demand ddia confirmed 提升 required 重置 planned 并拦 schema.sql"
   assert.notEqual(promoted.plan.gates.ddia.state, "passed");
   assert.equal(promoted.plan.gates.ddia.reviewStatus, undefined);
   assert.equal(promoted.plan.gates.ddia.fact, "persistence");
-  assert.match(promoted.markdown, /promoted from on-demand; reset inherited pass/);
+  assert.match(
+    promoted.markdown,
+    /promoted from on-demand; reset inherited pass/,
+  );
 
   const { hooks } = loadPlugin({ workflowMode: "strict" });
   const data = await hooks.get(PRE_EXECUTE_EVENT)(
@@ -410,8 +414,14 @@ test("独特结论只在返回值不落盘", () => {
   });
   assert.equal(result.conclusions, unique);
   assert.match(result.markdown, new RegExp(unique));
-  assert.doesNotMatch(JSON.stringify(getSession(id)), /CONCLUSION-ZX9Q-NOT-PERSIST/);
-  assert.doesNotMatch(JSON.stringify(serialize(id)), /CONCLUSION-ZX9Q-NOT-PERSIST/);
+  assert.doesNotMatch(
+    JSON.stringify(getSession(id)),
+    /CONCLUSION-ZX9Q-NOT-PERSIST/,
+  );
+  assert.doesNotMatch(
+    JSON.stringify(serialize(id)),
+    /CONCLUSION-ZX9Q-NOT-PERSIST/,
+  );
   const manuals = readFileSync(
     join(pkgRoot, "manuals/book-legacy-change-safety/SKILL.md"),
     "utf8",
