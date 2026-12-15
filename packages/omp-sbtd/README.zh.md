@@ -15,7 +15,7 @@ dist-tag 或 rc.4 release/tag。本地构建、单元测试与宿主 smoke 检�
 
 - `0.2.0-rc.4` 声明宿主 peer `@oh-my-pi/pi-coding-agent`
   为 `>=19.1.0 <20`；开发依赖精确钉为 **19.1.0**（不再支持 OMP 18.x）。
-- 官方 OMP **19.1.0+** 的 `dist/cli.js` 使用 **Bun >=1.3.14** 及对应平台
+- 官方 OMP **19.1.0+** 的 `dist/cli.js` 使用 **Bun >=1.4.4** 及对应平台
   native 依赖。Node.js/npm 安装工具与 Host 解释器分开，不能用 Node 启动该 CLI。
 - 需要 provider 的命令要求对应已配置的 profile；即使运行本地命令，
   CLI 启动也可能先要求默认模型。

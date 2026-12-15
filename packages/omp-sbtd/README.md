@@ -18,7 +18,7 @@ acceptance.
 - `0.2.0-rc.4` declares peer `@oh-my-pi/pi-coding-agent`
   `>=19.1.0 <20`; the development dependency is pinned to **19.1.0** (dropping
   OMP 18.x).
-- Official OMP **19.1.0+** runs `dist/cli.js` with **Bun >=1.3.14** and its
+- Official OMP **19.1.0+** runs `dist/cli.js` with **Bun >=1.4.4** and its
   platform-native dependencies. Node.js/npm installation tooling is separate
   from the Host interpreter; do not launch this CLI with Node.
 - Commands requiring a provider need the corresponding configured provider

@@ -414,13 +414,13 @@ const failAll = (error) => {
   for (const w of terminalWaiters.splice(0)) w.reject(error);
 };
 
+let childClosedError;
 child.on("close", (code, signal) => {
   dlog({ kind: "child_close", code, signal });
-  failAll(
-    new Error(
-      `omp closed early code=${code} signal=${signal} stderr=${sanitizeStderr(stderrTail.slice(-800))}`,
-    ),
+  childClosedError = new Error(
+    `omp closed early code=${code} signal=${signal} stderr=${sanitizeStderr(stderrTail.slice(-800))}`,
   );
+  failAll(childClosedError);
 });
 
 const send = (obj) => child.stdin.write(`${JSON.stringify(obj)}\n`);
@@ -544,6 +544,7 @@ child.stdout.on("data", (chunk) => {
 const waitReady = async (timeoutMs = 30_000) => {
   const start = Date.now();
   while (!ready) {
+    if (childClosedError !== undefined) throw childClosedError;
     if (Date.now() - start > timeoutMs)
       throw new Error(
         `omp did not become ready; stderr=${sanitizeStderr(stderrTail.slice(-1200))}`,
