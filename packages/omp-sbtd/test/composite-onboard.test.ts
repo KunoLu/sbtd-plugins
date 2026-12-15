@@ -1,6 +1,9 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { promisify } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   type CompositeOnboardIdentity,
@@ -142,7 +145,12 @@ function createVerifiedTestRuntime(handlers: {
     runtimeScriptSha256,
     process: {
       async exec(_command, args, options) {
-        if (args[0] === "-I" && args[1] === "-B" && args[2] === "-c") {
+        if (
+          args[0] === "-I" &&
+          args[1] === "-B" &&
+          args[2] === "-c" &&
+          args.length === 4
+        ) {
           return {
             stdout: JSON.stringify({ missingPackages: [] }),
             stderr: "",
@@ -177,7 +185,8 @@ function createVerifiedTestRuntime(handlers: {
         if (
           args[0] === "-I" &&
           args[1] === "-B" &&
-          args[3] === "install-external-skills" &&
+          args[2] === "-c" &&
+          args[5] === "install-external-skills" &&
           handlers.onInstall !== undefined
         ) {
           const result = await handlers.onInstall(args, options.cwd);
@@ -950,7 +959,12 @@ describe("Feature: SBTD 控制引导", () => {
       runtimeScriptSha256,
       process: {
         async exec(_command, args) {
-          if (args[0] === "-I" && args[1] === "-B" && args[2] === "-c") {
+          if (
+            args[0] === "-I" &&
+            args[1] === "-B" &&
+            args[2] === "-c" &&
+            args.length === 4
+          ) {
             events.push("python-preflight");
             return {
               stdout: JSON.stringify({ missingPackages: [] }),
@@ -986,7 +1000,8 @@ describe("Feature: SBTD 控制引导", () => {
           if (
             args[0] === "-I" &&
             args[1] === "-B" &&
-            args[3] === "install-external-skills"
+            args[2] === "-c" &&
+            args[5] === "install-external-skills"
           ) {
             events.push("install-external-skills");
             return {
@@ -1080,7 +1095,12 @@ describe("Feature: SBTD 控制引导", () => {
       runtimeScriptSha256,
       process: {
         async exec(_command, args) {
-          if (args[0] === "-I" && args[1] === "-B" && args[2] === "-c") {
+          if (
+            args[0] === "-I" &&
+            args[1] === "-B" &&
+            args[2] === "-c" &&
+            args.length === 4
+          ) {
             events.push("python-preflight");
             return {
               stdout: JSON.stringify({ missingPackages: [] }),
@@ -1116,7 +1136,8 @@ describe("Feature: SBTD 控制引导", () => {
           if (
             args[0] === "-I" &&
             args[1] === "-B" &&
-            args[3] === "install-external-skills"
+            args[2] === "-c" &&
+            args[5] === "install-external-skills"
           ) {
             events.push("install-external-skills-fail");
             return {
@@ -1383,5 +1404,203 @@ describe("Feature: SBTD 控制引导", () => {
         JSON.stringify({ mcpServers: {} }),
       );
     }
+  });
+
+  it("Scenario: certified cleanup 移走原 TMPDIR 后，实际安装子进程退回后备临时根产生的 retainedPaths 仍被准确展示且私有 vault 不泄露", async () => {
+    const execFileAsync = promisify(execFile);
+    const root = await mkdtemp(join(tmpdir(), "sbtd-p0-tmpdir-evicted-"));
+    tempRoots.push(root);
+    const localProjectRoot = join(root, "project");
+    const localAgentDir = join(root, "agent");
+    const localGlobalSkillsDir = join(root, "skills");
+    const localKitSkillsDir = join(root, "kit");
+    const fallbackTmpRoot = join(root, "fallback-tmp");
+    const fakeRuntimeRoot = join(root, "fake-runtime");
+    const fakeScriptsDir = join(fakeRuntimeRoot, "scripts");
+    const fakeScriptPath = join(fakeScriptsDir, "onboard.py");
+    const leftoverDir = join(localGlobalSkillsDir, "gherkin-bdd");
+    const mcpPath = join(localAgentDir, "mcp.json");
+    const evidenceId = "c0ffee1234567890abcdef12";
+    const privateVaultPath = "/Users/private-owner/.sbtd/vault/secret-backup";
+
+    await mkdir(localProjectRoot, { recursive: true });
+    await mkdir(localAgentDir, { recursive: true });
+    await mkdir(leftoverDir, { recursive: true });
+    await mkdir(join(localKitSkillsDir, "gherkin-bdd"), { recursive: true });
+    await mkdir(fallbackTmpRoot, { recursive: true });
+    await mkdir(fakeScriptsDir, { recursive: true });
+    await writeFile(join(leftoverDir, "SKILL.md"), "same\n", "utf8");
+    await writeFile(
+      join(localKitSkillsDir, "gherkin-bdd", "SKILL.md"),
+      "same\n",
+      "utf8",
+    );
+    await writeFile(mcpPath, JSON.stringify({ mcpServers: {} }), "utf8");
+
+    // Synthetic onboard.py executed by real Python:
+    // - check-agent-cli returns valid OMP CLI info
+    // - install-external-skills creates a real sbtd-onboard-external-sources-*
+    //   directory via tempfile.mkdtemp (falling back from the evicted TMPDIR
+    //   to TEMP=fallbackTmpRoot) and exits 1 with committed-cleanup-incomplete.
+    const scriptSource = `import json, sys, tempfile
+args = sys.argv[1:]
+if args and args[0] == "check-agent-cli":
+    sys.stdout.write(json.dumps({
+        "mode": "check-agent-cli",
+        "platform": "oh-my-pi",
+        "label": "Oh My Pi",
+        "command": "omp",
+        "path": "/bin/omp",
+        "version": "19.1.0",
+        "installed": True,
+        "npmPackage": "@oh-my-pi/pi-coding-agent",
+        "installCommand": "npm install -g @oh-my-pi/pi-coding-agent",
+        "verifyCommand": "omp --version",
+        "advice": "verified",
+    }))
+    sys.exit(0)
+target_dir = args[args.index("--global-skills-dir") + 1]
+ws = tempfile.mkdtemp(prefix="sbtd-onboard-external-sources-")
+payload = {
+    "mode": "install-external-skills",
+    "scope": "global",
+    "requestedSource": "auto",
+    "targetDir": target_dir,
+    "forceOverwriteExisting": True,
+    "backupExistingTargets": "temporary-rollback",
+    "replaceFlagProvided": False,
+    "results": [
+        {
+            "name": "tdd",
+            "repo": "https://github.com/mattpocock/skills.git",
+            "target": target_dir + "/tdd",
+            "status": "replaced",
+            "phase": "commit",
+            "replacedExisting": True,
+            "sourceUsed": "stable",
+            "sourceRevision": "4222b15cc0e101bfe3489f1cebc0e5bfb4d1bddb",
+            "stableSet": "2026-11-11.1",
+            "fallbackReason": None,
+        }
+    ],
+    "transaction": {
+        "status": "committed-cleanup-incomplete",
+        "rolledBack": False,
+        "rollbackErrors": [],
+        "rollbackPath": None,
+        "retainedPaths": [ws, "${privateVaultPath}"],
+        "retained_evidence_id": "${evidenceId}",
+    },
+}
+sys.stdout.write(json.dumps(payload))
+sys.exit(1)
+`;
+    await writeFile(fakeScriptPath, scriptSource, "utf8");
+    const fakeScriptSha256 = createHash("sha256")
+      .update(scriptSource)
+      .digest("hex");
+
+    // TMPDIR points directly at the certified leftover directory that
+    // applyCertifiedLeftoverCleanup will move away before install runs!
+    // TEMP points to fallbackTmpRoot, which is NOT in host process.env.
+    const childEnv = {
+      ...process.env,
+      TMPDIR: leftoverDir,
+      TEMP: fallbackTmpRoot,
+      TMP: fallbackTmpRoot,
+    };
+    const runtime = await createCanonicalOnboardRuntime({
+      runtimeRoot: fakeRuntimeRoot,
+      runtimeScriptSha256: fakeScriptSha256,
+      process: {
+        async exec(command, args, options) {
+          const isPreflight =
+            args[0] === "-I" &&
+            args[1] === "-B" &&
+            args[2] === "-c" &&
+            args.length === 4;
+          try {
+            const out = await execFileAsync(command, [...args], {
+              cwd: options.cwd,
+              timeout: options.timeout,
+              env: childEnv,
+            });
+            return {
+              stdout: isPreflight
+                ? JSON.stringify({ missingPackages: [] })
+                : out.stdout,
+              stderr: out.stderr,
+              code: 0,
+              killed: false,
+            };
+          } catch (error) {
+            const err = error as {
+              stdout?: string;
+              stderr?: string;
+              code?: number | null;
+              killed?: boolean;
+            };
+            return {
+              stdout: err.stdout ?? "",
+              stderr: err.stderr ?? "",
+              code: typeof err.code === "number" ? err.code : 1,
+              killed: err.killed === true,
+            };
+          }
+        },
+      },
+    });
+
+    const realFiles = createNodeFileAdapter();
+    const service = createCompositeOnboardService({
+      agents: agents(),
+      scope: "all",
+      projectRoot: localProjectRoot,
+      agentDirectory: localAgentDir,
+      globalSkillsDirectory: localGlobalSkillsDir,
+      kitBundledSkillsRoot: localKitSkillsDir,
+      mcpConfigPath: mcpPath,
+      identity,
+      onboardProfileId: "omp-p0-standard-v1",
+      route: "auto",
+      runtime,
+      files: realFiles,
+      now: () => now,
+      operationId: () => "composite-operation",
+      process: {
+        async exec() {
+          return { stdout: "", stderr: "", code: 0, killed: false };
+        },
+      },
+    });
+
+    const plan = await service.plan({ mcpSelections: [] });
+    const approvals = emptyApprovalSet();
+    approvals["managed-files"] = true;
+    const applied = await service.apply(plan, approvals);
+
+    // Certified cleanup moved leftoverDir (original TMPDIR) away.
+    expect(applied.participants.certifiedCleanup.status).toBe("applied");
+    expect(await realFiles.exists(leftoverDir)).toBe(false);
+
+    // Install subprocess fell back to fallbackTmpRoot and reported it from
+    // `finally: tempfile.tempdir`; composite report discloses the real fallback
+    // workspace while redacting the private vault path.
+    expect(applied.kind).toBe("partial");
+    expect(applied.participants.skills.status).toBe("failed");
+    expect(applied.retainedEvidenceId).toBe(evidenceId);
+    const realFallbackRoot = await realpath(fallbackTmpRoot);
+    const disclosedWorkspace = applied.residuals.find((entry) =>
+      entry.includes("sbtd-onboard-external-sources-"),
+    );
+    expect(disclosedWorkspace).toBeDefined();
+    expect(await realpath(disclosedWorkspace as string)).toContain(
+      realFallbackRoot,
+    );
+    expect(applied.participants.skills.detail).toContain(
+      disclosedWorkspace as string,
+    );
+    expect(applied.participants.skills.detail).not.toContain(privateVaultPath);
+    expect(applied.residuals.join("\n")).not.toContain(privateVaultPath);
   });
 });

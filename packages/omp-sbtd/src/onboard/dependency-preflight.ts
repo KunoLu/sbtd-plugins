@@ -12,21 +12,16 @@ const packages = [
 const resultSchema = z
   .object({
     missingPackages: z.array(z.enum(packages)),
-    tempDir: z.string().min(1).nullable().optional(),
   })
   .strict();
-const probe = `import importlib, json, tempfile
+const probe = `import importlib, json
 missing = []
 for package, module in [("jsonschema", "jsonschema"), ("PyYAML", "yaml"), ("markdown-it-py", "markdown_it"), ("tomlkit", "tomlkit"), ("cryptography", "cryptography")]:
     try:
         importlib.import_module(module)
     except Exception:
         missing.append(package)
-try:
-    temp_dir = tempfile.gettempdir()
-except Exception:
-    temp_dir = None
-print(json.dumps({"missingPackages": missing, "tempDir": temp_dir}))`;
+print(json.dumps({"missingPackages": missing}))`;
 
 // This is an entry guard, not a shell sandbox. Recognized SBTD dependency
 // commands with ambiguous interpreter selection fail closed, never get a probe
@@ -55,7 +50,6 @@ export interface IsolatedDependencyProbeResult {
   readonly ok: boolean;
   readonly missingPackages: readonly string[];
   readonly detail: string;
-  readonly pythonTempDir?: string | undefined;
 }
 
 export const ISOLATED_PYTHON_FLAGS = ["-I", "-B"] as const;
@@ -88,26 +82,18 @@ export async function probeIsolatedPythonDependencies(
       };
     }
     const parsed = resultSchema.parse(JSON.parse(result.stdout));
-    const pythonTempDir =
-      typeof parsed.tempDir === "string" &&
-      parsed.tempDir.trim().length > 0 &&
-      !parsed.tempDir.includes("\0")
-        ? parsed.tempDir
-        : undefined;
     if (parsed.missingPackages.length > 0) {
       return {
         ok: false,
         missingPackages: parsed.missingPackages,
         detail:
           "Install the declared dependencies manually in the selected interpreter; the entry was not run.",
-        ...(pythonTempDir === undefined ? {} : { pythonTempDir }),
       };
     }
     return {
       ok: true,
       missingPackages: [],
       detail: "",
-      ...(pythonTempDir === undefined ? {} : { pythonTempDir }),
     };
   } catch {
     return {

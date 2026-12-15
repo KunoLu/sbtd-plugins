@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { lstatSync, realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
@@ -118,6 +118,7 @@ function systemTempRoots(
     if (PRIVATE_VAULT_SEGMENT.test(resolved)) return;
     if (checkHostFs) {
       const real = safeRealpath(resolved);
+      if (real === undefined && isSymlinkPath(resolved)) return;
       if (real !== undefined && PRIVATE_VAULT_SEGMENT.test(real)) return;
       roots.add(resolved);
       if (real !== undefined) roots.add(real);
@@ -215,7 +216,8 @@ export function isProtocolTempSourceWorkspace(
       if (PRIVATE_VAULT_SEGMENT.test(real)) return false;
       return isDirectProtocolTempChild(real, roots, platform);
     }
-    const parentReal = safeRealpath(pathApi.dirname(normalized));
+    const parentPath = pathApi.dirname(normalized);
+    const parentReal = safeRealpath(parentPath);
     if (parentReal !== undefined) {
       if (PRIVATE_VAULT_SEGMENT.test(parentReal)) return false;
       return isDirectProtocolTempChild(
@@ -224,6 +226,7 @@ export function isProtocolTempSourceWorkspace(
         platform,
       );
     }
+    if (isSymlinkPath(parentPath)) return false;
   }
   return isDirectProtocolTempChild(normalized, roots, platform);
 }
@@ -502,6 +505,67 @@ const runtimePreflightTokens = new WeakMap<
   Map<VerifiedPreflightToken, string>
 >();
 
+const observedInstallTempDirs = new WeakMap<object, string>();
+
+/**
+ * Returns the cached `tempfile.tempdir` reported by the actual Python install
+ * subprocess (via its private stderr channel) when that process created a
+ * temporary workspace, or `undefined` when no temp directory was resolved.
+ */
+export function getObservedInstallTempDir(
+  result: CanonicalOnboardResult,
+): string | undefined {
+  return observedInstallTempDirs.get(result);
+}
+
+/**
+ * Lightweight `-I -B -c` wrapper that executes the verified `onboard.py` script
+ * in-process via `runpy.run_path(..., run_name="__main__")` without altering
+ * `onboard.py` bytes or stdout JSON. In `finally`, it inspects ONLY the already
+ * cached `tempfile.tempdir` attribute (never calling `tempfile.gettempdir()`,
+ * so zero extra probe files are created) and writes a single nonce-authenticated
+ * marker line to stderr.
+ */
+function buildInstallTempDirWrapper(markerPrefix: string): string {
+  return [
+    "import json, runpy, sys, tempfile",
+    "_script = sys.argv[1]",
+    "sys.argv = sys.argv[1:]",
+    "try:",
+    "    runpy.run_path(_script, run_name='__main__')",
+    "finally:",
+    "    _td = tempfile.tempdir",
+    "    if isinstance(_td, str) and _td:",
+    `        sys.stderr.write("\\n" + ${JSON.stringify(markerPrefix)} + json.dumps(_td) + "\\n")`,
+    "        sys.stderr.flush()",
+  ].join("\n");
+}
+
+function extractObservedInstallTempDir(
+  stderr: string,
+  markerPrefix: string,
+): string | undefined {
+  const lines = stderr.split(/\r?\n/);
+  for (let index = lines.length - 1; index >= 0; index -= 1) {
+    const line = lines[index];
+    if (line === undefined || !line.startsWith(markerPrefix)) continue;
+    try {
+      const parsed: unknown = JSON.parse(line.slice(markerPrefix.length));
+      if (
+        typeof parsed === "string" &&
+        parsed.trim().length > 0 &&
+        !parsed.includes("\0")
+      ) {
+        return parsed;
+      }
+    } catch {
+      return undefined;
+    }
+    return undefined;
+  }
+  return undefined;
+}
+
 /**
  * Verifies that `token` is an active, unconsumed single-use preflight token
  * minted by the exact `runtime` instance for the resolved `cwd`.
@@ -718,14 +782,24 @@ export async function createCanonicalOnboardRuntime(
               "--yes",
               "--json",
             ];
-      const result = await inputs.process.exec(
-        pythonExecutable,
-        [...ISOLATED_PYTHON_FLAGS, script, ...args],
-        {
-          cwd,
-          timeout,
-        },
-      );
+      const tempDirMarkerPrefix =
+        request.kind === "install-stable-external-skills"
+          ? `__SBTD_INSTALL_TEMPDIR_${randomBytes(16).toString("hex")}__=`
+          : undefined;
+      const execArgs =
+        tempDirMarkerPrefix !== undefined
+          ? [
+              ...ISOLATED_PYTHON_FLAGS,
+              "-c",
+              buildInstallTempDirWrapper(tempDirMarkerPrefix),
+              script,
+              ...args,
+            ]
+          : [...ISOLATED_PYTHON_FLAGS, script, ...args];
+      const result = await inputs.process.exec(pythonExecutable, execArgs, {
+        cwd,
+        timeout,
+      });
       if (
         Buffer.byteLength(result.stdout) + Buffer.byteLength(result.stderr) >
         maxOutputBytes
@@ -739,6 +813,18 @@ export async function createCanonicalOnboardRuntime(
           "PROCESS_FAILED",
           "Canonical Onboard process failed; inspect the sanitized Onboard report.",
         );
+      const observedTempDir =
+        tempDirMarkerPrefix === undefined
+          ? undefined
+          : extractObservedInstallTempDir(result.stderr, tempDirMarkerPrefix);
+      const attachObservedTempDir = (
+        parsed: CanonicalOnboardResult,
+      ): CanonicalOnboardResult => {
+        if (observedTempDir !== undefined) {
+          observedInstallTempDirs.set(parsed, observedTempDir);
+        }
+        return parsed;
+      };
       // Upstream onboard.py prints a complete transaction JSON payload and
       // exits 1 whenever transaction.status != "committed" (for example
       // committed-cleanup-incomplete, rollback-failed, or outcome-unknown).
@@ -773,7 +859,7 @@ export async function createCanonicalOnboardRuntime(
             parsed.mode === "install-external-skills" &&
             parsed.transaction.status !== "committed"
           )
-            return parsed;
+            return attachObservedTempDir(parsed);
         }
       }
       if (result.code !== 0)
@@ -781,12 +867,14 @@ export async function createCanonicalOnboardRuntime(
           "PROCESS_FAILED",
           "Canonical Onboard process failed; inspect the sanitized Onboard report.",
         );
-      return parseResult(
-        request,
-        result.stdout,
-        request.kind === "install-stable-external-skills"
-          ? request.globalSkillsDirectory
-          : undefined,
+      return attachObservedTempDir(
+        parseResult(
+          request,
+          result.stdout,
+          request.kind === "install-stable-external-skills"
+            ? request.globalSkillsDirectory
+            : undefined,
+        ),
       );
     },
   };

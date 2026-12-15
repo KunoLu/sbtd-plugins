@@ -1,6 +1,6 @@
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { resolve } from "node:path";
+import { resolve, sep } from "node:path";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import extension from "../src/extension.ts";
@@ -10,6 +10,12 @@ import {
   defaultSessionState,
   SBTD_STATE_CUSTOM_TYPE,
 } from "../src/state/index.ts";
+import {
+  createNativeFindApprovalDelegates,
+  fallbackFindApprovalCacheTargets,
+  fallbackSearchPathTier,
+  resolveOmpFindSearchScope,
+} from "../src/tool-risk/omp-find-compat.ts";
 import { classifyTask } from "../src/workflow/index.ts";
 
 function fillHostEvent(
@@ -1279,5 +1285,657 @@ describe("Feature: SBTD 运行时工作流与门禁", () => {
         context,
       ),
     ).resolves.toBeUndefined();
+  });
+
+  it("Scenario: 宿主缺少 registerTool 或当前活动工具注册表中 find 包装未生效/被覆盖时，beforeToolCall 直接 fail-closed 阻断且不确认放行", async () => {
+    // Case 1: Host omits optional `registerTool`.
+    const noRegEntries: unknown[] = [
+      { customType: SBTD_STATE_CUSTOM_TYPE, data: managedState() },
+    ];
+    const noRegEvents = new Map<
+      string,
+      (event: unknown, ctx: unknown) => Promise<unknown>
+    >();
+    extension({
+      zod: z,
+      registerCommand() {},
+      getAllTools: () => [
+        {
+          name: "find",
+          sourceInfo: { source: "builtin", path: "<builtin:find>" },
+        },
+      ],
+      on(
+        name: string,
+        handler: (event: unknown, ctx: unknown) => Promise<unknown>,
+      ) {
+        noRegEvents.set(name, handler);
+      },
+      appendEntry(customType: string, data: unknown) {
+        noRegEntries.push({ customType, data });
+      },
+      async exec() {
+        return { code: 0, killed: false, stderr: "", stdout: "" };
+      },
+    } as never);
+    let noRegConfirmCalled = 0;
+    const noRegCtx = {
+      cwd: "/project/app",
+      hasUI: true,
+      ui: {
+        async confirm() {
+          noRegConfirmCalled += 1;
+          return true;
+        },
+        notify() {},
+      },
+      sessionManager: {
+        getSessionId: () => "find-no-register-tool",
+        getBranch: () => noRegEntries,
+      },
+    };
+    await noRegEvents.get("session_start")?.(
+      fillHostEvent("session_start", undefined),
+      noRegCtx,
+    );
+    noRegEntries.push({
+      customType: SBTD_STATE_CUSTOM_TYPE,
+      data: managedState(),
+    });
+    const noRegCall = fillHostEvent("tool_call", {
+      toolCallId: "find-no-reg-1",
+      toolName: "find",
+      input: { query: "Locate auth", grep_keywords: ["auth"], path: "src" },
+    });
+    await expect(
+      noRegEvents.get("tool_call")?.(noRegCall, noRegCtx),
+    ).resolves.toMatchObject({
+      block: true,
+      reason: expect.stringContaining("pre-execution verification wrapper"),
+    });
+    expect(noRegConfirmCalled).toBe(0);
+    // Even if tool_approval_resolved fires, unwrapped native find stays blocked.
+    await noRegEvents.get("tool_approval_resolved")?.(
+      fillHostEvent("tool_approval_resolved", {
+        toolCallId: "find-no-reg-1",
+        toolName: "find",
+        approved: true,
+      }),
+      noRegCtx,
+    );
+    await expect(
+      noRegEvents.get("tool_call")?.(noRegCall, noRegCtx),
+    ).resolves.toMatchObject({
+      block: true,
+      reason: expect.stringContaining("pre-execution verification wrapper"),
+    });
+
+    // Case 2: Host has `registerTool`, but the live registry never activates
+    // our wrapper (e.g. restricted tool names / SDK precedence) or another
+    // extension overwrote `find`, or the wrapper is evicted mid-confirm.
+    const staleEntries: unknown[] = [
+      { customType: SBTD_STATE_CUSTOM_TYPE, data: managedState() },
+    ];
+    const staleEvents = new Map<
+      string,
+      (event: unknown, ctx: unknown) => Promise<unknown>
+    >();
+    const liveTools: Record<string, unknown>[] = [
+      {
+        name: "find",
+        parameters: { type: "native-unwrapped" },
+        sourceInfo: { source: "builtin", path: "<builtin:find>" },
+      },
+    ];
+    let applyRegistrationToRegistry = false;
+    extension({
+      zod: z,
+      registerCommand() {},
+      registerTool(tool: {
+        readonly name: string;
+        readonly parameters: unknown;
+      }) {
+        if (!applyRegistrationToRegistry && tool.name === "find") return;
+        const idx = liveTools.findIndex((entry) => entry.name === tool.name);
+        const nextInfo = {
+          name: tool.name,
+          parameters: tool.parameters,
+          sourceInfo: { source: "extension", path: "/ext/omp-sbtd.js" },
+        };
+        if (idx >= 0) liveTools[idx] = nextInfo;
+        else liveTools.push(nextInfo);
+      },
+      getAllTools: () => liveTools,
+      on(
+        name: string,
+        handler: (event: unknown, ctx: unknown) => Promise<unknown>,
+      ) {
+        staleEvents.set(name, handler);
+      },
+      appendEntry(customType: string, data: unknown) {
+        staleEntries.push({ customType, data });
+      },
+      async exec() {
+        return { code: 0, killed: false, stderr: "", stdout: "" };
+      },
+    } as never);
+    let staleConfirmCalled = 0;
+    const staleCtx = {
+      cwd: "/project/app",
+      hasUI: true,
+      ui: {
+        async confirm() {
+          staleConfirmCalled += 1;
+          return true;
+        },
+        notify() {},
+      },
+      sessionManager: {
+        getSessionId: () => "find-unapplied-wrapper",
+        getBranch: () => staleEntries,
+      },
+    };
+    await staleEvents.get("session_start")?.(
+      fillHostEvent("session_start", undefined),
+      staleCtx,
+    );
+    staleEntries.push({
+      customType: SBTD_STATE_CUSTOM_TYPE,
+      data: managedState(),
+    });
+    // 2a: registerTool was called, but live registry still holds unwrapped native find -> fail closed.
+    await expect(
+      staleEvents.get("tool_call")?.(
+        fillHostEvent("tool_call", {
+          toolCallId: "find-unapplied-1",
+          toolName: "find",
+          input: { query: "Locate auth", grep_keywords: ["auth"], path: "src" },
+        }),
+        staleCtx,
+      ),
+    ).resolves.toMatchObject({
+      block: true,
+      reason: expect.stringContaining("pre-execution verification wrapper"),
+    });
+    expect(staleConfirmCalled).toBe(0);
+
+    // 2b: Wrapper activates during before_agent_start, then gets evicted while
+    // awaiting interactive confirm -> post-confirm re-check fails closed!
+    applyRegistrationToRegistry = true;
+    await staleEvents.get("before_agent_start")?.(
+      fillHostEvent("before_agent_start", { prompt: "Locate auth" }),
+      staleCtx,
+    );
+    const evictedMidConfirmCtx = {
+      ...staleCtx,
+      ui: {
+        async confirm() {
+          staleConfirmCalled += 1;
+          // Simulate another extension/reload replacing `find` during the prompt wait.
+          liveTools[0] = {
+            name: "find",
+            parameters: { type: "other-extension-find" },
+            sourceInfo: { source: "extension", path: "/ext/other.js" },
+          };
+          return true;
+        },
+        notify() {},
+      },
+    };
+    await expect(
+      staleEvents.get("tool_call")?.(
+        fillHostEvent("tool_call", {
+          toolCallId: "find-evicted-mid-confirm",
+          toolName: "find",
+          input: { query: "Locate auth", grep_keywords: ["auth"], path: "src" },
+        }),
+        evictedMidConfirmCtx,
+      ),
+    ).resolves.toMatchObject({
+      block: true,
+      reason: expect.stringContaining("no longer active"),
+    });
+    expect(staleConfirmCalled).toBe(1);
+  });
+
+  it("Scenario: find 包装保留原生 FindTool 的审批等级（searchPathTier）与 approvalCacheTargets（always-ask-cached 按目标与受限子目录递归树键）", async () => {
+    const workspaceRoot = await mkdtemp(
+      resolve(tmpdir(), "sbtd-find-approval-"),
+    );
+    try {
+      const restrictedSubdir = resolve(workspaceRoot, "secrets");
+      const srcFile = resolve(workspaceRoot, "src", "auth.ts");
+      await mkdir(restrictedSubdir, { recursive: true });
+      await mkdir(resolve(workspaceRoot, "src"), { recursive: true });
+      await writeFile(srcFile, "export const auth = true;\n", "utf8");
+      const realWorkspace = await realpath(workspaceRoot);
+      const realRestricted = await realpath(restrictedSubdir);
+      const realSrcFile = await realpath(srcFile);
+
+      // 1. Verify wrapper registered by extension() forwards native FindTool
+      //    when host exposes `pi.pi.FindTool` (exact OMP 19.1.0 contract).
+      const observedCwdReads: string[] = [];
+      class FakeHostNativeFindTool {
+        readonly approval = (args: unknown) => {
+          const p = (args as { path?: string } | undefined)?.path ?? "";
+          return p.includes("ssh://") ? "exec" : "read";
+        };
+        readonly approvalCacheTargets = (
+          args: unknown,
+        ): readonly string[] | undefined => {
+          observedCwdReads.push(this.session.cwd);
+          return fallbackFindApprovalCacheTargets(args, this.session.cwd);
+        };
+        constructor(private readonly session: { readonly cwd: string }) {}
+      }
+
+      const registeredTools = new Map<
+        string,
+        {
+          readonly approval?: unknown;
+          readonly approvalCacheTargets?: (
+            args: unknown,
+          ) => readonly string[] | undefined;
+        }
+      >();
+      const entries: unknown[] = [
+        { customType: SBTD_STATE_CUSTOM_TYPE, data: managedState() },
+      ];
+      const events = new Map<
+        string,
+        (event: unknown, ctx: unknown) => Promise<unknown>
+      >();
+      const liveTools: Record<string, unknown>[] = [
+        {
+          name: "find",
+          sourceInfo: { source: "builtin", path: "<builtin:find>" },
+        },
+      ];
+      extension({
+        zod: z,
+        pi: { FindTool: FakeHostNativeFindTool },
+        registerCommand() {},
+        registerTool(tool: {
+          readonly name: string;
+          readonly parameters: unknown;
+          readonly approval?: unknown;
+          readonly approvalCacheTargets?: (
+            args: unknown,
+          ) => readonly string[] | undefined;
+        }) {
+          registeredTools.set(tool.name, tool);
+          const idx = liveTools.findIndex((entry) => entry.name === tool.name);
+          const nextInfo = {
+            name: tool.name,
+            parameters: tool.parameters,
+            sourceInfo: { source: "extension", path: "/ext/omp-sbtd.js" },
+          };
+          if (idx >= 0) liveTools[idx] = nextInfo;
+          else liveTools.push(nextInfo);
+        },
+        getAllTools: () => liveTools,
+        on(
+          name: string,
+          handler: (event: unknown, ctx: unknown) => Promise<unknown>,
+        ) {
+          events.set(name, handler);
+        },
+        appendEntry(customType: string, data: unknown) {
+          entries.push({ customType, data });
+        },
+        async exec() {
+          return { code: 0, killed: false, stderr: "", stdout: "" };
+        },
+      } as never);
+
+      await events.get("session_start")?.(
+        fillHostEvent("session_start", undefined),
+        {
+          cwd: workspaceRoot,
+          ui: { notify() {} },
+          sessionManager: {
+            getSessionId: () => "find-approval-session",
+            getBranch: () => entries,
+          },
+        },
+      );
+
+      const wrapped = registeredTools.get("find");
+      expect(wrapped).toBeDefined();
+      expect(typeof wrapped?.approval).toBe("function");
+      expect(typeof wrapped?.approvalCacheTargets).toBe("function");
+
+      // Approval tier is NOT hardcoded to "read": ssh:// elevates to "exec".
+      const evalApproval = wrapped?.approval as (args: unknown) => unknown;
+      expect(evalApproval({ query: "auth", path: "src" })).toBe("read");
+      expect(evalApproval({ query: "auth", path: "ssh://prod-host/etc" })).toBe(
+        "exec",
+      );
+
+      // approvalCacheTargets returns opaque recursive tree key (`tree\0<dir>/`)
+      // for directories (including omitted path -> cwd) and exact file key for files,
+      // so `always-ask-cached` prompts per target and `restrictedFolders` detects
+      // recursive searches rooted above a restricted subdirectory.
+      const rootTargets = wrapped?.approvalCacheTargets?.({
+        query: "find secrets",
+      });
+      expect(observedCwdReads.at(-1)).toBe(workspaceRoot);
+      const expectedTreeKey = `tree\0${realWorkspace.endsWith(sep) ? realWorkspace : `${realWorkspace}${sep}`}`;
+      expect(rootTargets).toEqual([expectedTreeKey]);
+
+      // Verify tree key encodes recursive scope covering restricted subdir `/secrets`
+      // (a plain folder grant without `tree\0` does NOT cover it, and a restricted
+      // folder check sees `realRestricted` is inside `realWorkspace`).
+      expect(rootTargets?.[0]?.startsWith("tree\0")).toBe(true);
+      expect(
+        realRestricted.startsWith(
+          `${(rootTargets?.[0] ?? "").slice("tree\0".length)}`,
+        ),
+      ).toBe(true);
+
+      // File target mints exact file key (no `tree\0` prefix).
+      const fileTargets = wrapped?.approvalCacheTargets?.({
+        query: "find auth",
+        path: "src/auth.ts",
+      });
+      expect(fileTargets).toEqual([realSrcFile]);
+
+      // 2. Verify compat fallback (when `pi.pi.FindTool` is absent) preserves
+      //    identical `searchPathTier` and `approvalCacheTargets` semantics.
+      const fallbackDelegates = createNativeFindApprovalDelegates(
+        {},
+        () => workspaceRoot,
+      );
+      expect(fallbackDelegates.source).toBe("compat-fallback");
+      expect(fallbackSearchPathTier({ path: "src" })).toBe("read");
+      expect(fallbackSearchPathTier({ path: "ssh://prod-host/app" })).toBe(
+        "exec",
+      );
+      expect(
+        fallbackSearchPathTier({ path: '["src","ssh://prod-host/app"]' }),
+      ).toBe("exec");
+      expect(fallbackDelegates.approvalCacheTargets({ query: "q" })).toEqual([
+        expectedTreeKey,
+      ]);
+      expect(
+        fallbackDelegates.approvalCacheTargets({
+          query: "q",
+          path: "src/auth.ts",
+        }),
+      ).toEqual([realSrcFile]);
+      expect(
+        fallbackDelegates.approvalCacheTargets({
+          query: "q",
+          path: "https://example.com/public",
+        }),
+      ).toBeUndefined();
+      expect(
+        fallbackDelegates.approvalCacheTargets({
+          query: "q",
+          path: "http://localhost:8080/private",
+        }),
+      ).toEqual(["http://localhost:8080/private"]);
+    } finally {
+      await rm(workspaceRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("Scenario: find 确认框路径解析对齐 OMP 19.1.0 Windows/WSL 盘符别名，无法等价解析的路径 fail-closed 阻断", async () => {
+    // 1. Windows host (`win32`): MSYS `/c/...` and WSL `/mnt/d/...` aliases,
+    //    extended-length `\\?\C:\...`, UNC `\\?\UNC\...`, and `file:///C:/...`.
+    const winOpts = {
+      platform: "win32" as const,
+      env: {},
+      home: "C:\\Users\\dev",
+    };
+    expect(
+      resolveOmpFindSearchScope(
+        { path: "/c/Users/dev/repo/src" },
+        "C:\\Users\\dev\\repo",
+        winOpts,
+      ),
+    ).toEqual({
+      ok: true,
+      resolvedTarget: "C:\\Users\\dev\\repo\\src",
+      display: 'C:\\Users\\dev\\repo\\src (from "/c/Users/dev/repo/src")',
+    });
+    expect(
+      resolveOmpFindSearchScope(
+        { path: "/mnt/d/work/app" },
+        "C:\\Users\\dev\\repo",
+        winOpts,
+      ),
+    ).toEqual({
+      ok: true,
+      resolvedTarget: "D:\\work\\app",
+      display: 'D:\\work\\app (from "/mnt/d/work/app")',
+    });
+    expect(
+      resolveOmpFindSearchScope(
+        { path: "/c" },
+        "C:\\Users\\dev\\repo",
+        winOpts,
+      ),
+    ).toEqual({
+      ok: true,
+      resolvedTarget: "C:\\",
+      display: 'C:\\ (from "/c")',
+    });
+    expect(
+      resolveOmpFindSearchScope(
+        { path: "\\\\?\\C:\\Users\\dev\\repo\\src" },
+        "C:\\Users\\dev\\repo",
+        winOpts,
+      ),
+    ).toMatchObject({
+      ok: true,
+      resolvedTarget: "C:\\Users\\dev\\repo\\src",
+    });
+    expect(
+      resolveOmpFindSearchScope(
+        { path: "\\\\?\\UNC\\fileserver\\share\\docs" },
+        "C:\\Users\\dev\\repo",
+        winOpts,
+      ),
+    ).toMatchObject({
+      ok: true,
+      resolvedTarget: "\\\\fileserver\\share\\docs",
+    });
+    expect(
+      resolveOmpFindSearchScope(
+        { path: "file:///C:/Users/dev/repo/src" },
+        "C:\\Users\\dev\\repo",
+        winOpts,
+      ),
+    ).toMatchObject({
+      ok: true,
+      resolvedTarget: "C:\\Users\\dev\\repo\\src",
+    });
+
+    // 2. WSL host (`linux` with WSL_DISTRO_NAME / WSL_INTEROP): Windows drive
+    //    paths map to `/mnt/<drive>/...`.
+    const wslOpts = {
+      platform: "linux" as const,
+      env: { WSL_DISTRO_NAME: "Ubuntu" },
+      home: "/home/dev",
+    };
+    expect(
+      resolveOmpFindSearchScope(
+        { path: "C:\\Users\\dev\\repo\\src" },
+        "/home/dev/project",
+        wslOpts,
+      ),
+    ).toEqual({
+      ok: true,
+      resolvedTarget: "/mnt/c/Users/dev/repo/src",
+      display:
+        '/mnt/c/Users/dev/repo/src (from "C:\\\\Users\\\\dev\\\\repo\\\\src")',
+    });
+    expect(
+      resolveOmpFindSearchScope(
+        { path: "D:/work/app" },
+        "/home/dev/project",
+        wslOpts,
+      ),
+    ).toEqual({
+      ok: true,
+      resolvedTarget: "/mnt/d/work/app",
+      display: '/mnt/d/work/app (from "D:/work/app")',
+    });
+
+    // 3. Internal URL single-slash alias (`local:/...` -> `local://...`).
+    expect(
+      resolveOmpFindSearchScope({ path: "local:/PLAN.md" }, "/project/app", {
+        platform: "darwin",
+        env: {},
+        home: "/Users/dev",
+      }),
+    ).toEqual({
+      ok: true,
+      resolvedTarget: "local://PLAN.md",
+      display: 'local://PLAN.md (from "local:/PLAN.md")',
+    });
+
+    // 4. Unresolvable / ambiguous paths fail closed (never produce a distorted scope).
+    for (const badCase of [
+      {
+        label: "win32-drive-relative",
+        input: { path: "C:relative\\dir" },
+        cwd: "D:\\repo",
+        opts: winOpts,
+      },
+      {
+        label: "win32-volume-namespace",
+        input: { path: "\\\\?\\Volume{01234567}\\dir" },
+        cwd: "C:\\repo",
+        opts: winOpts,
+      },
+      {
+        label: "wsl-extended-prefix",
+        input: { path: "\\\\?\\C:\\Users\\dev\\repo" },
+        cwd: "/home/dev/project",
+        opts: wslOpts,
+      },
+      {
+        label: "malformed-file-url",
+        input: { path: "file://remote-host/share/secret" },
+        cwd: "/project/app",
+        opts: { platform: "darwin" as const, env: {}, home: "/Users/dev" },
+      },
+      {
+        label: "http-url",
+        input: { path: "https://example.com/repo" },
+        cwd: "/project/app",
+        opts: { platform: "darwin" as const, env: {}, home: "/Users/dev" },
+      },
+      {
+        label: "unknown-scheme",
+        input: { path: "ftp://files.internal/src" },
+        cwd: "/project/app",
+        opts: { platform: "darwin" as const, env: {}, home: "/Users/dev" },
+      },
+      {
+        label: "missing-cwd",
+        input: { path: "src" },
+        cwd: undefined,
+        opts: { platform: "darwin" as const, env: {}, home: "/Users/dev" },
+      },
+      {
+        label: "non-string-path",
+        input: { path: 42 },
+        cwd: "/project/app",
+        opts: { platform: "darwin" as const, env: {}, home: "/Users/dev" },
+      },
+    ]) {
+      expect(
+        resolveOmpFindSearchScope(badCase.input, badCase.cwd, badCase.opts).ok,
+        badCase.label,
+      ).toBe(false);
+    }
+
+    // 5. End-to-end beforeToolCall fail-closed check: even with active wrapper
+    //    and interactive UI, an unresolvable path blocks BEFORE prompting.
+    const entries: unknown[] = [
+      { customType: SBTD_STATE_CUSTOM_TYPE, data: managedState() },
+    ];
+    const events = new Map<
+      string,
+      (event: unknown, ctx: unknown) => Promise<unknown>
+    >();
+    const liveTools: Record<string, unknown>[] = [
+      {
+        name: "find",
+        sourceInfo: { source: "builtin", path: "<builtin:find>" },
+      },
+    ];
+    extension({
+      zod: z,
+      registerCommand() {},
+      registerTool(tool: {
+        readonly name: string;
+        readonly parameters: unknown;
+      }) {
+        const idx = liveTools.findIndex((entry) => entry.name === tool.name);
+        const nextInfo = {
+          name: tool.name,
+          parameters: tool.parameters,
+          sourceInfo: { source: "extension", path: "/ext/omp-sbtd.js" },
+        };
+        if (idx >= 0) liveTools[idx] = nextInfo;
+        else liveTools.push(nextInfo);
+      },
+      getAllTools: () => liveTools,
+      on(
+        name: string,
+        handler: (event: unknown, ctx: unknown) => Promise<unknown>,
+      ) {
+        events.set(name, handler);
+      },
+      appendEntry(customType: string, data: unknown) {
+        entries.push({ customType, data });
+      },
+      async exec() {
+        return { code: 0, killed: false, stderr: "", stdout: "" };
+      },
+    } as never);
+    let confirmPrompts = 0;
+    const ctx = {
+      cwd: "/project/app",
+      hasUI: true,
+      ui: {
+        async confirm() {
+          confirmPrompts += 1;
+          return true;
+        },
+        notify() {},
+      },
+      sessionManager: {
+        getSessionId: () => "find-bad-scope-session",
+        getBranch: () => entries,
+      },
+    };
+    await events.get("session_start")?.(
+      fillHostEvent("session_start", undefined),
+      ctx,
+    );
+    entries.push({ customType: SBTD_STATE_CUSTOM_TYPE, data: managedState() });
+    await expect(
+      events.get("tool_call")?.(
+        fillHostEvent("tool_call", {
+          toolCallId: "find-bad-file-url",
+          toolName: "find",
+          input: {
+            query: "Locate secrets",
+            grep_keywords: ["secret"],
+            path: "file://remote-host/share/dir",
+          },
+        }),
+        ctx,
+      ),
+    ).resolves.toMatchObject({
+      block: true,
+      reason: expect.stringContaining("could not be resolved consistently"),
+    });
+    expect(confirmPrompts).toBe(0);
   });
 });

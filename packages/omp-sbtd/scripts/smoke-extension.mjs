@@ -95,7 +95,8 @@ try {
         command === "python3" &&
         args[0] === "-I" &&
         args[1] === "-B" &&
-        args[2] === "-c"
+        args[2] === "-c" &&
+        args.length === 4
       ) {
         return {
           stdout: JSON.stringify({
@@ -110,7 +111,8 @@ try {
         command === "python3" &&
         args[0] === "-I" &&
         args[1] === "-B" &&
-        args[3] === "install-external-skills"
+        args[2] === "-c" &&
+        args[5] === "install-external-skills"
       ) {
         return {
           stdout: JSON.stringify({

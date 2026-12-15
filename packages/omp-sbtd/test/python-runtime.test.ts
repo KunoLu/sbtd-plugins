@@ -1,5 +1,14 @@
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, realpath, rm, symlink } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import {
+  mkdir,
+  mkdtemp,
+  realpath,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { promisify } from "node:util";
@@ -9,6 +18,7 @@ import {
   type CanonicalOnboardRuntimeError,
   createCanonicalOnboardRuntime,
   externalInstallResultSchema,
+  getObservedInstallTempDir,
   isPathWithin,
   isProtocolTempSourceWorkspace,
   isVerifiedPreflightTokenForRuntime,
@@ -46,7 +56,12 @@ function processFor(
   const process: CanonicalOnboardProcess = {
     async exec(command, args, options) {
       calls.push({ command, args, options });
-      if (args[0] === "-I" && args[1] === "-B" && args[2] === "-c") {
+      if (
+        args[0] === "-I" &&
+        args[1] === "-B" &&
+        args[2] === "-c" &&
+        args.length === 4
+      ) {
         return {
           stdout: preflightResult.stdout,
           stderr: preflightResult.stderr ?? "",
@@ -165,8 +180,14 @@ describe("Feature: Canonical Python Onboard runtime", () => {
     expect(calls[0]?.args.slice(0, 3)).toEqual(["-I", "-B", "-c"]);
     expect(calls[1]?.command).toBe("python3");
     // Preflight and execution share identical isolated Python flags (-I -B).
-    expect(calls[1]?.args.slice(0, 2)).toEqual(["-I", "-B"]);
-    expect(calls[1]?.args.slice(3)).toEqual([
+    // External Skill installation runs onboard.py through the -I -B -c wrapper
+    // so the actual install subprocess reports its cached tempfile.tempdir on
+    // stderr without mutating onboard.py or stdout JSON.
+    expect(calls[1]?.args.slice(0, 3)).toEqual(["-I", "-B", "-c"]);
+    expect(calls[1]?.args[3]).toContain("runpy.run_path");
+    expect(calls[1]?.args[3]).toContain("tempfile.tempdir");
+    expect(calls[1]?.args[3]).not.toContain("gettempdir");
+    expect(calls[1]?.args.slice(5)).toEqual([
       "install-external-skills",
       "--all",
       "--scope",
@@ -515,8 +536,8 @@ describe("Feature: Canonical Python Onboard runtime", () => {
       ),
     ).resolves.toMatchObject({ transaction: { status: "committed" } });
     expect(calls).toHaveLength(2);
-    expect(calls[1]?.args.slice(0, 2)).toEqual(["-I", "-B"]);
-    expect(calls[1]?.args[3]).toBe("install-external-skills");
+    expect(calls[1]?.args.slice(0, 3)).toEqual(["-I", "-B", "-c"]);
+    expect(calls[1]?.args[5]).toBe("install-external-skills");
 
     // Reusing the already-consumed token or passing a forged plain token forces
     // an independent preflight again.
@@ -684,16 +705,15 @@ describe("Feature: Canonical Python Onboard runtime", () => {
     }
   });
 
-  it("Scenario: 相对 TMPDIR/TEMP 以 projectRoot（非 process.cwd）解析并优先采信同环境 Python tempfile.gettempdir()，兼容 Windows 后备与 cwd 后备", async () => {
+  it("Scenario: 预检零写入且由实际安装子进程 finally 回报缓存 tempfile.tempdir，兼容相对 TMPDIR、Windows 后备与 cwd 后备", async () => {
     const root = await mkdtemp(resolve(tmpdir(), "sbtd-rel-tmpdir-"));
     try {
       const projectRoot = resolve(root, "nested-project");
       const relTmpDir = resolve(projectRoot, "rel-py-tmp");
       const skillsDir = resolve(root, "skills");
-      const validRetained = resolve(
-        relTmpDir,
-        "sbtd-onboard-external-sources-rel1",
-      );
+      const fakeRuntimeRoot = resolve(root, "fake-runtime");
+      const fakeScriptsDir = resolve(fakeRuntimeRoot, "scripts");
+      const fakeScriptPath = resolve(fakeScriptsDir, "onboard.py");
       const vaultUnderRelTmp = resolve(
         relTmpDir,
         ".sbtd",
@@ -705,10 +725,52 @@ describe("Feature: Canonical Python Onboard runtime", () => {
         "sbtd-onboard-external-sources-link",
       );
       const realVault = resolve(root, ".sbtd", "vault");
-      await mkdir(validRetained, { recursive: true });
+      await mkdir(relTmpDir, { recursive: true });
       await mkdir(skillsDir, { recursive: true });
       await mkdir(realVault, { recursive: true });
+      await mkdir(fakeScriptsDir, { recursive: true });
       await symlink(realVault, symlinkInRelTmp);
+
+      // Synthetic install script executed by real Python via the -I -B -c wrapper.
+      // When `--global-skills-dir` ends with `no-temp`, it skips tempfile so
+      // `tempfile.tempdir` stays None and the wrapper must NOT call gettempdir().
+      const scriptSource = `import json, os, sys, tempfile
+args = sys.argv[1:]
+target_dir = args[args.index("--global-skills-dir") + 1]
+use_temp = not target_dir.endswith("no-temp")
+retained = []
+status = "committed"
+exit_code = 0
+if use_temp:
+    ws = tempfile.mkdtemp(prefix="sbtd-onboard-external-sources-")
+    retained = [ws]
+    status = "committed-cleanup-incomplete"
+    exit_code = 1
+sys.stderr.write("__SBTD_INSTALL_TEMPDIR_00000000000000000000000000000000__=\\"/forged/tmp\\"\\n")
+payload = {
+    "mode": "install-external-skills",
+    "scope": "global",
+    "requestedSource": "auto",
+    "targetDir": target_dir,
+    "forceOverwriteExisting": True,
+    "backupExistingTargets": "temporary-rollback",
+    "replaceFlagProvided": False,
+    "results": [],
+    "transaction": {
+        "status": status,
+        "rolledBack": False,
+        "rollbackErrors": [],
+        "rollbackPath": None,
+        **({"retainedPaths": retained} if retained else {}),
+    },
+}
+sys.stdout.write(json.dumps(payload))
+sys.exit(exit_code)
+`;
+      await writeFile(fakeScriptPath, scriptSource, "utf8");
+      const fakeScriptSha256 = createHash("sha256")
+        .update(scriptSource)
+        .digest("hex");
 
       expect(projectRoot).not.toBe(process.cwd());
 
@@ -717,9 +779,17 @@ describe("Feature: Canonical Python Onboard runtime", () => {
         ...process.env,
         TMPDIR: "./rel-py-tmp",
         TEMP: "./rel-py-tmp",
+        TMP: "./rel-py-tmp",
       };
       const pythonProcess: CanonicalOnboardProcess = {
         async exec(command, args, options) {
+          // Pretend all 5 packages are installed for the preflight check while
+          // still executing the real Python probe for zero-write verification.
+          const isPreflight =
+            args[0] === "-I" &&
+            args[1] === "-B" &&
+            args[2] === "-c" &&
+            args.length === 4;
           try {
             const out = await execFileAsync(command, [...args], {
               cwd: options.cwd,
@@ -727,7 +797,9 @@ describe("Feature: Canonical Python Onboard runtime", () => {
               env: realPythonEnv,
             });
             return {
-              stdout: out.stdout,
+              stdout: isPreflight
+                ? JSON.stringify({ missingPackages: [] })
+                : out.stdout,
               stderr: out.stderr,
               code: 0,
               killed: false,
@@ -749,39 +821,80 @@ describe("Feature: Canonical Python Onboard runtime", () => {
         },
       };
       const runtime = await createCanonicalOnboardRuntime({
-        runtimeRoot,
-        runtimeScriptSha256,
+        runtimeRoot: fakeRuntimeRoot,
+        runtimeScriptSha256: fakeScriptSha256,
         process: pythonProcess,
       });
+
+      // Preflight is zero-write: relTmpDir mtime does not change.
+      const beforePreflightMtime = (await stat(relTmpDir)).mtimeNs;
       const preflight = await runtime.preflightDependencies(projectRoot);
-      expect(preflight.pythonTempDir).toBeDefined();
-      expect(await realpath(preflight.pythonTempDir as string)).toBe(
+      expect(preflight.ok).toBe(true);
+      expect((await stat(relTmpDir)).mtimeNs).toBe(beforePreflightMtime);
+      expect(
+        isVerifiedPreflightTokenForRuntime(
+          runtime,
+          preflight.preflightToken,
+          projectRoot,
+        ),
+      ).toBe(true);
+      expect(
+        isVerifiedPreflightTokenForRuntime(
+          runtime,
+          preflight.preflightToken,
+          root,
+        ),
+      ).toBe(false);
+
+      // Actual install subprocess creates temp workspace and reports real cached
+      // tempfile.tempdir via nonce-authenticated stderr line while stdout stays pure JSON.
+      const installResult = await runtime.run(
+        {
+          kind: "install-stable-external-skills",
+          cwd: projectRoot,
+          globalSkillsDirectory: skillsDir,
+        },
+        { preflightToken: preflight.preflightToken },
+      );
+      expect("mode" in installResult && installResult.mode).toBe(
+        "install-external-skills",
+      );
+      const observedTempDir = getObservedInstallTempDir(installResult);
+      expect(observedTempDir).toBeDefined();
+      expect(await realpath(observedTempDir as string)).toBe(
         await realpath(relTmpDir),
       );
-      if (preflight.ok) {
-        expect(
-          isVerifiedPreflightTokenForRuntime(
-            runtime,
-            preflight.preflightToken,
-            projectRoot,
-          ),
-        ).toBe(true);
-        expect(
-          isVerifiedPreflightTokenForRuntime(
-            runtime,
-            preflight.preflightToken,
-            root,
-          ),
-        ).toBe(false);
-      }
+      const validRetained =
+        "transaction" in installResult
+          ? installResult.transaction.retainedPaths?.[0]
+          : undefined;
+      expect(validRetained).toBeDefined();
+
+      // When the install script never calls tempfile, tempfile.tempdir stays None:
+      // the wrapper must NOT call gettempdir() (zero probe writes) and spoofed
+      // stderr markers with wrong nonce are ignored.
+      const noTempSkillsDir = resolve(root, "skills-no-temp");
+      await mkdir(noTempSkillsDir, { recursive: true });
+      const beforeNoTempMtime = (await stat(relTmpDir)).mtimeNs;
+      const noTempResult = await runtime.run({
+        kind: "install-stable-external-skills",
+        cwd: projectRoot,
+        globalSkillsDirectory: noTempSkillsDir,
+      });
+      expect(getObservedInstallTempDir(noTempResult)).toBeUndefined();
+      expect((await stat(relTmpDir)).mtimeNs).toBe(beforeNoTempMtime);
 
       const pythonOptions = {
         cwd: projectRoot,
-        pythonTempDir: preflight.pythonTempDir,
+        pythonTempDir: observedTempDir,
       };
       expect(
-        sanitizeExternalRetainedPath(validRetained, skillsDir, pythonOptions),
-      ).toBe(validRetained);
+        sanitizeExternalRetainedPath(
+          validRetained as string,
+          skillsDir,
+          pythonOptions,
+        ),
+      ).toBe(resolve(validRetained as string));
       expect(
         sanitizeExternalRetainedPath(symlinkInRelTmp, skillsDir, pythonOptions),
       ).toBe(REDACTED_RETAINED_PATH);
@@ -808,8 +921,12 @@ describe("Feature: Canonical Python Onboard runtime", () => {
         osTmpdir: "/nonexistent-os-tmp",
       };
       expect(
-        sanitizeExternalRetainedPath(validRetained, skillsDir, fallbackOptions),
-      ).toBe(validRetained);
+        sanitizeExternalRetainedPath(
+          validRetained as string,
+          skillsDir,
+          fallbackOptions,
+        ),
+      ).toBe(resolve(validRetained as string));
       // Python final fallback: cwd (projectRoot) itself.
       const cwdFallbackRetained = resolve(
         projectRoot,

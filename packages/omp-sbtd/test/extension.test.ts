@@ -3455,7 +3455,12 @@ describe("Feature: SBTD 运行时工作流与门禁 - Release Readiness Gate evi
           entries.push({ customType, data });
         },
         async exec(_command: string, args: string[]) {
-          if (args[0] === "-I" && args[1] === "-B" && args[2] === "-c") {
+          if (
+            args[0] === "-I" &&
+            args[1] === "-B" &&
+            args[2] === "-c" &&
+            args.length === 4
+          ) {
             return {
               stdout: JSON.stringify({ missingPackages: [] }),
               stderr: "",
@@ -3483,7 +3488,7 @@ describe("Feature: SBTD 运行时工作流与门禁 - Release Readiness Gate evi
               killed: false,
             };
           }
-          if (args[3] === "install-external-skills") {
+          if (args[5] === "install-external-skills") {
             return {
               stdout: JSON.stringify({
                 mode: "install-external-skills",

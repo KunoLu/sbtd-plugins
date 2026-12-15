@@ -3,7 +3,6 @@ import { createReadStream } from "node:fs";
 import { lstat, readdir, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, relative, resolve, sep } from "node:path";
-import { fileURLToPath } from "node:url";
 import type { ExtensionAPI, ExtensionContext } from "@oh-my-pi/pi-coding-agent";
 import { z } from "zod";
 import {
@@ -117,6 +116,10 @@ import {
   ToolApprovalBook,
   type VerifiedToolMetadata,
 } from "./tool-risk/index.js";
+import {
+  createNativeFindApprovalDelegates,
+  resolveOmpFindSearchScope,
+} from "./tool-risk/omp-find-compat.js";
 import { getPluginVersion } from "./version.js";
 import {
   classifyTaskPrompt,
@@ -928,91 +931,14 @@ function sanitizeControlChars(text: string, limit = 400): string {
   return out;
 }
 
-const UNICODE_SPACES = /[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g;
-
-function stripOuterDoubleQuotes(value: string): string {
-  return value.startsWith('"') && value.endsWith('"') && value.length > 1
-    ? value.slice(1, -1)
-    : value;
-}
-
-function normalizeFindPathInput(value: string): string {
-  return stripOuterDoubleQuotes(value.trim());
-}
-
-function expandOmpPath(filePath: string): string {
-  const deColoned = /^:(?=[/\\~]|\.\.?[/\\]|[A-Za-z]:)/.test(filePath)
-    ? filePath.slice(1)
-    : filePath;
-  let normalized = deColoned;
-  if (normalized.startsWith("@")) {
-    const withoutAt = normalized.slice(1);
-    if (
-      withoutAt.startsWith("/") ||
-      withoutAt === "~" ||
-      withoutAt.startsWith("~/") ||
-      /^[A-Za-z]:[/\\]/.test(withoutAt) ||
-      /^\\\\/.test(withoutAt) ||
-      /^[a-z][a-z0-9+.-]*:\/\//i.test(withoutAt)
-    ) {
-      normalized = withoutAt;
-    }
-  }
-  normalized = normalized.replace(UNICODE_SPACES, " ");
-  if (normalized.toLowerCase().startsWith("file://")) {
-    try {
-      normalized = fileURLToPath(normalized);
-    } catch {
-      // Preserve malformed file:// verbatim, matching OMP stripFileUrl.
-    }
-  }
-  if (normalized.startsWith("\\\\?\\UNC\\")) {
-    normalized = `\\\\${normalized.slice("\\\\?\\UNC\\".length)}`;
-  } else if (normalized.startsWith("\\\\?\\")) {
-    normalized = normalized.slice("\\\\?\\".length);
-  }
-  if (normalized === "~") return homedir();
-  if (normalized.startsWith("~/") || normalized.startsWith("~\\"))
-    return homedir() + normalized.slice(1);
-  if (normalized.startsWith("~"))
-    return resolve(homedir(), normalized.slice(1));
-  return normalized;
-}
-
-function resolveFindSearchScope(
-  rawInput: Record<string, unknown>,
-  resolvedCwd: string | undefined,
-): string {
-  const rawPath = typeof rawInput.path === "string" ? rawInput.path : undefined;
-  const normalizedInput =
-    rawPath === undefined ? "" : normalizeFindPathInput(rawPath);
-  if (normalizedInput.length === 0) {
-    return resolvedCwd !== undefined
-      ? `${resolvedCwd} (entire workspace — path omitted)`
-      : "(entire workspace — cwd unspecified)";
-  }
-  if (
-    /^[a-z][a-z0-9+.-]*:\/\//i.test(normalizedInput) &&
-    !normalizedInput.toLowerCase().startsWith("file://")
-  ) {
-    return normalizedInput === rawPath?.trim()
-      ? normalizedInput
-      : `${normalizedInput} (from ${JSON.stringify(rawPath)})`;
-  }
-  const expanded = expandOmpPath(normalizedInput);
-  if (/^\/+$/.test(expanded)) {
-    return resolvedCwd !== undefined
-      ? `${resolvedCwd} (entire workspace — root alias from ${JSON.stringify(rawPath)})`
-      : `(entire workspace — root alias from ${JSON.stringify(rawPath)})`;
-  }
-  const resolvedTarget = isAbsolute(expanded)
-    ? resolve(expanded)
-    : resolvedCwd !== undefined
-      ? resolve(resolvedCwd, expanded)
-      : expanded;
-  return resolvedTarget === rawPath?.trim()
-    ? resolvedTarget
-    : `${resolvedTarget} (from ${JSON.stringify(rawPath)})`;
+function extractRawToolInput(event: unknown): Record<string, unknown> {
+  const parsed = toolCallSchema.safeParse(event);
+  return parsed.success &&
+    typeof parsed.data.input === "object" &&
+    parsed.data.input !== null &&
+    !Array.isArray(parsed.data.input)
+    ? (parsed.data.input as Record<string, unknown>)
+    : {};
 }
 
 function formatFindGrepKeywords(rawInput: Record<string, unknown>): string {
@@ -1037,18 +963,11 @@ function formatExternalTransferConfirmMessage(
   event: unknown,
   cwd: string | undefined,
   fingerprint: string,
+  searchScope: string,
 ): string {
-  const parsed = toolCallSchema.safeParse(event);
-  const rawInput =
-    parsed.success &&
-    typeof parsed.data.input === "object" &&
-    parsed.data.input !== null &&
-    !Array.isArray(parsed.data.input)
-      ? (parsed.data.input as Record<string, unknown>)
-      : {};
+  const rawInput = extractRawToolInput(event);
   const resolvedCwd =
     typeof cwd === "string" && cwd.length > 0 ? resolve(cwd) : undefined;
-  const searchScope = resolveFindSearchScope(rawInput, resolvedCwd);
   const queryText =
     typeof rawInput.query === "string" && rawInput.query.trim().length > 0
       ? rawInput.query
@@ -1683,6 +1602,26 @@ export default function extension(
     }
     return transient;
   };
+  let activeFindSessionCwd = process.cwd();
+  const updateActiveFindSessionCwd = (cwd: unknown): void => {
+    if (
+      typeof cwd === "string" &&
+      cwd.trim().length > 0 &&
+      !cwd.includes("\0")
+    ) {
+      activeFindSessionCwd = cwd;
+    }
+  };
+  let cachedNativeFindApprovalDelegates:
+    | ReturnType<typeof createNativeFindApprovalDelegates>
+    | undefined;
+  const getNativeFindApprovalDelegates = () => {
+    cachedNativeFindApprovalDelegates ??= createNativeFindApprovalDelegates(
+      pi,
+      () => activeFindSessionCwd,
+    );
+    return cachedNativeFindApprovalDelegates;
+  };
   const nativeFindWrapperParameters =
     typeof (pi as { readonly zod?: { readonly object?: unknown } }).zod
       ?.object === "function"
@@ -1701,6 +1640,7 @@ export default function extension(
     onUpdate: unknown,
     ctx: ExtensionContext,
   ) => {
+    updateActiveFindSessionCwd(ctx.cwd);
     const resolvedCwd =
       typeof ctx.cwd === "string" && ctx.cwd.length > 0
         ? resolve(ctx.cwd)
@@ -1788,7 +1728,7 @@ export default function extension(
     }
     return await invokeTool(params, { signal, onUpdate });
   };
-  const ensureNativeFindWrapper = (): boolean => {
+  const isNativeFindWrapperActiveInRegistry = (): boolean => {
     if (
       nativeFindWrapperParameters === undefined ||
       typeof pi.registerTool !== "function"
@@ -1812,7 +1752,43 @@ export default function extension(
     if (findEntries.length !== 1) return false;
     const entry = findEntries[0];
     if (entry === undefined) return false;
-    if (entry.parameters === nativeFindWrapperParameters) return true;
+    const sourceInfo =
+      typeof entry.sourceInfo === "object" && entry.sourceInfo !== null
+        ? (entry.sourceInfo as Record<string, unknown>)
+        : undefined;
+    return (
+      entry.parameters === nativeFindWrapperParameters &&
+      sourceInfo?.source === "extension" &&
+      entry.mcpServerName === undefined &&
+      entry.mcpToolName === undefined
+    );
+  };
+  const ensureNativeFindWrapper = (cwd?: unknown): boolean => {
+    updateActiveFindSessionCwd(cwd);
+    if (isNativeFindWrapperActiveInRegistry()) return true;
+    if (
+      nativeFindWrapperParameters === undefined ||
+      typeof pi.registerTool !== "function"
+    )
+      return false;
+    const getAllTools = (pi as { readonly getAllTools?: unknown }).getAllTools;
+    if (typeof getAllTools !== "function") return false;
+    let tools: unknown;
+    try {
+      tools = (getAllTools as () => unknown)();
+    } catch {
+      return false;
+    }
+    if (!Array.isArray(tools)) return false;
+    const findEntries = tools.filter(
+      (entry): entry is Record<string, unknown> =>
+        typeof entry === "object" &&
+        entry !== null &&
+        (entry as Record<string, unknown>).name === "find",
+    );
+    if (findEntries.length !== 1) return false;
+    const entry = findEntries[0];
+    if (entry === undefined) return false;
     const sourceInfo =
       typeof entry.sourceInfo === "object" && entry.sourceInfo !== null
         ? (entry.sourceInfo as Record<string, unknown>)
@@ -1833,7 +1809,10 @@ export default function extension(
       // strictly after all `tool_call` handlers and before delegating to the
       // unwrapped native `FindTool` via `ctx.invokeTool`. Registering this
       // same-name wrapper only when native `find` is present guarantees final
-      // parameter/cwd/origin verification runs before any external judge call.
+      // parameter/cwd/origin verification runs before any external judge call
+      // while forwarding native `FindTool`'s exact approval tier and
+      // `approvalCacheTargets` (`always-ask-cached` + `restrictedFolders`).
+      const approvalDelegates = getNativeFindApprovalDelegates();
       pi.registerTool({
         name: "find",
         label: "Find",
@@ -1841,7 +1820,8 @@ export default function extension(
         parameters: nativeFindWrapperParameters,
         loadMode: "essential",
         strict: true,
-        approval: "read",
+        approval: approvalDelegates.approval,
+        approvalCacheTargets: approvalDelegates.approvalCacheTargets,
         async execute(toolCallId, params, signal, onUpdate, ctx) {
           return executeNativeFindGate(
             toolCallId,
@@ -2992,7 +2972,7 @@ export default function extension(
     _event,
     ctx,
   ) => {
-    ensureNativeFindWrapper();
+    ensureNativeFindWrapper(ctx.cwd);
     const transient = transientFor(ctx);
     transient.pendingAcceptedSkipPlans.clear();
     transient.pendingApprovedFindExecutions.clear();
@@ -3056,7 +3036,7 @@ export default function extension(
 
   const beforeAgentStart: RuntimeControllerHandlers["beforeAgentStart"] =
     async (event, ctx) => {
-      ensureNativeFindWrapper();
+      ensureNativeFindWrapper(ctx.cwd);
       try {
         const service = createStateService({
           replay: () => ctx.sessionManager.getBranch(),
@@ -3143,6 +3123,7 @@ export default function extension(
     event,
     ctx,
   ) => {
+    updateActiveFindSessionCwd(ctx.cwd);
     try {
       const service = createStateService({
         replay: () => ctx.sessionManager.getBranch(),
@@ -3285,8 +3266,35 @@ export default function extension(
             };
           }
         ).ui;
+        const findWrapperActive = soleExternalTransferBlock
+          ? isNativeFindWrapperActiveInRegistry()
+          : false;
+        const findScopeResolution = soleExternalTransferBlock
+          ? resolveOmpFindSearchScope(extractRawToolInput(event), ctx.cwd)
+          : undefined;
+        if (soleExternalTransferBlock && !findWrapperActive) {
+          transient.approvalBook.consume(event.toolCallId);
+          return {
+            block: true,
+            reason:
+              "external-transfer-requires-approval: Native find execution blocked because the pre-execution verification wrapper is not active in the current host tool registry. Use local-only grep/glob/ast_grep or reload the session with tool registration enabled.",
+          };
+        }
+        if (
+          soleExternalTransferBlock &&
+          findScopeResolution !== undefined &&
+          !findScopeResolution.ok
+        ) {
+          transient.approvalBook.consume(event.toolCallId);
+          return {
+            block: true,
+            reason: `external-transfer-requires-approval: Native find execution blocked because its search scope could not be resolved consistently with the host (${findScopeResolution.reason}). Pass an explicit canonical path or use local-only grep/glob/ast_grep.`,
+          };
+        }
         const canConfirmInteractively =
           soleExternalTransferBlock &&
+          findWrapperActive &&
+          findScopeResolution?.ok === true &&
           (ctx as { readonly hasUI?: unknown }).hasUI === true &&
           typeof hostUi?.confirm === "function";
         if (canConfirmInteractively) {
@@ -3299,6 +3307,7 @@ export default function extension(
                   event,
                   ctx.cwd,
                   risk.fingerprint,
+                  findScopeResolution.display,
                 ),
               )) === true;
           } catch {
@@ -3316,6 +3325,17 @@ export default function extension(
             // Strictly one-shot: consume immediately on grant so replay can
             // never reuse the approval even if tool_result is never delivered.
             transient.approvalBook.consume(event.toolCallId);
+            // Re-verify live wrapper occupancy after awaiting interactive UI:
+            // if the host registry replaced or dropped our wrapper while
+            // waiting for confirmation, fail closed instead of allowing native
+            // `find` without pre-execution verification.
+            if (!isNativeFindWrapperActiveInRegistry()) {
+              return {
+                block: true,
+                reason:
+                  "external-transfer-requires-approval: Native find execution blocked because the pre-execution verification wrapper is no longer active in the current host tool registry.",
+              };
+            }
             const approvedDecision = evaluateRuleRegistry(ruleRegistry, {
               action: "tool",
               ...(toolCommand === undefined ? {} : { toolCommand }),
@@ -3368,6 +3388,28 @@ export default function extension(
           risk.externalTransferApproved
         ) {
           transient.approvalBook.consume(allowedId);
+          if (
+            risk.toolName === "find" &&
+            !isNativeFindWrapperActiveInRegistry()
+          ) {
+            return {
+              block: true,
+              reason:
+                "external-transfer-requires-approval: Native find execution blocked because the pre-execution verification wrapper is not active in the current host tool registry. Use local-only grep/glob/ast_grep or reload the session with tool registration enabled.",
+            };
+          }
+          if (risk.toolName === "find") {
+            const approvedScope = resolveOmpFindSearchScope(
+              extractRawToolInput(event),
+              ctx.cwd,
+            );
+            if (!approvedScope.ok) {
+              return {
+                block: true,
+                reason: `external-transfer-requires-approval: Native find execution blocked because its search scope could not be resolved consistently with the host (${approvedScope.reason}).`,
+              };
+            }
+          }
           const resolvedCwd =
             typeof ctx.cwd === "string" && ctx.cwd.length > 0
               ? resolve(ctx.cwd)

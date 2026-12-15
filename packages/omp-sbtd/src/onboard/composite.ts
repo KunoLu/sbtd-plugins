@@ -16,6 +16,7 @@ import {
   type CanonicalOnboardProcess,
   type CanonicalOnboardRuntime,
   CanonicalOnboardRuntimeError,
+  getObservedInstallTempDir,
   isVerifiedPreflightTokenForRuntime,
   REDACTED_RETAINED_PATH,
   sanitizeExternalRetainedPath,
@@ -696,7 +697,6 @@ export function createCompositeOnboardService(
       // write to AGENTS, global Skill leftovers, MCP config, or composite
       // operation records.
       let verifiedPreflightToken: VerifiedPreflightToken | undefined;
-      let tempWorkspaceOptions: TempWorkspacePathOptions = { cwd: projectRoot };
       if (
         acceptedPlan.skills.action === "replace-from-embedded-stable" &&
         acceptedApprovals["managed-files"]
@@ -738,7 +738,6 @@ export function createCompositeOnboardService(
         let preflightOk = false;
         let missingPackages: readonly string[] = [];
         let candidateToken: VerifiedPreflightToken | undefined;
-        let probedPythonTempDir: string | undefined;
         try {
           const preflight =
             await inputs.runtime.preflightDependencies(projectRoot);
@@ -748,7 +747,6 @@ export function createCompositeOnboardService(
             : [];
           if (preflightOk) {
             candidateToken = preflight.preflightToken;
-            probedPythonTempDir = preflight.pythonTempDir;
           }
         } catch {
           preflightOk = false;
@@ -797,12 +795,6 @@ export function createCompositeOnboardService(
           };
         }
         verifiedPreflightToken = candidateToken;
-        tempWorkspaceOptions = {
-          cwd: projectRoot,
-          ...(probedPythonTempDir === undefined
-            ? {}
-            : { pythonTempDir: probedPythonTempDir }),
-        };
       }
 
       const participants: Record<string, CompositeParticipantResult> = {};
@@ -918,6 +910,13 @@ export function createCompositeOnboardService(
                 (entry.status === "installed" || entry.status === "replaced"),
             );
             const tx = result.transaction;
+            const observedInstallTempDir = getObservedInstallTempDir(result);
+            const tempWorkspaceOptions: TempWorkspacePathOptions = {
+              cwd: projectRoot,
+              ...(observedInstallTempDir === undefined
+                ? {}
+                : { pythonTempDir: observedInstallTempDir }),
+            };
             const {
               residuals: retainedResiduals,
               hasRedacted,
