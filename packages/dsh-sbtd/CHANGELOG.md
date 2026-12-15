@@ -4,7 +4,7 @@ All notable changes to `@kunolu/dsh-sbtd` are documented here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); newest
 first. Chinese mirror: [CHANGELOG.zh.md](CHANGELOG.zh.md).
 
-## [Unreleased] (0.2.0-rc.4 candidate)
+## [0.2.0-rc.4] - 2026-12-15
 
 ### Changed
 
@@ -52,8 +52,23 @@ first. Chinese mirror: [CHANGELOG.zh.md](CHANGELOG.zh.md).
   `@deepseek-ai/dsh@0.2.1-rc.2` or `@deepseek-ai/dsh@0.3.0-rc.1` can fail with
   `ERESOLVE` because npm's default peer solver omits cross-patch/cross-minor
   prereleases. Prefer pnpm or the `dsh` plugin manager path.
-- **Unpublished candidate:** `0.2.0-rc.4` has not been tagged, published to npm,
-  or released on GitHub.
+
+### Released
+
+- Published on 2026-12-15 from [PR #135](https://github.com/KunoLu/sbtd-plugins/pull/135)
+  squash-merged to `main` (`be099ddb5d0a8bb7e18fe736eb4c0f2eb6fa72ce`), aligned
+  to `KunoLu/640-skills` `v2.2.0` (`170dc77a44b4064defbe1d220d65bec926960d26`).
+- Annotated tag & GitHub prerelease:
+  [`dsh-sbtd-v0.2.0-rc.4`](https://github.com/KunoLu/sbtd-plugins/releases/tag/dsh-sbtd-v0.2.0-rc.4)
+  (`194132b5 -> be099ddb`).
+- npm: `@kunolu/dsh-sbtd@0.2.0-rc.4` published (`dist.shasum`:
+  `54126b63c79f2c7d31aae78d81e25fa5125e86b2`; dist-tags `next = 0.2.0-rc.4` and
+  `latest = 0.2.0-rc.4`).
+- Cloud CI:
+  [`dsh-host-compat`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464982214)
+  PASSED (`main@be099ddb` `workflow_dispatch`);
+  [`dsh-manuals-pin`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464682067)
+  PASSED (PR #135 `pull_request`, head `33101f05`, tree-identical to `be099ddb`).
 
 ## [0.2.0-rc.3] - 2026-11-18
 

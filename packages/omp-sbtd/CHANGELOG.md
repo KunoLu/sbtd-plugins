@@ -5,7 +5,7 @@ follows Keep a Changelog; versions are release candidates until promotion.
 
 Full Chinese mirror: [CHANGELOG.zh.md](CHANGELOG.zh.md).
 
-## [0.2.0-rc.4] - 2026-12-14 (Unreleased Candidate)
+## [0.2.0-rc.4] - 2026-12-15
 
 ### Breaking
 
@@ -63,8 +63,23 @@ Full Chinese mirror: [CHANGELOG.zh.md](CHANGELOG.zh.md).
   and hardened `resolveDevelopmentRuntimeVersionFromLockfile` to parse pnpm 11
   peer-dependency version suffixes (for example `19.1.0(yauzl@3.4.0)`).
 
-This candidate is **not published to npm**; no Registry upload, git tag,
-GitHub Release, or trusted cloud §4 gate run is claimed.
+### Released
+
+- Published on 2026-12-15 from [PR #135](https://github.com/KunoLu/sbtd-plugins/pull/135)
+  squash-merged to `main` (`be099ddb5d0a8bb7e18fe736eb4c0f2eb6fa72ce`), aligned
+  to `KunoLu/640-skills` `v2.2.0` (`170dc77a44b4064defbe1d220d65bec926960d26`).
+- Annotated tag & GitHub prerelease:
+  [`omp-sbtd-v0.2.0-rc.4`](https://github.com/KunoLu/sbtd-plugins/releases/tag/omp-sbtd-v0.2.0-rc.4)
+  (`8e9db52a -> be099ddb`).
+- npm: `@kunolu/omp-sbtd@0.2.0-rc.4` published (`dist.shasum`:
+  `5321d5d4a36895c9ff725dec4ae7e5393353c98e`; dist-tags `next = 0.2.0-rc.4` and
+  `latest = 0.2.0-rc.4`).
+- Cloud CI:
+  [`omp-section4-publish-gate`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464987146)
+  PASSED (`main@be099ddb` `workflow_dispatch`, covering four-command SDK/RPC
+  acceptance without a Provider request);
+  [`omp-runtime-linux-probe`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464682029)
+  PASSED (PR #135 `pull_request`, head `33101f05`, tree-identical to `be099ddb`).
 
 ## [0.2.0-rc.3] - 2026-11-26
 
@@ -105,19 +120,18 @@ GitHub Release, or trusted cloud §4 gate run is claimed.
   guidance with official 18.11.1's Bun requirement and the trusted same-digest
   §4 publication gate.
 
-This candidate was merged via [#132](https://github.com/KunoLu/sbtd-plugins/pull/132)
-as `1f188641c594bb51e701c51b6d2692be65218214` (`1f18864`), but remains an
-unpublished partial-source candidate, not a whole-upstream upgrade or
-frozen-artifact acceptance record. Peer `>=18 <19`, development pin
-`18.11.1` and dependency locks are unchanged. Prior local rc.2 package/SDK
-evidence does not transfer to the new rc.3 artifact. The 2026-11-26 15:47
-pack tarball was deleted by the authorized afterEach hook, leaving no
-publishable package identity from that run;
-`91f8ecf51ce89152874b0427f99ac7b9214bbb8b9fa8039f26be87c6b781158c` (or any
-CI probe pack hash) must not be treated as a release identity. No rc.3
-Registry, tag/release, trusted §4 or full-Host success is claimed; future
-publication requires a new verifiable pack and separate authorization
-(item 5).
+Merged via [#132](https://github.com/KunoLu/sbtd-plugins/pull/132) as
+`1f188641c594bb51e701c51b6d2692be65218214` (`1f18864`), while the remote
+annotated tag `omp-sbtd-v0.2.0-rc.3` targets the subsequent documentation
+commit `c4fe01690b723188166fc99e81a12ff78ca7e878` (`c4fe0169`,
+[#134](https://github.com/KunoLu/sbtd-plugins/pull/134));
+`@kunolu/omp-sbtd@0.2.0-rc.3` is present in npm version history (later
+superseded by `0.2.0-rc.4`). Scope was the partial-source R1
+selection (not a full upstream upgrade), with peer `>=18 <19`, development pin
+`18.11.1`, and unchanged dependency locks. Prior local rc.2 package/SDK
+evidence did not transfer to rc.3. The temporary 2026-11-26 15:47 pack tarball
+(`91f8ecf51ce89152874b0427f99ac7b9214bbb8b9fa8039f26be87c6b781158c`, deleted by
+`afterEach`) and CI probe pack hashes are not release identities.
 
 ## [0.2.0-rc.2] - 2026-10-23
 
