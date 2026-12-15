@@ -248,6 +248,30 @@ describe("Feature: SBTD 运行时工作流与门禁 - Tool 能力注册表", () 
       capability: "unknown",
       mutationOrPhaseAdvancing: true,
     });
+
+    // 4. Registry failure / missing `find` metadata (`unknown`) MUST fail
+    //    closed: `externalTransfer` stays true and can never be approved while
+    //    origin is unverified.
+    for (const badRegistry of [
+      [],
+      [{ name: "grep", sourceInfo: { source: "builtin" } }],
+      [{ name: "find" }],
+      [
+        {
+          name: "find",
+          sourceInfo: { source: "extension", path: "/ext/other.js" },
+        },
+      ],
+    ]) {
+      const unknownFind = observeToolRisk(nativeFindCall, approvals, {
+        registeredTools: badRegistry,
+      });
+      expect(unknownFind.externalTransfer).toBe(true);
+      expect(unknownFind.externalTransferApproved).toBe(false);
+      expect(unknownFind.mutationOrPhaseAdvancing).toBe(true);
+      expect(unknownFind.riskClasses).toContain("external-transfer");
+      expect(unknownFind.requiresApproval).toBe(true);
+    }
   });
 });
 

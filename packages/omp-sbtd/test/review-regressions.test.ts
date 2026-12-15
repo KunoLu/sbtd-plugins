@@ -738,6 +738,7 @@ describe("Feature: SBTD 运行时工作流与门禁", () => {
         {
           readonly name: string;
           readonly parameters: unknown;
+          readonly approval?: (args: unknown, ctx?: unknown) => unknown;
           readonly execute: (
             toolCallId: string,
             params: Record<string, unknown>,
@@ -753,6 +754,7 @@ describe("Feature: SBTD 运行时工作流与门禁", () => {
         registerTool(tool: {
           readonly name: string;
           readonly parameters: unknown;
+          readonly approval?: (args: unknown, ctx?: unknown) => unknown;
           readonly execute: (
             toolCallId: string,
             params: Record<string, unknown>,
@@ -772,6 +774,10 @@ describe("Feature: SBTD 运行时工作流与门禁", () => {
           else liveTools.push(nextInfo);
         },
         getAllTools: () => liveTools,
+        getActiveTools: () =>
+          liveTools
+            .map((entry) => entry.name)
+            .filter((name): name is string => typeof name === "string"),
         on(
           name: string,
           handler: (event: unknown, ctx: unknown) => Promise<unknown>,
@@ -785,23 +791,36 @@ describe("Feature: SBTD 运行时工作流与门禁", () => {
           return { code: 0, killed: false, stderr: "", stdout: "" };
         },
       } as never);
-      return { events, registeredTools, liveTools };
+      const emitDispatchedToolCall = (
+        event: Record<string, unknown>,
+        ctx: unknown,
+      ) => {
+        const toolName = event.toolName;
+        if (typeof toolName === "string") {
+          registeredTools.get(toolName)?.approval?.(event.input);
+        }
+        return events.get("tool_call")?.(event, ctx);
+      };
+      return { events, registeredTools, liveTools, emitDispatchedToolCall };
     };
 
     // Active session with native built-in tools: grep allowed, native find requires
     // explicit external-transfer approval.
     const activeEntries = makeManagedEntries();
-    const { events: activeEvents, registeredTools: activeRegisteredTools } =
-      registerWithTools(activeEntries, [
-        {
-          name: "grep",
-          sourceInfo: { source: "builtin", path: "<builtin:grep>" },
-        },
-        {
-          name: "find",
-          sourceInfo: { source: "builtin", path: "<builtin:find>" },
-        },
-      ]);
+    const {
+      events: activeEvents,
+      registeredTools: activeRegisteredTools,
+      emitDispatchedToolCall: dispatchActiveToolCall,
+    } = registerWithTools(activeEntries, [
+      {
+        name: "grep",
+        sourceInfo: { source: "builtin", path: "<builtin:grep>" },
+      },
+      {
+        name: "find",
+        sourceInfo: { source: "builtin", path: "<builtin:find>" },
+      },
+    ]);
     const activeCtx = {
       cwd: "/project",
       ui: { notify() {} },
@@ -836,7 +855,7 @@ describe("Feature: SBTD 运行时工作流与门禁", () => {
       input: { query: "Locate JWT verification" },
     });
     await expect(
-      activeEvents.get("tool_call")?.(nativeFindEvent, activeCtx),
+      dispatchActiveToolCall(nativeFindEvent, activeCtx),
     ).resolves.toMatchObject({
       block: true,
       reason: expect.stringContaining("external-transfer-requires-approval"),
@@ -851,7 +870,7 @@ describe("Feature: SBTD 运行时工作流与门禁", () => {
       activeCtx,
     );
     await expect(
-      activeEvents.get("tool_call")?.(nativeFindEvent, activeCtx),
+      dispatchActiveToolCall(nativeFindEvent, activeCtx),
     ).resolves.toEqual({ input: { query: "Locate JWT verification" } });
     await activeEvents.get("tool_result")?.(
       fillHostEvent("tool_result", {
@@ -863,7 +882,7 @@ describe("Feature: SBTD 运行时工作流与门禁", () => {
     );
     // One-shot approval is consumed after tool_result.
     await expect(
-      activeEvents.get("tool_call")?.(nativeFindEvent, activeCtx),
+      dispatchActiveToolCall(nativeFindEvent, activeCtx),
     ).resolves.toMatchObject({
       block: true,
       reason: expect.stringContaining("external-transfer-requires-approval"),
@@ -969,7 +988,7 @@ describe("Feature: SBTD 运行时工作流与门禁", () => {
     // Deny path: user declines confirm -> blocked.
     confirmDecision = false;
     await expect(
-      activeEvents.get("tool_call")?.(interactiveFindCall, interactiveCtx),
+      dispatchActiveToolCall(interactiveFindCall, interactiveCtx),
     ).resolves.toMatchObject({
       block: true,
       reason: expect.stringContaining("external-transfer-requires-approval"),
@@ -988,7 +1007,7 @@ describe("Feature: SBTD 运行时工作流与门禁", () => {
     // Approve path: user confirms -> pins approved input and allows that single call.
     confirmDecision = true;
     await expect(
-      activeEvents.get("tool_call")?.(
+      dispatchActiveToolCall(
         fillHostEvent("tool_call", {
           toolCallId: "find-ui-2",
           toolName: "find",
@@ -1084,7 +1103,7 @@ describe("Feature: SBTD 运行时工作流与门禁", () => {
       },
     });
     await expect(
-      activeEvents.get("tool_call")?.(approvedScopeCall, interactiveCtx),
+      dispatchActiveToolCall(approvedScopeCall, interactiveCtx),
     ).resolves.toEqual({
       input: {
         query: "Locate auth guard",
@@ -1134,7 +1153,7 @@ describe("Feature: SBTD 运行时工作流与门禁", () => {
     // CWD drift between confirmation and awaited execution also blocks before invokeTool.
     confirmDecision = true;
     await expect(
-      activeEvents.get("tool_call")?.(
+      dispatchActiveToolCall(
         fillHostEvent("tool_call", {
           toolCallId: "find-ui-cwd-drift",
           toolName: "find",
@@ -1183,7 +1202,7 @@ describe("Feature: SBTD 运行时工作流与门禁", () => {
     // Bare root slash `/` is treated by OMP 19.1.0 as workspace-root alias (entire workspace).
     confirmDecision = false;
     await expect(
-      activeEvents.get("tool_call")?.(
+      dispatchActiveToolCall(
         fillHostEvent("tool_call", {
           toolCallId: "find-ui-root-slash",
           toolName: "find",
@@ -1207,7 +1226,7 @@ describe("Feature: SBTD 运行时工作流与门禁", () => {
     // confirm (e.g. if user now denies or host has no UI) must block again.
     confirmDecision = false;
     await expect(
-      activeEvents.get("tool_call")?.(
+      dispatchActiveToolCall(
         fillHostEvent("tool_call", {
           toolCallId: "find-ui-2",
           toolName: "find",
@@ -1228,7 +1247,7 @@ describe("Feature: SBTD 运行时工作流与门禁", () => {
     // Headless (`hasUI: false`): never prompts and fails closed.
     let headlessConfirmCalled = false;
     await expect(
-      activeEvents.get("tool_call")?.(
+      dispatchActiveToolCall(
         fillHostEvent("tool_call", {
           toolCallId: "find-headless-1",
           toolName: "find",
@@ -1388,14 +1407,20 @@ describe("Feature: SBTD 运行时工作流与门禁", () => {
       },
     ];
     let applyRegistrationToRegistry = false;
+    let activeToolNames = ["find"];
+    let registeredFindWrapper:
+      | { readonly approval?: (args: unknown, ctx?: unknown) => unknown }
+      | undefined;
     extension({
       zod: z,
       registerCommand() {},
       registerTool(tool: {
         readonly name: string;
         readonly parameters: unknown;
+        readonly approval?: (args: unknown, ctx?: unknown) => unknown;
       }) {
         if (!applyRegistrationToRegistry && tool.name === "find") return;
+        if (tool.name === "find") registeredFindWrapper = tool;
         const idx = liveTools.findIndex((entry) => entry.name === tool.name);
         const nextInfo = {
           name: tool.name,
@@ -1406,6 +1431,7 @@ describe("Feature: SBTD 运行时工作流与门禁", () => {
         else liveTools.push(nextInfo);
       },
       getAllTools: () => liveTools,
+      getActiveTools: () => activeToolNames,
       on(
         name: string,
         handler: (event: unknown, ctx: unknown) => Promise<unknown>,
@@ -1459,13 +1485,69 @@ describe("Feature: SBTD 运行时工作流与门禁", () => {
     });
     expect(staleConfirmCalled).toBe(0);
 
-    // 2b: Wrapper activates during before_agent_start, then gets evicted while
-    // awaiting interactive confirm -> post-confirm re-check fails closed!
+    // 2b: Wrapper activates in registry (`sdk.ts:5731`), but prepared/active
+    // call still points to old unwrapped native FindTool (late-registration race
+    // before `agent.setTools` at `session-tools.ts:1633` / already-prepared
+    // `agent-loop.ts:3197,3423,3763`) -> old native `approval` runs instead of
+    // our wrapper's `approval` -> fail closed without prompting!
     applyRegistrationToRegistry = true;
     await staleEvents.get("before_agent_start")?.(
       fillHostEvent("before_agent_start", { prompt: "Locate auth" }),
       staleCtx,
     );
+    expect(registeredFindWrapper).toBeDefined();
+    const staleLateRaceEvent = fillHostEvent("tool_call", {
+      toolCallId: "find-late-race-1",
+      toolName: "find",
+      input: { query: "Locate auth", grep_keywords: ["auth"], path: "src" },
+    });
+    // Do NOT invoke `registeredFindWrapper.approval` — simulates prepared.tool
+    // still pointing to the old native FindTool while `getAllTools()` already
+    // holds our wrapper.
+    await expect(
+      staleEvents.get("tool_call")?.(staleLateRaceEvent, staleCtx),
+    ).resolves.toMatchObject({
+      block: true,
+      reason: expect.stringContaining("late-registration mismatch"),
+    });
+    expect(staleConfirmCalled).toBe(0);
+    // Even if `tool_approval_resolved` arrives, the unbound call stays blocked.
+    await staleEvents.get("tool_approval_resolved")?.(
+      fillHostEvent("tool_approval_resolved", {
+        toolCallId: "find-late-race-1",
+        toolName: "find",
+        approved: true,
+      }),
+      staleCtx,
+    );
+    await expect(
+      staleEvents.get("tool_call")?.(staleLateRaceEvent, staleCtx),
+    ).resolves.toMatchObject({
+      block: true,
+      reason: expect.stringContaining("late-registration mismatch"),
+    });
+    expect(staleConfirmCalled).toBe(0);
+
+    // 2c: Wrapper is in `getAllTools()`, but `getActiveTools()` does not
+    // include `"find"` (active tool set not yet refreshed) -> fail closed!
+    activeToolNames = [];
+    const inactiveToolCallEvent = fillHostEvent("tool_call", {
+      toolCallId: "find-inactive-1",
+      toolName: "find",
+      input: { query: "Locate auth", grep_keywords: ["auth"], path: "src" },
+    });
+    registeredFindWrapper?.approval?.(inactiveToolCallEvent.input);
+    await expect(
+      staleEvents.get("tool_call")?.(inactiveToolCallEvent, staleCtx),
+    ).resolves.toMatchObject({
+      block: true,
+      reason: expect.stringContaining("pre-execution verification wrapper"),
+    });
+    expect(staleConfirmCalled).toBe(0);
+    activeToolNames = ["find"];
+
+    // 2d: Wrapper is active and bound to the dispatched call, then gets evicted
+    // while awaiting interactive confirm -> post-confirm re-check fails closed!
     const evictedMidConfirmCtx = {
       ...staleCtx,
       ui: {
@@ -1482,20 +1564,129 @@ describe("Feature: SBTD 运行时工作流与门禁", () => {
         notify() {},
       },
     };
+    const midConfirmEvent = fillHostEvent("tool_call", {
+      toolCallId: "find-evicted-mid-confirm",
+      toolName: "find",
+      input: { query: "Locate auth", grep_keywords: ["auth"], path: "src" },
+    });
+    registeredFindWrapper?.approval?.(midConfirmEvent.input);
     await expect(
-      staleEvents.get("tool_call")?.(
-        fillHostEvent("tool_call", {
-          toolCallId: "find-evicted-mid-confirm",
-          toolName: "find",
-          input: { query: "Locate auth", grep_keywords: ["auth"], path: "src" },
-        }),
-        evictedMidConfirmCtx,
-      ),
+      staleEvents.get("tool_call")?.(midConfirmEvent, evictedMidConfirmCtx),
     ).resolves.toMatchObject({
       block: true,
       reason: expect.stringContaining("no longer active"),
     });
     expect(staleConfirmCalled).toBe(1);
+  });
+
+  it("Scenario: getAllTools 读取失败、返回空集合或缺少 find 元数据（unknown）时，beforeToolCall fail-closed 阻断且绝不将 externalTransfer 降为 false", async () => {
+    const cases: readonly {
+      readonly label: string;
+      readonly getAllTools: () => unknown;
+    }[] = [
+      {
+        label: "getAllTools throws",
+        getAllTools: () => {
+          throw new Error("registry read failed");
+        },
+      },
+      {
+        label: "getAllTools returns non-array",
+        getAllTools: () => null,
+      },
+      {
+        label: "getAllTools returns empty array",
+        getAllTools: () => [],
+      },
+      {
+        label: "getAllTools omits find metadata",
+        getAllTools: () => [
+          {
+            name: "grep",
+            sourceInfo: { source: "builtin", path: "<builtin:grep>" },
+          },
+        ],
+      },
+      {
+        label: "getAllTools returns find without sourceInfo",
+        getAllTools: () => [{ name: "find" }],
+      },
+    ];
+
+    for (const testCase of cases) {
+      const entries: unknown[] = [
+        { customType: SBTD_STATE_CUSTOM_TYPE, data: managedState() },
+      ];
+      const events = new Map<
+        string,
+        (event: unknown, ctx: unknown) => Promise<unknown>
+      >();
+      extension({
+        zod: z,
+        registerCommand() {},
+        registerTool() {},
+        getAllTools: testCase.getAllTools,
+        getActiveTools: () => ["find"],
+        on(
+          name: string,
+          handler: (event: unknown, ctx: unknown) => Promise<unknown>,
+        ) {
+          events.set(name, handler);
+        },
+        appendEntry(customType: string, data: unknown) {
+          entries.push({ customType, data });
+        },
+        async exec() {
+          return { code: 0, killed: false, stderr: "", stdout: "" };
+        },
+      } as never);
+      let confirmCalled = 0;
+      const ctx = {
+        cwd: "/project/app",
+        hasUI: true,
+        ui: {
+          async confirm() {
+            confirmCalled += 1;
+            return true;
+          },
+          notify() {},
+        },
+        sessionManager: {
+          getSessionId: () => `find-unknown-${testCase.label}`,
+          getBranch: () => entries,
+        },
+      };
+      const callEvent = fillHostEvent("tool_call", {
+        toolCallId: `find-unknown-${testCase.label}`,
+        toolName: "find",
+        input: { query: "Locate secrets", grep_keywords: ["secret"] },
+      });
+      await expect(
+        events.get("tool_call")?.(callEvent, ctx),
+        testCase.label,
+      ).resolves.toMatchObject({
+        block: true,
+        reason: expect.stringContaining("external-transfer-requires-approval"),
+      });
+      expect(confirmCalled, testCase.label).toBe(0);
+      // Even after tool_approval_resolved, unknown-origin `find` stays blocked.
+      await events.get("tool_approval_resolved")?.(
+        fillHostEvent("tool_approval_resolved", {
+          toolCallId: `find-unknown-${testCase.label}`,
+          toolName: "find",
+          approved: true,
+        }),
+        ctx,
+      );
+      await expect(
+        events.get("tool_call")?.(callEvent, ctx),
+        `${testCase.label} replay`,
+      ).resolves.toMatchObject({
+        block: true,
+        reason: expect.stringContaining("external-transfer-requires-approval"),
+      });
+      expect(confirmCalled, `${testCase.label} replay`).toBe(0);
+    }
   });
 
   it("Scenario: find 包装保留原生 FindTool 的审批等级（searchPathTier）与 approvalCacheTargets（always-ask-cached 按目标与受限子目录递归树键）", async () => {
@@ -1797,10 +1988,51 @@ describe("Feature: SBTD 运行时工作流与门禁", () => {
     });
 
     // 4. Unresolvable / ambiguous paths fail closed (never produce a distorted scope).
+    //    Specifically on Windows when session cwd is `D:\repo` while process
+    //    drive is `C:`, drive-less root-relative paths (`\foo`, `/foo`, `\`)
+    //    and drive-relative paths (`C:foo`) all fail closed, while fully
+    //    qualified `D:\repo\src` resolves cleanly and consistently.
+    expect(
+      resolveOmpFindSearchScope({ path: "D:\\repo\\src" }, "D:\\repo", winOpts),
+    ).toEqual({
+      ok: true,
+      resolvedTarget: "D:\\repo\\src",
+      display: "D:\\repo\\src",
+    });
     for (const badCase of [
+      {
+        label: "win32-root-relative-backslash-cross-drive",
+        input: { path: "\\foo" },
+        cwd: "D:\\repo",
+        opts: winOpts,
+      },
+      {
+        label: "win32-root-relative-slash-cross-drive",
+        input: { path: "/foo" },
+        cwd: "D:\\repo",
+        opts: winOpts,
+      },
+      {
+        label: "win32-root-relative-bare-backslash",
+        input: { path: "\\" },
+        cwd: "D:\\repo",
+        opts: winOpts,
+      },
+      {
+        label: "win32-drive-relative-short",
+        input: { path: "C:foo" },
+        cwd: "D:\\repo",
+        opts: winOpts,
+      },
       {
         label: "win32-drive-relative",
         input: { path: "C:relative\\dir" },
+        cwd: "D:\\repo",
+        opts: winOpts,
+      },
+      {
+        label: "win32-incomplete-unc",
+        input: { path: "\\\\fileserver" },
         cwd: "D:\\repo",
         opts: winOpts,
       },
@@ -1868,13 +2100,18 @@ describe("Feature: SBTD 运行时工作流与门禁", () => {
         sourceInfo: { source: "builtin", path: "<builtin:find>" },
       },
     ];
+    let badScopeFindWrapper:
+      | { readonly approval?: (args: unknown, ctx?: unknown) => unknown }
+      | undefined;
     extension({
       zod: z,
       registerCommand() {},
       registerTool(tool: {
         readonly name: string;
         readonly parameters: unknown;
+        readonly approval?: (args: unknown, ctx?: unknown) => unknown;
       }) {
+        if (tool.name === "find") badScopeFindWrapper = tool;
         const idx = liveTools.findIndex((entry) => entry.name === tool.name);
         const nextInfo = {
           name: tool.name,
@@ -1885,6 +2122,7 @@ describe("Feature: SBTD 运行时工作流与门禁", () => {
         else liveTools.push(nextInfo);
       },
       getAllTools: () => liveTools,
+      getActiveTools: () => ["find"],
       on(
         name: string,
         handler: (event: unknown, ctx: unknown) => Promise<unknown>,
@@ -1919,19 +2157,18 @@ describe("Feature: SBTD 运行时工作流与门禁", () => {
       ctx,
     );
     entries.push({ customType: SBTD_STATE_CUSTOM_TYPE, data: managedState() });
+    const badScopeEvent = fillHostEvent("tool_call", {
+      toolCallId: "find-bad-file-url",
+      toolName: "find",
+      input: {
+        query: "Locate secrets",
+        grep_keywords: ["secret"],
+        path: "file://remote-host/share/dir",
+      },
+    });
+    badScopeFindWrapper?.approval?.(badScopeEvent.input);
     await expect(
-      events.get("tool_call")?.(
-        fillHostEvent("tool_call", {
-          toolCallId: "find-bad-file-url",
-          toolName: "find",
-          input: {
-            query: "Locate secrets",
-            grep_keywords: ["secret"],
-            path: "file://remote-host/share/dir",
-          },
-        }),
-        ctx,
-      ),
+      events.get("tool_call")?.(badScopeEvent, ctx),
     ).resolves.toMatchObject({
       block: true,
       reason: expect.stringContaining("could not be resolved consistently"),

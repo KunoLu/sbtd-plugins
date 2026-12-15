@@ -682,7 +682,13 @@ export function observeToolRisk(
       : toolName === "read" && remote
         ? "external-read"
         : (builtinToolCapabilities[toolName] ?? "unknown");
-  const externalTransfer = isVerifiedBuiltin && toolName === "find";
+  // Fail closed for `find` unless the host tool registry positively verifies
+  // it is an MCP tool (which runs under its own non-native execution boundary).
+  // Built-in `find`, `unknown` (e.g. failed/empty/missing registry metadata),
+  // and unverified non-MCP `find` entries never drop out of the external
+  // transfer gate, and only a verified `builtin` call can ever hold an
+  // approved `external-transfer` grant.
+  const externalTransfer = toolName === "find" && toolOrigin !== "mcp";
   const mutationOrPhaseAdvancing =
     safeDiagnosticCapabilities[capability] !== true ||
     remote ||
@@ -713,6 +719,7 @@ export function observeToolRisk(
     secretRead &&
     approvals?.isApproved(toolCallId, "secret-read", fingerprint) === true;
   const externalTransferApproved =
+    isVerifiedBuiltin &&
     externalTransfer &&
     approvals?.isApproved(toolCallId, "external-transfer", fingerprint) ===
       true;

@@ -1633,6 +1633,18 @@ export default function extension(
           })
           .strict()
       : undefined;
+  // Tracks exact input object references evaluated by our registered `find`
+  // wrapper's `approval(args, context)` hook right before OMP 19.1.0 emits
+  // `tool_call` (`agent-session.ts` `#beforeToolCall` & `wrapper.ts`
+  // `ExtensionToolWrapper.#execute`). Consumed one-shot in `beforeToolCall`
+  // so a late-registered wrapper in `toolRegistry` (`sdk.ts:5731`) can never
+  // authorize a prepared/active call still bound to the old unwrapped native
+  // `FindTool` (`session-tools.ts:1633`, `agent-loop.ts:3197,3423,3763`).
+  const verifiedDispatchedFindInputs = new WeakSet<object>();
+  const consumeVerifiedDispatchedFindInput = (rawInput: unknown): boolean =>
+    typeof rawInput === "object" &&
+    rawInput !== null &&
+    verifiedDispatchedFindInputs.delete(rawInput);
   const executeNativeFindGate = async (
     toolCallId: string,
     params: Record<string, unknown>,
@@ -1756,12 +1768,29 @@ export default function extension(
       typeof entry.sourceInfo === "object" && entry.sourceInfo !== null
         ? (entry.sourceInfo as Record<string, unknown>)
         : undefined;
-    return (
+    const activeInRegistry =
       entry.parameters === nativeFindWrapperParameters &&
       sourceInfo?.source === "extension" &&
       entry.mcpServerName === undefined &&
-      entry.mcpToolName === undefined
-    );
+      entry.mcpToolName === undefined;
+    if (!activeInRegistry) return false;
+    const getActiveTools = (pi as { readonly getActiveTools?: unknown })
+      .getActiveTools;
+    if (typeof getActiveTools === "function") {
+      let activeToolNames: unknown;
+      try {
+        activeToolNames = (getActiveTools as () => unknown)();
+      } catch {
+        return false;
+      }
+      if (
+        !Array.isArray(activeToolNames) ||
+        !activeToolNames.includes("find")
+      ) {
+        return false;
+      }
+    }
+    return true;
   };
   const ensureNativeFindWrapper = (cwd?: unknown): boolean => {
     updateActiveFindSessionCwd(cwd);
@@ -1820,7 +1849,12 @@ export default function extension(
         parameters: nativeFindWrapperParameters,
         loadMode: "essential",
         strict: true,
-        approval: approvalDelegates.approval,
+        approval: (args: unknown, context?: unknown) => {
+          if (typeof args === "object" && args !== null) {
+            verifiedDispatchedFindInputs.add(args);
+          }
+          return approvalDelegates.approval(args, context);
+        },
         approvalCacheTargets: approvalDelegates.approvalCacheTargets,
         async execute(toolCallId, params, signal, onUpdate, ctx) {
           return executeNativeFindGate(
@@ -3122,6 +3156,7 @@ export default function extension(
   const beforeToolCall: RuntimeControllerHandlers["beforeToolCall"] = async (
     event,
     ctx,
+    rawInput,
   ) => {
     updateActiveFindSessionCwd(ctx.cwd);
     try {
@@ -3224,6 +3259,50 @@ export default function extension(
           ? ["explicit-tool-approval"]
           : []),
       ]);
+      const dispatchedToOurFindWrapper =
+        risk.toolName === "find"
+          ? consumeVerifiedDispatchedFindInput(rawInput)
+          : false;
+      let findScopeResolution:
+        | ReturnType<typeof resolveOmpFindSearchScope>
+        | undefined;
+      if (risk.toolName === "find" && risk.externalTransfer) {
+        if (risk.toolOrigin !== "builtin") {
+          transient.approvalBook.consume(event.toolCallId);
+          return {
+            block: true,
+            reason:
+              "external-transfer-requires-approval: Tool `find` execution blocked because its origin could not be verified as the active SBTD-wrapped built-in tool in the host tool registry. Use local-only grep/glob/ast_grep or reload the session.",
+          };
+        }
+        if (!isNativeFindWrapperActiveInRegistry()) {
+          transient.approvalBook.consume(event.toolCallId);
+          return {
+            block: true,
+            reason:
+              "external-transfer-requires-approval: Native find execution blocked because the pre-execution verification wrapper is not active in the current host tool registry. Use local-only grep/glob/ast_grep or reload the session with tool registration enabled.",
+          };
+        }
+        if (!dispatchedToOurFindWrapper) {
+          transient.approvalBook.consume(event.toolCallId);
+          return {
+            block: true,
+            reason:
+              "external-transfer-requires-approval: Native find execution blocked because the prepared/active tool object for this call is not bound to the active SBTD verification wrapper (possible late-registration mismatch). Retry after active tools refresh or use local-only grep/glob/ast_grep.",
+          };
+        }
+        findScopeResolution = resolveOmpFindSearchScope(
+          extractRawToolInput(event),
+          ctx.cwd,
+        );
+        if (!findScopeResolution.ok) {
+          transient.approvalBook.consume(event.toolCallId);
+          return {
+            block: true,
+            reason: `external-transfer-requires-approval: Native find execution blocked because its search scope could not be resolved consistently with the host (${findScopeResolution.reason}). Pass an explicit canonical path or use local-only grep/glob/ast_grep.`,
+          };
+        }
+      }
       if (
         decision.decision === "block-tool" &&
         risk.riskClasses.length > 0 &&
@@ -3245,8 +3324,9 @@ export default function extension(
         // call. When the host has an active interactive UI (`ctx.hasUI === true`),
         // prompt via `ctx.ui.confirm` right inside `beforeToolCall` ONLY when
         // `external-transfer-requires-approval` is the sole blocking rule for a
-        // verified built-in `find` call. Headless hosts (`hasUI !== true`) fail
-        // closed without prompting.
+        // verified built-in `find` call whose active/dispatched tool object is
+        // bound to our wrapper. Headless hosts (`hasUI !== true`) fail closed
+        // without prompting.
         const soleExternalTransferBlock =
           risk.toolOrigin === "builtin" &&
           risk.toolName === "find" &&
@@ -3266,38 +3346,19 @@ export default function extension(
             };
           }
         ).ui;
-        const findWrapperActive = soleExternalTransferBlock
-          ? isNativeFindWrapperActiveInRegistry()
-          : false;
-        const findScopeResolution = soleExternalTransferBlock
-          ? resolveOmpFindSearchScope(extractRawToolInput(event), ctx.cwd)
-          : undefined;
-        if (soleExternalTransferBlock && !findWrapperActive) {
-          transient.approvalBook.consume(event.toolCallId);
-          return {
-            block: true,
-            reason:
-              "external-transfer-requires-approval: Native find execution blocked because the pre-execution verification wrapper is not active in the current host tool registry. Use local-only grep/glob/ast_grep or reload the session with tool registration enabled.",
-          };
-        }
-        if (
-          soleExternalTransferBlock &&
-          findScopeResolution !== undefined &&
-          !findScopeResolution.ok
-        ) {
-          transient.approvalBook.consume(event.toolCallId);
-          return {
-            block: true,
-            reason: `external-transfer-requires-approval: Native find execution blocked because its search scope could not be resolved consistently with the host (${findScopeResolution.reason}). Pass an explicit canonical path or use local-only grep/glob/ast_grep.`,
-          };
-        }
+        const confirmedFindScopeDisplay =
+          findScopeResolution?.ok === true
+            ? findScopeResolution.display
+            : undefined;
         const canConfirmInteractively =
           soleExternalTransferBlock &&
-          findWrapperActive &&
-          findScopeResolution?.ok === true &&
+          confirmedFindScopeDisplay !== undefined &&
           (ctx as { readonly hasUI?: unknown }).hasUI === true &&
           typeof hostUi?.confirm === "function";
-        if (canConfirmInteractively) {
+        if (
+          canConfirmInteractively &&
+          confirmedFindScopeDisplay !== undefined
+        ) {
           let confirmed = false;
           try {
             confirmed =
@@ -3307,7 +3368,7 @@ export default function extension(
                   event,
                   ctx.cwd,
                   risk.fingerprint,
-                  findScopeResolution.display,
+                  confirmedFindScopeDisplay,
                 ),
               )) === true;
           } catch {
@@ -3388,28 +3449,6 @@ export default function extension(
           risk.externalTransferApproved
         ) {
           transient.approvalBook.consume(allowedId);
-          if (
-            risk.toolName === "find" &&
-            !isNativeFindWrapperActiveInRegistry()
-          ) {
-            return {
-              block: true,
-              reason:
-                "external-transfer-requires-approval: Native find execution blocked because the pre-execution verification wrapper is not active in the current host tool registry. Use local-only grep/glob/ast_grep or reload the session with tool registration enabled.",
-            };
-          }
-          if (risk.toolName === "find") {
-            const approvedScope = resolveOmpFindSearchScope(
-              extractRawToolInput(event),
-              ctx.cwd,
-            );
-            if (!approvedScope.ok) {
-              return {
-                block: true,
-                reason: `external-transfer-requires-approval: Native find execution blocked because its search scope could not be resolved consistently with the host (${approvedScope.reason}).`,
-              };
-            }
-          }
           const resolvedCwd =
             typeof ctx.cwd === "string" && ctx.cwd.length > 0
               ? resolve(ctx.cwd)

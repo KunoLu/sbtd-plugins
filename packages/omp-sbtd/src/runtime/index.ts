@@ -63,6 +63,7 @@ export interface RuntimeControllerHandlers {
   readonly beforeToolCall: (
     event: ToolCallEvent,
     ctx: ExtensionContext,
+    rawInput?: unknown,
   ) => Promise<ToolCallEventResult | undefined>;
   readonly preserveCompaction: (
     event: SessionCompactingEvent,
@@ -249,14 +250,19 @@ export function registerRuntimeController(
         ),
       ),
     );
-    subscribeRequired("tool_call", (event, ctx) =>
-      serialize(ctx, () =>
+    subscribeRequired("tool_call", (event, ctx) => {
+      const rawInput =
+        typeof event === "object" && event !== null
+          ? (event as { readonly input?: unknown }).input
+          : undefined;
+      return serialize(ctx, () =>
         handlers.beforeToolCall(
           validateOmpExtensionV2Event("tool_call", event),
           ctx,
+          rawInput,
         ),
-      ),
-    );
+      );
+    });
     subscribeRequired("tool_approval_resolved", (event, ctx) =>
       serialize(ctx, () =>
         handlers.approvalResolved(

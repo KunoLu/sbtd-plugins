@@ -434,28 +434,31 @@ export function resolveOmpFindSearchScope(
   }
 
   if (platform === "win32") {
-    // Root-relative Windows path (`\foo` or `/foo` that did not match `/c/...` or `/mnt/c/...`)
-    // depends on the drive letter of `cwd`.
+    // On Windows, OMP 19.1.0 `resolveDirectory` (`path-utils.ts:337-342`)
+    // returns drive-less root-relative paths (`\foo`, `/foo`) verbatim because
+    // `path.win32.isAbsolute` is true, leaving the OS to resolve them against
+    // the process current drive rather than session `cwd`'s drive
+    // (`internal-urls/url-filesystem.ts:408-418,795-797`). Fail closed and
+    // require an explicit fully-qualified path (e.g. `D:\foo`).
     const isRootRelative =
       (driveAliased.startsWith("\\") || driveAliased.startsWith("/")) &&
       !driveAliased.startsWith("\\\\") &&
       !driveAliased.startsWith("//");
     if (isRootRelative) {
-      if (resolvedCwd === undefined || !/^[A-Za-z]:\\/.test(resolvedCwd)) {
-        return {
-          ok: false,
-          reason:
-            "Windows root-relative path requires a drive-rooted session cwd",
-        };
-      }
-      const resolvedTarget = win32Path.resolve(resolvedCwd, driveAliased);
       return {
-        ok: true,
-        resolvedTarget,
-        display:
-          resolvedTarget === rawPath?.trim()
-            ? resolvedTarget
-            : `${resolvedTarget} (from ${JSON.stringify(rawPath)})`,
+        ok: false,
+        reason:
+          "Windows drive-less root-relative path resolves against the process current drive rather than session cwd; pass an explicit fully-qualified path (e.g. D:\\path)",
+      };
+    }
+    if (
+      (driveAliased.startsWith("\\\\") || driveAliased.startsWith("//")) &&
+      !/^(?:\\\\|\/\/)[^\\/]+[\\/][^\\/]+/.test(driveAliased)
+    ) {
+      return {
+        ok: false,
+        reason:
+          "Windows UNC path must specify both server and share (e.g. \\\\server\\share\\path)",
       };
     }
   }
