@@ -18,6 +18,7 @@ import {
   CanonicalOnboardRuntimeError,
   REDACTED_RETAINED_PATH,
   sanitizeExternalRetainedPath,
+  type VerifiedPreflightToken,
 } from "./python-runtime.js";
 
 function collectSanitizedTransactionResiduals(
@@ -231,6 +232,9 @@ export interface CompositeApplyResult {
   readonly planDigest: string;
   readonly participants: Readonly<Record<string, CompositeParticipantResult>>;
   readonly residuals: readonly string[];
+  readonly operationRecordPath?: string | undefined;
+  readonly retainedEvidenceId?: string | undefined;
+  readonly hasRedactedResiduals?: boolean | undefined;
 }
 
 /* ------------------------------------------------------------------------- */
@@ -683,49 +687,72 @@ export function createCompositeOnboardService(
         };
 
       // Pre-write fail-closed gate: for global Apply when managed-files is
-      // approved and the canonical Python runtime is available, verify Python
-      // dependencies BEFORE any write to AGENTS, global Skill leftovers, MCP
-      // config, or composite operation records.
+      // approved, verify BOTH canonical Python runtime availability AND a
+      // single isolated dependency preflight BEFORE any write to AGENTS,
+      // global Skill leftovers, MCP config, or composite operation records.
+      let verifiedPreflightToken: VerifiedPreflightToken | undefined;
       if (
         acceptedPlan.skills.action === "replace-from-embedded-stable" &&
-        acceptedApprovals["managed-files"] &&
-        inputs.runtime?.preflightDependencies !== undefined
+        acceptedApprovals["managed-files"]
       ) {
-        let preflightOk = false;
-        let missingPackages: readonly string[] = [];
-        try {
-          const preflight =
-            await inputs.runtime.preflightDependencies(projectRoot);
-          preflightOk = preflight.ok;
-          missingPackages = preflight.missingPackages;
-        } catch {
-          preflightOk = false;
-          missingPackages = [];
-        }
-        if (!preflightOk) {
-          const missingDetail =
-            missingPackages.length > 0
-              ? ` (${missingPackages.join(", ")})`
-              : "";
+        if (inputs.runtime === undefined) {
           return {
             ...base,
             kind: "blocked",
-            message: `Composite Onboard blocked before write (MISSING_DEPENDENCIES${missingDetail}); no AGENTS target, global Skill, MCP configuration, or operation record was modified.`,
+            message:
+              "Composite Onboard blocked before write (RUNTIME_UNAVAILABLE); the verified canonical Python Onboard runtime is unavailable. No AGENTS target, global Skill, MCP configuration, or operation record was modified.",
             reloadRequired: false,
             participants: {
               skills: {
                 status: "blocked",
-                detail: `Canonical Skills installation blocked before write (MISSING_DEPENDENCIES${missingDetail}); install required Python dependencies manually and rerun Onboard.`,
+                detail:
+                  "The verified canonical Python Onboard runtime is unavailable before write (RUNTIME_UNAVAILABLE); no AGENTS target, global Skill, MCP configuration, or operation record was modified.",
               },
             },
             residuals: [],
           };
+        }
+        if (inputs.runtime.preflightDependencies !== undefined) {
+          let preflightOk = false;
+          let missingPackages: readonly string[] = [];
+          try {
+            const preflight =
+              await inputs.runtime.preflightDependencies(projectRoot);
+            preflightOk = preflight.ok;
+            missingPackages = preflight.missingPackages;
+            if (preflight.ok) verifiedPreflightToken = preflight.preflightToken;
+          } catch {
+            preflightOk = false;
+            missingPackages = [];
+          }
+          if (!preflightOk) {
+            const missingDetail =
+              missingPackages.length > 0
+                ? ` (${missingPackages.join(", ")})`
+                : "";
+            return {
+              ...base,
+              kind: "blocked",
+              message: `Composite Onboard blocked before write (MISSING_DEPENDENCIES${missingDetail}); no AGENTS target, global Skill, MCP configuration, or operation record was modified.`,
+              reloadRequired: false,
+              participants: {
+                skills: {
+                  status: "blocked",
+                  detail: `Canonical Skills installation blocked before write (MISSING_DEPENDENCIES${missingDetail}); install required Python dependencies manually and rerun Onboard.`,
+                },
+              },
+              residuals: [],
+            };
+          }
         }
       }
 
       const participants: Record<string, CompositeParticipantResult> = {};
       const residuals: string[] = [];
       let reloadRequired = false;
+      let haltDownstreamWrites = false;
+      let retainedEvidenceId: string | undefined;
+      let hasRedactedResiduals = false;
 
       // Participant 1: AGENTS Managed Blocks (TypeScript-owned).
       if (acceptedApprovals["managed-files"]) {
@@ -812,11 +839,16 @@ export function createCompositeOnboardService(
         };
       else {
         try {
-          const result = await inputs.runtime.run({
-            kind: "install-stable-external-skills",
-            cwd: projectRoot,
-            globalSkillsDirectory,
-          });
+          const result = await inputs.runtime.run(
+            {
+              kind: "install-stable-external-skills",
+              cwd: projectRoot,
+              globalSkillsDirectory,
+            },
+            verifiedPreflightToken === undefined
+              ? undefined
+              : { preflightToken: verifiedPreflightToken },
+          );
           if ("mode" in result && result.mode === "install-external-skills") {
             const failed = result.results.filter(
               (entry) => "status" in entry && entry.status === "failed",
@@ -831,11 +863,14 @@ export function createCompositeOnboardService(
             const {
               residuals: retainedResiduals,
               hasRedacted,
-              retainedEvidenceId,
+              retainedEvidenceId: txRetainedEvidenceId,
             } = collectSanitizedTransactionResiduals(tx, globalSkillsDirectory);
+            if (hasRedacted) hasRedactedResiduals = true;
+            if (txRetainedEvidenceId !== undefined)
+              retainedEvidenceId = txRetainedEvidenceId;
             const privateRecoveryNote =
-              retainedEvidenceId !== undefined
-                ? ` Private recovery evidence: retained_evidence_id=${retainedEvidenceId} (inspect local private recovery store).`
+              txRetainedEvidenceId !== undefined
+                ? ` Private recovery evidence: retained_evidence_id=${txRetainedEvidenceId} (inspect local private recovery store).`
                 : hasRedacted
                   ? " Private recovery path(s) withheld; inspect local private recovery store."
                   : "";
@@ -893,6 +928,7 @@ export function createCompositeOnboardService(
               detail: "Canonical runtime returned an unexpected result.",
             };
         } catch (error) {
+          haltDownstreamWrites = true;
           if (
             error instanceof CanonicalOnboardRuntimeError &&
             error.code === "MISSING_DEPENDENCIES"
@@ -937,6 +973,12 @@ export function createCompositeOnboardService(
           status: "skipped-not-approved",
           detail: "MCP configuration was not approved; no entry changed.",
         };
+      else if (haltDownstreamWrites)
+        participants.mcp = {
+          status: "blocked",
+          detail:
+            "MCP configuration merge was halted because canonical Skills runtime/preflight failed; no MCP entry changed.",
+        };
       else {
         const mcpResult = await mergeMcpConfig(acceptedPlan.mcpEntries);
         participants.mcp = mcpResult;
@@ -962,26 +1004,30 @@ export function createCompositeOnboardService(
           : ""
       }`;
 
-      try {
-        await persistOperationRecord(
-          compositeOperationRecordSchema.parse({
-            schemaVersion: 1,
-            operationId: acceptedPlan.operationId,
-            planDigest: acceptedPlan.digest,
-            completedAt: inputs.now(),
-            scope: acceptedPlan.context.scope,
-            projectRoot,
-            participants: Object.fromEntries(
-              Object.entries(participants).map(([name, participant]) => [
-                name,
-                { status: participant.status, detail: participant.detail },
-              ]),
-            ),
-            residuals: [...residuals],
-          }),
-        );
-      } catch {
-        residuals.push(compositeRoot);
+      let operationRecordPath: string | undefined;
+      if (!haltDownstreamWrites) {
+        try {
+          await persistOperationRecord(
+            compositeOperationRecordSchema.parse({
+              schemaVersion: 1,
+              operationId: acceptedPlan.operationId,
+              planDigest: acceptedPlan.digest,
+              completedAt: inputs.now(),
+              scope: acceptedPlan.context.scope,
+              projectRoot,
+              participants: Object.fromEntries(
+                Object.entries(participants).map(([name, participant]) => [
+                  name,
+                  { status: participant.status, detail: participant.detail },
+                ]),
+              ),
+              residuals: [...residuals],
+            }),
+          );
+          operationRecordPath = operationPath(acceptedPlan.digest);
+        } catch {
+          residuals.push(compositeRoot);
+        }
       }
 
       return {
@@ -991,6 +1037,9 @@ export function createCompositeOnboardService(
         reloadRequired,
         participants,
         residuals,
+        ...(operationRecordPath === undefined ? {} : { operationRecordPath }),
+        ...(retainedEvidenceId === undefined ? {} : { retainedEvidenceId }),
+        ...(hasRedactedResiduals ? { hasRedactedResiduals: true } : {}),
       };
     },
 

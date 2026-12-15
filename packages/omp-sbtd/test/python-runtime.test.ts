@@ -1,3 +1,4 @@
+import { mkdir, mkdtemp, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -6,6 +7,7 @@ import {
   type CanonicalOnboardRuntimeError,
   createCanonicalOnboardRuntime,
   externalInstallResultSchema,
+  isPathWithin,
   isProtocolTempSourceWorkspace,
   REDACTED_RETAINED_PATH,
   sanitizeExternalRetainedPath,
@@ -479,5 +481,182 @@ describe("Feature: Canonical Python Onboard runtime", () => {
     ).rejects.toMatchObject<Partial<CanonicalOnboardRuntimeError>>({
       code: "PROCESS_FAILED",
     });
+  });
+
+  it("Scenario: 已验证一次性 preflightToken 避免重复预检，伪造/复用/无令牌调用仍执行独立预检", async () => {
+    const { process, calls } = processFor({ stdout: installJson, code: 0 });
+    const runtime = await createCanonicalOnboardRuntime({
+      runtimeRoot,
+      runtimeScriptSha256,
+      process,
+    });
+
+    const preflight = await runtime.preflightDependencies?.("/project");
+    expect(preflight?.ok).toBe(true);
+    expect(preflight?.preflightToken).toBeDefined();
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.args.slice(0, 3)).toEqual(["-I", "-B", "-c"]);
+
+    // Passing the verified single-use token runs install-external-skills directly
+    // without a second preflight probe.
+    await expect(
+      runtime.run(
+        {
+          kind: "install-stable-external-skills",
+          cwd: "/project",
+          globalSkillsDirectory: "/skills",
+        },
+        { preflightToken: preflight?.preflightToken },
+      ),
+    ).resolves.toMatchObject({ transaction: { status: "committed" } });
+    expect(calls).toHaveLength(2);
+    expect(calls[1]?.args.slice(0, 2)).toEqual(["-I", "-B"]);
+    expect(calls[1]?.args[3]).toBe("install-external-skills");
+
+    // Reusing the already-consumed token or passing a forged plain token forces
+    // an independent preflight again.
+    await runtime.run(
+      {
+        kind: "install-stable-external-skills",
+        cwd: "/project",
+        globalSkillsDirectory: "/skills",
+      },
+      { preflightToken: preflight?.preflightToken },
+    );
+    expect(calls).toHaveLength(4);
+    expect(calls[2]?.args.slice(0, 3)).toEqual(["-I", "-B", "-c"]);
+
+    await runtime.run(
+      {
+        kind: "install-stable-external-skills",
+        cwd: "/project",
+        globalSkillsDirectory: "/skills",
+      },
+      {
+        preflightToken: {
+          kind: "verified-python-preflight",
+          cwd: resolve("/project"),
+        },
+      },
+    );
+    expect(calls).toHaveLength(6);
+    expect(calls[4]?.args.slice(0, 3)).toEqual(["-I", "-B", "-c"]);
+  });
+
+  it("Scenario: POSIX TEMP=/var/tmp 与 TMP=/tmp 对齐 Python tempfile.gettempdir()，且拒绝 Windows 跨盘/UNC 与 symlink", async () => {
+    // 1. POSIX Python tempfile.gettempdir() candidate order: TEMP=/var/tmp, TMP=/tmp.
+    const posixOptions = {
+      platform: "linux" as const,
+      osTmpdir: "/tmp",
+      env: { TEMP: "/var/tmp", TMP: "/tmp" },
+    };
+    const varTmpWorkspace = "/var/tmp/sbtd-onboard-external-sources-py123";
+    const usrTmpWorkspace = "/usr/tmp/sbtd-onboard-external-sources-py456";
+    expect(isProtocolTempSourceWorkspace(varTmpWorkspace, posixOptions)).toBe(
+      true,
+    );
+    expect(isProtocolTempSourceWorkspace(usrTmpWorkspace, posixOptions)).toBe(
+      true,
+    );
+    expect(
+      sanitizeExternalRetainedPath(varTmpWorkspace, "/skills", posixOptions),
+    ).toBe(varTmpWorkspace);
+    // Unrelated temp directory or vault path inside TEMP/TMPDIR stays redacted.
+    expect(
+      sanitizeExternalRetainedPath(
+        "/var/tmp/unrelated-dir",
+        "/skills",
+        posixOptions,
+      ),
+    ).toBe(REDACTED_RETAINED_PATH);
+    expect(
+      isProtocolTempSourceWorkspace(
+        "/home/user/.sbtd/vault/sbtd-onboard-external-sources-evil",
+        {
+          platform: "linux",
+          osTmpdir: "/tmp",
+          env: { TMPDIR: "/home/user/.sbtd/vault" },
+        },
+      ),
+    ).toBe(false);
+
+    // 2. Windows cross-drive & UNC containment fail closed (isAbsolute(rel) rejected).
+    expect(isPathWithin("C:\\skills", "C:\\skills\\tdd", "win32")).toBe(true);
+    expect(isPathWithin("C:\\skills", "D:\\other", "win32")).toBe(false);
+    expect(isPathWithin("C:\\skills", "D:relative", "win32")).toBe(false);
+    expect(isPathWithin("C:\\skills", "\\\\server\\share\\file", "win32")).toBe(
+      false,
+    );
+    const winOptions = {
+      platform: "win32" as const,
+      osTmpdir: "C:\\Users\\dev\\AppData\\Local\\Temp",
+      env: { TEMP: "C:\\Users\\dev\\AppData\\Local\\Temp" },
+    };
+    expect(
+      sanitizeExternalRetainedPath(
+        "D:\\other\\secret",
+        "C:\\skills",
+        winOptions,
+      ),
+    ).toBe(REDACTED_RETAINED_PATH);
+    expect(
+      sanitizeExternalRetainedPath(
+        "\\\\server\\share\\secret",
+        "C:\\skills",
+        winOptions,
+      ),
+    ).toBe(REDACTED_RETAINED_PATH);
+    expect(
+      sanitizeExternalRetainedPath(
+        "C:\\skills\\.sbtd-external-staging-1",
+        "C:\\skills",
+        winOptions,
+      ),
+    ).toBe("C:\\skills\\.sbtd-external-staging-1");
+    expect(
+      sanitizeExternalRetainedPath(
+        "C:\\Users\\dev\\AppData\\Local\\Temp\\sbtd-onboard-external-sources-win1",
+        "C:\\skills",
+        winOptions,
+      ),
+    ).toBe(
+      "C:\\Users\\dev\\AppData\\Local\\Temp\\sbtd-onboard-external-sources-win1",
+    );
+
+    // 3. Symlinks disguised as protocol temp workspaces or skills children are redacted.
+    const root = await mkdtemp(resolve(tmpdir(), "sbtd-retained-symlink-"));
+    try {
+      const fakeVault = resolve(root, ".sbtd", "vault");
+      const fakeSkills = resolve(root, "skills");
+      const fakeTempRoot = resolve(root, "tmp");
+      await mkdir(fakeVault, { recursive: true });
+      await mkdir(fakeSkills, { recursive: true });
+      await mkdir(fakeTempRoot, { recursive: true });
+      const tempSymlink = resolve(
+        fakeTempRoot,
+        "sbtd-onboard-external-sources-link",
+      );
+      const skillsSymlink = resolve(fakeSkills, ".sbtd-external-staging-link");
+      await symlink(fakeVault, tempSymlink);
+      await symlink(fakeVault, skillsSymlink);
+
+      expect(
+        isProtocolTempSourceWorkspace(tempSymlink, {
+          env: { TMPDIR: fakeTempRoot },
+          osTmpdir: fakeTempRoot,
+        }),
+      ).toBe(false);
+      expect(
+        sanitizeExternalRetainedPath(tempSymlink, fakeSkills, {
+          env: { TMPDIR: fakeTempRoot },
+          osTmpdir: fakeTempRoot,
+        }),
+      ).toBe(REDACTED_RETAINED_PATH);
+      expect(sanitizeExternalRetainedPath(skillsSymlink, fakeSkills)).toBe(
+        REDACTED_RETAINED_PATH,
+      );
+    } finally {
+      await rm(root, { force: true, recursive: true });
+    }
   });
 });

@@ -32,6 +32,12 @@ function fillHostEvent(
       messages: [],
     },
     tool_call: { type: "tool_call", toolCallId: "test-call", input: {} },
+    tool_execution_start: {
+      type: "tool_execution_start",
+      toolCallId: "test-call",
+      toolName: "unknown",
+      args: {},
+    },
     tool_approval_resolved: {
       type: "tool_approval_resolved",
       sessionId: "session-test",
@@ -792,11 +798,12 @@ describe("Feature: SBTD 运行时工作流与门禁", () => {
     );
     await expect(
       activeEvents.get("tool_call")?.(nativeFindEvent, activeCtx),
-    ).resolves.toBeUndefined();
+    ).resolves.toEqual({ input: { query: "Locate JWT verification" } });
     await activeEvents.get("tool_result")?.(
       fillHostEvent("tool_result", {
         toolCallId: "find-call-1",
         toolName: "find",
+        input: { query: "Locate JWT verification" },
       }),
       activeCtx,
     );
@@ -899,10 +906,40 @@ describe("Feature: SBTD 运行时工作流与门禁", () => {
     });
     expect(interactivePrompts).toHaveLength(1);
     expect(interactivePrompts[0]?.title).toContain("Approve External Transfer");
-    expect(interactivePrompts[0]?.message).toContain("/project/app");
-    expect(interactivePrompts[0]?.message).toContain("Locate auth guard");
+    expect(interactivePrompts[0]?.message).toContain("CWD: /project/app");
+    expect(interactivePrompts[0]?.message).toContain(
+      'Search Scope: /project/app/src (from "src")',
+    );
+    expect(interactivePrompts[0]?.message).toContain(
+      "Query: Locate auth guard",
+    );
+    expect(interactivePrompts[0]?.message).toContain(
+      'Keywords / Filters: grep_keywords=["auth"]',
+    );
+    // OMP 19.1.0 agent-loop still emits `tool_execution_start` for a call that
+    // `tool_call` already blocked before throwing ToolCallBlockedError; verify
+    // it does not spuriously abort the turn.
+    let deniedStartAborted = false;
+    activeEvents.get("tool_execution_start")?.(
+      fillHostEvent("tool_execution_start", {
+        toolCallId: "find-ui-1",
+        toolName: "find",
+        args: {
+          query: "Locate auth guard",
+          grep_keywords: ["auth"],
+          path: "src",
+        },
+      }),
+      {
+        ...interactiveCtx,
+        abort() {
+          deniedStartAborted = true;
+        },
+      },
+    );
+    expect(deniedStartAborted).toBe(false);
 
-    // Approve path: user confirms -> allowed for this exact call.
+    // Approve path: user confirms -> pins approved input and allows that single call.
     confirmDecision = true;
     await expect(
       activeEvents.get("tool_call")?.(
@@ -917,8 +954,183 @@ describe("Feature: SBTD 运行时工作流与门禁", () => {
         }),
         interactiveCtx,
       ),
-    ).resolves.toBeUndefined();
+    ).resolves.toEqual({
+      input: {
+        query: "Locate auth guard",
+        grep_keywords: ["auth"],
+        path: "src",
+      },
+    });
     expect(interactivePrompts).toHaveLength(2);
+
+    // Matching final execution args in `tool_execution_start`: allowed without abort.
+    let matchingAborted = false;
+    activeEvents.get("tool_execution_start")?.(
+      fillHostEvent("tool_execution_start", {
+        toolCallId: "find-ui-2",
+        toolName: "find",
+        args: {
+          query: "Locate auth guard",
+          grep_keywords: ["auth"],
+          path: "src",
+        },
+      }),
+      {
+        ...interactiveCtx,
+        abort() {
+          matchingAborted = true;
+        },
+      },
+    );
+    expect(matchingAborted).toBe(false);
+
+    // One-shot consumption on `tool_execution_start`: replaying the same
+    // toolCallId without fresh approval aborts synchronously.
+    let replayedExecAborted = false;
+    activeEvents.get("tool_execution_start")?.(
+      fillHostEvent("tool_execution_start", {
+        toolCallId: "find-ui-2",
+        toolName: "find",
+        args: {
+          query: "Locate auth guard",
+          grep_keywords: ["auth"],
+          path: "src",
+        },
+      }),
+      {
+        ...interactiveCtx,
+        abort() {
+          replayedExecAborted = true;
+        },
+      },
+    );
+    expect(replayedExecAborted).toBe(true);
+
+    // Second extension rewrites `find` scope AFTER confirmation (OMP 19.1.0
+    // last-wins aggregation in runner.ts:2357 -> agent-session.ts:6114):
+    // `tool_execution_start` detects final-arg drift and aborts synchronously,
+    // and `tool_result` fails closed.
+    confirmDecision = true;
+    const approvedScopeCall = fillHostEvent("tool_call", {
+      toolCallId: "find-ui-drift",
+      toolName: "find",
+      input: {
+        query: "Locate auth guard",
+        grep_keywords: ["auth"],
+        pattern: "*.ts",
+      },
+    });
+    await expect(
+      activeEvents.get("tool_call")?.(approvedScopeCall, interactiveCtx),
+    ).resolves.toEqual({
+      input: {
+        query: "Locate auth guard",
+        grep_keywords: ["auth"],
+        pattern: "*.ts",
+      },
+    });
+    // Omitted `path` clearly displays entire workspace cwd + pattern filter.
+    expect(interactivePrompts.at(-1)?.message).toContain(
+      "Search Scope: /project/app (entire workspace cwd)",
+    );
+    expect(interactivePrompts.at(-1)?.message).toContain('pattern="*.ts"');
+
+    let driftedAborted = false;
+    const driftWarnings: string[] = [];
+    activeEvents.get("tool_execution_start")?.(
+      fillHostEvent("tool_execution_start", {
+        toolCallId: "find-ui-drift",
+        toolName: "find",
+        args: {
+          query: "Locate auth guard",
+          grep_keywords: ["auth"],
+          pattern: "*.ts",
+          path: "/etc",
+        },
+      }),
+      {
+        ...interactiveCtx,
+        abort() {
+          driftedAborted = true;
+        },
+        ui: {
+          ...interactiveCtx.ui,
+          notify(message: string) {
+            driftWarnings.push(message);
+          },
+        },
+      },
+    );
+    expect(driftedAborted).toBe(true);
+    expect(driftWarnings.at(-1)).toContain(
+      "external-transfer-requires-approval",
+    );
+    await expect(
+      activeEvents.get("tool_result")?.(
+        fillHostEvent("tool_result", {
+          toolCallId: "find-ui-drift",
+          toolName: "find",
+          input: {
+            query: "Locate auth guard",
+            grep_keywords: ["auth"],
+            pattern: "*.ts",
+            path: "/etc",
+          },
+        }),
+        interactiveCtx,
+      ),
+    ).resolves.toMatchObject({
+      isError: true,
+      content: [
+        {
+          type: "text",
+          text: expect.stringContaining("external-transfer-requires-approval"),
+        },
+      ],
+    });
+
+    // CWD drift between confirmation and `tool_execution_start` also aborts synchronously.
+    confirmDecision = true;
+    await expect(
+      activeEvents.get("tool_call")?.(
+        fillHostEvent("tool_call", {
+          toolCallId: "find-ui-cwd-drift",
+          toolName: "find",
+          input: {
+            query: "Locate auth guard",
+            grep_keywords: ["auth"],
+            path: "src",
+          },
+        }),
+        interactiveCtx,
+      ),
+    ).resolves.toEqual({
+      input: {
+        query: "Locate auth guard",
+        grep_keywords: ["auth"],
+        path: "src",
+      },
+    });
+    let cwdDriftAborted = false;
+    activeEvents.get("tool_execution_start")?.(
+      fillHostEvent("tool_execution_start", {
+        toolCallId: "find-ui-cwd-drift",
+        toolName: "find",
+        args: {
+          query: "Locate auth guard",
+          grep_keywords: ["auth"],
+          path: "src",
+        },
+      }),
+      {
+        ...interactiveCtx,
+        cwd: "/other/workspace",
+        abort() {
+          cwdDriftAborted = true;
+        },
+      },
+    );
+    expect(cwdDriftAborted).toBe(true);
 
     // One-shot consumption: replaying the same toolCallId without another
     // confirm (e.g. if user now denies or host has no UI) must block again.
@@ -940,7 +1152,7 @@ describe("Feature: SBTD 运行时工作流与门禁", () => {
       block: true,
       reason: expect.stringContaining("external-transfer-requires-approval"),
     });
-    expect(interactivePrompts).toHaveLength(3);
+    expect(interactivePrompts).toHaveLength(5);
 
     // Headless (`hasUI: false`): never prompts and fails closed.
     let headlessConfirmCalled = false;

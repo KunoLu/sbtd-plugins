@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
-import { realpathSync } from "node:fs";
+import { lstatSync, realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { relative, resolve, sep } from "node:path";
+import { posix as posixPath, resolve, win32 as win32Path } from "node:path";
 import { z } from "zod";
 import {
   ISOLATED_PYTHON_FLAGS,
@@ -16,6 +16,17 @@ const PROTOCOL_TEMP_SOURCE_WORKSPACE_NAME =
   /^sbtd-onboard-external-sources-[A-Za-z0-9._-]+$/;
 const PRIVATE_VAULT_SEGMENT =
   /(?:^|[/\\])(?:\.sbtd[/\\])?(?:private[-_])?vault(?:[/\\]|$)/i;
+const WINDOWS_DRIVE_PREFIX = /^[A-Za-z]:/;
+
+export interface TempWorkspacePathOptions {
+  readonly env?: Readonly<Record<string, string | undefined>> | undefined;
+  readonly platform?: NodeJS.Platform | undefined;
+  readonly osTmpdir?: string | undefined;
+}
+
+function pathApiFor(platform: NodeJS.Platform) {
+  return platform === "win32" ? win32Path : posixPath;
+}
 
 function safeRealpath(targetPath: string): string | undefined {
   try {
@@ -25,36 +36,95 @@ function safeRealpath(targetPath: string): string | undefined {
   }
 }
 
-function systemTempRoots(): readonly string[] {
+function isSymlinkPath(targetPath: string): boolean {
+  try {
+    return lstatSync(targetPath).isSymbolicLink();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Returns true only when `candidate` is strictly inside `root` without
+ * traversal or cross-drive/UNC escape. On both POSIX and win32, an absolute
+ * `relative()` result (including Windows cross-drive `D:\...`, drive-relative
+ * `D:...`, or UNC `\\server\share\...`) is always rejected.
+ */
+export function isPathWithin(
+  root: string,
+  candidate: string,
+  platform: NodeJS.Platform = process.platform,
+): boolean {
+  if (root.includes("\0") || candidate.includes("\0")) return false;
+  const pathApi = pathApiFor(platform);
+  const normalizedRoot = pathApi.resolve(root);
+  const normalizedCandidate = pathApi.resolve(candidate);
+  const rel = pathApi.relative(normalizedRoot, normalizedCandidate);
+  if (rel.length === 0) return false;
+  if (
+    rel === ".." ||
+    rel.startsWith(`..${pathApi.sep}`) ||
+    rel.startsWith("../") ||
+    rel.startsWith("..\\")
+  )
+    return false;
+  if (pathApi.isAbsolute(rel)) return false;
+  if (platform === "win32" && WINDOWS_DRIVE_PREFIX.test(rel)) return false;
+  return true;
+}
+
+/**
+ * Aligns with Python `tempfile.gettempdir()` candidate directory order:
+ * `TMPDIR`, `TEMP`, `TMP`, `os.tmpdir()`, plus standard POSIX temp roots
+ * (`/tmp`, `/var/tmp`, `/usr/tmp`). Private recovery vault paths are never
+ * admitted as temp roots.
+ */
+function systemTempRoots(
+  options?: TempWorkspacePathOptions,
+): readonly string[] {
+  const platform = options?.platform ?? process.platform;
+  const pathApi = pathApiFor(platform);
+  const env = options?.env ?? process.env;
+  const checkHostFs =
+    options?.platform === undefined || options.platform === process.platform;
+  const candidates: Array<string | undefined> = [
+    env.TMPDIR,
+    env.TEMP,
+    env.TMP,
+    options?.osTmpdir ?? tmpdir(),
+    ...(platform !== "win32" ? ["/tmp", "/var/tmp", "/usr/tmp"] : []),
+  ];
   const roots = new Set<string>();
-  const osTmp = resolve(tmpdir());
-  roots.add(osTmp);
-  const osTmpReal = safeRealpath(osTmp);
-  if (osTmpReal !== undefined) roots.add(osTmpReal);
-  if (process.platform !== "win32") {
-    roots.add("/tmp");
-    const posixTmpReal = safeRealpath("/tmp");
-    if (posixTmpReal !== undefined) roots.add(posixTmpReal);
+  for (const entry of candidates) {
+    if (
+      typeof entry !== "string" ||
+      entry.trim().length === 0 ||
+      entry.includes("\0")
+    )
+      continue;
+    const resolved = pathApi.resolve(entry);
+    if (PRIVATE_VAULT_SEGMENT.test(resolved)) continue;
+    roots.add(resolved);
+    if (checkHostFs) {
+      const real = safeRealpath(resolved);
+      if (real !== undefined && !PRIVATE_VAULT_SEGMENT.test(real))
+        roots.add(real);
+    }
   }
   return [...roots];
 }
 
-/**
- * Returns true only for a direct child of the host system temp directory
- * created by upstream `onboard.py`'s external-source workspace
- * (`tempfile.TemporaryDirectory(prefix="sbtd-onboard-external-sources-")`).
- * Private recovery vault paths and arbitrary out-of-scope paths never match.
- */
-export function isProtocolTempSourceWorkspace(candidate: string): boolean {
-  const normalized = resolve(candidate);
-  if (PRIVATE_VAULT_SEGMENT.test(normalized)) return false;
-  for (const root of systemTempRoots()) {
-    const rel = relative(root, normalized);
+function isDirectProtocolTempChild(
+  normalized: string,
+  roots: readonly string[],
+  platform: NodeJS.Platform,
+): boolean {
+  const pathApi = pathApiFor(platform);
+  for (const root of roots) {
+    if (!isPathWithin(root, normalized, platform)) continue;
+    const rel = pathApi.relative(root, normalized);
     if (
-      rel.length > 0 &&
-      rel !== ".." &&
-      !rel.startsWith(`..${sep}`) &&
-      !rel.includes(sep) &&
+      !rel.includes(pathApi.sep) &&
       !rel.includes("/") &&
       !rel.includes("\\") &&
       PROTOCOL_TEMP_SOURCE_WORKSPACE_NAME.test(rel)
@@ -66,25 +136,80 @@ export function isProtocolTempSourceWorkspace(candidate: string): boolean {
 }
 
 /**
+ * Returns true only for a direct non-symlink child of the host system temp
+ * directory created by upstream `onboard.py`'s external-source workspace
+ * (`tempfile.TemporaryDirectory(prefix="sbtd-onboard-external-sources-")`).
+ * Private recovery vault paths, symlinks, and arbitrary out-of-scope paths
+ * never match.
+ */
+export function isProtocolTempSourceWorkspace(
+  candidate: string,
+  options?: TempWorkspacePathOptions,
+): boolean {
+  if (candidate.includes("\0")) return false;
+  const platform = options?.platform ?? process.platform;
+  const pathApi = pathApiFor(platform);
+  const checkHostFs =
+    options?.platform === undefined || options.platform === process.platform;
+  const normalized = pathApi.resolve(candidate);
+  if (PRIVATE_VAULT_SEGMENT.test(normalized)) return false;
+  const roots = systemTempRoots(options);
+  if (!isDirectProtocolTempChild(normalized, roots, platform)) return false;
+  if (checkHostFs) {
+    if (isSymlinkPath(normalized)) return false;
+    const real = safeRealpath(normalized);
+    if (real !== undefined) {
+      if (PRIVATE_VAULT_SEGMENT.test(real)) return false;
+      if (!isDirectProtocolTempChild(real, roots, platform)) return false;
+    }
+  }
+  return true;
+}
+
+/**
  * Sanitizes transaction retained/rollback paths by source:
- * - Private recovery vault paths are always redacted to `<redacted-retained-path>`.
- * - Paths inside `allowedRoot` (global Skills directory) and protocol-defined
- *   ordinary temp source workspaces (`sbtd-onboard-external-sources-*` under
- *   the system temp dir) are disclosed so users can clean them up manually.
- * - Any other out-of-scope path fails closed to `<redacted-retained-path>`.
+ * - Private recovery vault paths and symlinks are always redacted to `<redacted-retained-path>`.
+ * - Paths strictly inside `allowedRoot` (global Skills directory) and
+ *   protocol-defined ordinary temp source workspaces
+ *   (`sbtd-onboard-external-sources-*` under Python `tempfile.gettempdir()`
+ *   candidate roots) are disclosed so users can clean them up manually.
+ * - Any other out-of-scope or cross-drive path fails closed to `<redacted-retained-path>`.
  */
 export function sanitizeExternalRetainedPath(
   candidate: string,
   allowedRoot: string,
+  options?: TempWorkspacePathOptions,
 ): string {
-  const normalizedRoot = resolve(allowedRoot);
-  const normalizedCandidate = resolve(candidate);
+  if (candidate.includes("\0") || allowedRoot.includes("\0"))
+    return REDACTED_RETAINED_PATH;
+  const platform = options?.platform ?? process.platform;
+  const pathApi = pathApiFor(platform);
+  const checkHostFs =
+    options?.platform === undefined || options.platform === process.platform;
+  const normalizedRoot = pathApi.resolve(allowedRoot);
+  const normalizedCandidate = pathApi.resolve(candidate);
   if (PRIVATE_VAULT_SEGMENT.test(normalizedCandidate))
     return REDACTED_RETAINED_PATH;
-  const rel = relative(normalizedRoot, normalizedCandidate);
-  const insideAllowedRoot =
-    rel.length > 0 && rel !== ".." && !rel.startsWith(`..${sep}`);
-  if (insideAllowedRoot || isProtocolTempSourceWorkspace(normalizedCandidate))
+  if (checkHostFs && isSymlinkPath(normalizedCandidate))
+    return REDACTED_RETAINED_PATH;
+  let insideAllowedRoot = isPathWithin(
+    normalizedRoot,
+    normalizedCandidate,
+    platform,
+  );
+  if (insideAllowedRoot && checkHostFs) {
+    const realCandidate = safeRealpath(normalizedCandidate);
+    if (realCandidate !== undefined) {
+      if (PRIVATE_VAULT_SEGMENT.test(realCandidate))
+        return REDACTED_RETAINED_PATH;
+      const realRoot = safeRealpath(normalizedRoot) ?? normalizedRoot;
+      insideAllowedRoot = isPathWithin(realRoot, realCandidate, platform);
+    }
+  }
+  if (
+    insideAllowedRoot ||
+    isProtocolTempSourceWorkspace(normalizedCandidate, options)
+  )
     return normalizedCandidate;
   return REDACTED_RETAINED_PATH;
 }
@@ -279,9 +404,26 @@ export class CanonicalOnboardRuntimeError extends Error {
   }
 }
 
+export interface VerifiedPreflightToken {
+  readonly kind: "verified-python-preflight";
+  readonly cwd: string;
+}
+
+export interface CanonicalOnboardPreflightResult
+  extends IsolatedDependencyProbeResult {
+  readonly preflightToken?: VerifiedPreflightToken | undefined;
+}
+
+export interface CanonicalOnboardRunOptions {
+  readonly preflightToken?: VerifiedPreflightToken | undefined;
+}
+
 export interface CanonicalOnboardRuntime {
-  preflightDependencies?(cwd: string): Promise<IsolatedDependencyProbeResult>;
-  run(operation: CanonicalOnboardOperation): Promise<CanonicalOnboardResult>;
+  preflightDependencies?(cwd: string): Promise<CanonicalOnboardPreflightResult>;
+  run(
+    operation: CanonicalOnboardOperation,
+    options?: CanonicalOnboardRunOptions,
+  ): Promise<CanonicalOnboardResult>;
 }
 
 export interface CanonicalOnboardRuntimeInputs {
@@ -301,12 +443,7 @@ async function verifyRuntimeScript(
 ): Promise<string> {
   const root = resolve(inputs.runtimeRoot);
   const script = resolve(root, "scripts/onboard.py");
-  const pathFromRoot = relative(root, script);
-  if (
-    pathFromRoot.length === 0 ||
-    pathFromRoot === ".." ||
-    pathFromRoot.startsWith(`..${sep}`)
-  )
+  if (!isPathWithin(root, script))
     throw new CanonicalOnboardRuntimeError(
       "INVALID_RUNTIME_PATH",
       "Canonical Onboard script escapes the verified runtime root.",
@@ -363,8 +500,7 @@ function parseResult(
       resolve(result.targetDir) !== targetDirectory ||
       result.results.some((entry) => {
         if (entry.phase === "cleanup" || !("target" in entry)) return false;
-        const path = relative(targetDirectory, resolve(entry.target));
-        return path === "" || path === ".." || path.startsWith(`..${sep}`);
+        return !isPathWithin(targetDirectory, resolve(entry.target));
       })
     )
       throw new Error(
@@ -405,21 +541,54 @@ export async function createCanonicalOnboardRuntime(
       "INVALID_REQUEST",
       "Canonical Onboard output limit must be a positive integer.",
     );
+  const verifiedPreflightTokens = new Map<VerifiedPreflightToken, string>();
+  const issuePreflightToken = (resolvedCwd: string): VerifiedPreflightToken => {
+    if (verifiedPreflightTokens.size >= 64) {
+      const oldest = verifiedPreflightTokens.keys().next().value;
+      if (oldest !== undefined) verifiedPreflightTokens.delete(oldest);
+    }
+    const token: VerifiedPreflightToken = Object.freeze({
+      kind: "verified-python-preflight",
+      cwd: resolvedCwd,
+    });
+    verifiedPreflightTokens.set(token, resolvedCwd);
+    return token;
+  };
+  const consumePreflightToken = (
+    token: VerifiedPreflightToken | undefined,
+    resolvedCwd: string,
+  ): boolean => {
+    if (token === undefined) return false;
+    const expectedCwd = verifiedPreflightTokens.get(token);
+    if (expectedCwd !== resolvedCwd) return false;
+    verifiedPreflightTokens.delete(token);
+    return true;
+  };
   return {
-    preflightDependencies(cwd: string) {
-      return probeIsolatedPythonDependencies(
+    async preflightDependencies(cwd: string) {
+      const resolvedCwd = resolve(cwd);
+      const probed = await probeIsolatedPythonDependencies(
         pythonExecutable,
         inputs.process,
-        resolve(cwd),
+        resolvedCwd,
         Math.min(timeout, 30_000),
       );
+      if (!probed.ok) return probed;
+      return {
+        ...probed,
+        preflightToken: issuePreflightToken(resolvedCwd),
+      };
     },
-    async run(operation) {
+    async run(operation, options) {
       const request = canonicalOperationSchema.parse(operation);
       const cwd = resolve(request.cwd);
-      if (request.kind === "install-stable-external-skills") {
+      if (
+        request.kind === "install-stable-external-skills" &&
+        !consumePreflightToken(options?.preflightToken, cwd)
+      ) {
         // Run isolated dependency preflight (including PyYAML for post-check)
-        // with the exact same Python interpreter BEFORE any write occurs.
+        // with the exact same Python interpreter BEFORE any write occurs when
+        // no verified single-use preflight token from this runtime was passed.
         const preflight = await probeIsolatedPythonDependencies(
           pythonExecutable,
           inputs.process,

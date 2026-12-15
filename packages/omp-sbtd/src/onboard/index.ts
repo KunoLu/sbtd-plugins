@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { lstat, mkdir, open, readFile, rename, rm } from "node:fs/promises";
-import { dirname, relative, resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { z } from "zod";
 import {
   type AgentTarget,
@@ -11,6 +11,7 @@ import {
   resolveAgentTargets,
   sha256,
 } from "../agents/index.js";
+import { isPathWithin } from "./python-runtime.js";
 
 export const kitSnapshotSchema = z
   .object({
@@ -280,12 +281,8 @@ export function createOnboardService(inputs: OnboardInputs): OnboardService {
       )
       .digest("hex")}.lock`,
   );
-  const within = (candidate: string, allowedRoot: string) => {
-    const relation = relative(allowedRoot, candidate);
-    return (
-      relation !== "" && !relation.startsWith("..") && !relation.includes("../")
-    );
-  };
+  const within = (candidate: string, allowedRoot: string) =>
+    isPathWithin(allowedRoot, candidate);
   const safePath = async (
     candidate: string,
     allowedRoot: string,

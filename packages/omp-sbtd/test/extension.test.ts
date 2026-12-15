@@ -139,6 +139,7 @@ describe("Feature: SBTD 控制引导", () => {
       "turn_end",
       "session_stop",
       "credential_disabled",
+      "tool_execution_start",
     ]);
     expect(appends).toBe(0);
     expect(commands[0]?.options.getArgumentCompletions?.("onboard ")).toEqual([
@@ -3409,6 +3410,162 @@ describe("Feature: SBTD 运行时工作流与门禁 - Release Readiness Gate evi
       if (previousPiProfile === undefined) delete process.env.PI_PROFILE;
       else process.env.PI_PROFILE = previousPiProfile;
       await rm(processCwdRelAgent, { force: true, recursive: true });
+      await rm(root, { force: true, recursive: true });
+    }
+  });
+
+  it("Scenario: /sbtd onboard init 命令输出直接展示可披露临时残留路径、retained_evidence_id 与操作记录入口，不泄露私有 vault 路径", async () => {
+    const root = await mkdtemp(resolve(tmpdir(), "kpi-onboard-vis-"));
+    const sessionCwd = resolve(root, "project");
+    const agentDirectory = resolve(root, "agent");
+    const skillsDirectory = resolve(root, "skills");
+    const previousAgentDirectory = process.env.PI_CODING_AGENT_DIR;
+    const previousSkillsDirectory = process.env.AGENT_SKILLS_DIR;
+    const previousTemp = process.env.TEMP;
+    const previousTmp = process.env.TMP;
+    const commands: Array<{
+      handler: (args: string, ctx: unknown) => Promise<void>;
+    }> = [];
+    const notices: Array<{ message: string; level?: string }> = [];
+    const entries: unknown[] = [];
+    const tempWorkspace =
+      process.platform === "win32"
+        ? resolve(tmpdir(), "sbtd-onboard-external-sources-vis123")
+        : "/var/tmp/sbtd-onboard-external-sources-vis123";
+    const evidenceId = "0123456789abcdef0123456789abcdef";
+    try {
+      await mkdir(sessionCwd, { recursive: true });
+      await mkdir(agentDirectory, { recursive: true });
+      await mkdir(skillsDirectory, { recursive: true });
+      process.env.PI_CODING_AGENT_DIR = agentDirectory;
+      process.env.AGENT_SKILLS_DIR = skillsDirectory;
+      if (process.platform !== "win32") {
+        process.env.TEMP = "/var/tmp";
+        process.env.TMP = "/tmp";
+      }
+      extension({
+        ...hostContract,
+        registerCommand(
+          _name: string,
+          options: { handler: (args: string, ctx: unknown) => Promise<void> },
+        ) {
+          commands.push(options);
+        },
+        on() {},
+        appendEntry(customType: string, data: unknown) {
+          entries.push({ customType, data });
+        },
+        async exec(_command: string, args: string[]) {
+          if (args[0] === "-I" && args[1] === "-B" && args[2] === "-c") {
+            return {
+              stdout: JSON.stringify({ missingPackages: [] }),
+              stderr: "",
+              code: 0,
+              killed: false,
+            };
+          }
+          if (args[3] === "check-agent-cli") {
+            return {
+              stdout: JSON.stringify({
+                mode: "check-agent-cli",
+                platform: "oh-my-pi",
+                label: "Oh My Pi",
+                command: "omp",
+                path: "/bin/omp",
+                version: "19.1.0",
+                installed: true,
+                npmPackage: "@oh-my-pi/pi-coding-agent",
+                installCommand: "npm install -g @oh-my-pi/pi-coding-agent",
+                verifyCommand: "omp --version",
+                advice: "verified",
+              }),
+              stderr: "",
+              code: 0,
+              killed: false,
+            };
+          }
+          if (args[3] === "install-external-skills") {
+            return {
+              stdout: JSON.stringify({
+                mode: "install-external-skills",
+                scope: "global",
+                requestedSource: "auto",
+                targetDir: skillsDirectory,
+                forceOverwriteExisting: true,
+                backupExistingTargets: "temporary-rollback",
+                replaceFlagProvided: false,
+                results: [
+                  {
+                    name: "tdd",
+                    repo: "https://github.com/mattpocock/skills.git",
+                    target: resolve(skillsDirectory, "tdd"),
+                    status: "replaced",
+                    phase: "commit",
+                    replacedExisting: true,
+                    sourceUsed: "stable",
+                    sourceRevision: "4222b15cc0e101bfe3489f1cebc0e5bfb4d1bddb",
+                    stableSet: "2026-11-11.1",
+                    fallbackReason: null,
+                  },
+                ],
+                transaction: {
+                  status: "committed-cleanup-incomplete",
+                  rolledBack: false,
+                  rollbackErrors: [],
+                  rollbackPath: null,
+                  retainedPaths: [
+                    tempWorkspace,
+                    "/Users/private-owner/.sbtd/vault/secret-copy",
+                  ],
+                  retained_evidence_id: evidenceId,
+                },
+              }),
+              stderr: "",
+              code: 1,
+              killed: false,
+            };
+          }
+          return { stdout: "", stderr: "", code: 0, killed: false };
+        },
+      } as never);
+
+      await commands[0]?.handler("onboard init", {
+        cwd: sessionCwd,
+        sessionManager: { getBranch: () => entries },
+        ui: {
+          async confirm() {
+            return true;
+          },
+          notify(message: string, level?: string) {
+            notices.push({ message, level });
+          },
+        },
+      });
+
+      const applyNotice = notices.at(-1);
+      expect(applyNotice?.level).toBe("warning");
+      expect(applyNotice?.message).toContain(
+        `Retained paths (manual cleanup): ${tempWorkspace}`,
+      );
+      expect(applyNotice?.message).toContain(
+        `Private recovery evidence: retained_evidence_id=${evidenceId}`,
+      );
+      expect(applyNotice?.message).toContain(
+        `Operation record: ${resolve(agentDirectory, "kpi/composite")}`,
+      );
+      expect(applyNotice?.message).not.toContain("private-owner");
+      expect(applyNotice?.message).not.toContain("/vault/");
+    } finally {
+      if (previousAgentDirectory === undefined)
+        delete process.env.PI_CODING_AGENT_DIR;
+      else process.env.PI_CODING_AGENT_DIR = previousAgentDirectory;
+      if (previousSkillsDirectory === undefined)
+        delete process.env.AGENT_SKILLS_DIR;
+      else process.env.AGENT_SKILLS_DIR = previousSkillsDirectory;
+      if (previousTemp === undefined) delete process.env.TEMP;
+      else process.env.TEMP = previousTemp;
+      if (previousTmp === undefined) delete process.env.TMP;
+      else process.env.TMP = previousTmp;
       await rm(root, { force: true, recursive: true });
     }
   });
