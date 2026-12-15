@@ -14,10 +14,12 @@ OMP-hosted SBTD workflow plugin. It provides `/sbtd` commands and a fixed, read-
 prerelease [`omp-sbtd-v0.2.0-rc.4`](https://github.com/KunoLu/sbtd-plugins/releases/tag/omp-sbtd-v0.2.0-rc.4)
 (`8e9db52a -> be099ddb`), and published to npm (`dist.shasum`:
 `5321d5d4a36895c9ff725dec4ae7e5393353c98e`; dist-tags `next = 0.2.0-rc.4` and
-`latest = 0.2.0-rc.4`). Cloud CI on `main`:
+`latest = 0.2.0-rc.4`). Cloud CI:
 [`omp-section4-publish-gate`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464987146)
-PASSED, [`omp-runtime-linux-probe`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464682029)
-PASSED. Compatibility certification remains decoupled from publication.
+PASSED (`main@be099ddb` `workflow_dispatch`),
+[`omp-runtime-linux-probe`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464682029)
+PASSED (PR #135 `pull_request`, head `33101f05`, tree-identical to `be099ddb`).
+Compatibility certification remains decoupled from publication.
 
 ## Requirements
 
@@ -72,12 +74,14 @@ omp plugin doctor
 /sbtd help
 ```
 
-For `0.2.0-rc.4` on `main` (`be099ddb5d0a8bb7e18fe736eb4c0f2eb6fa72ce`),
-trusted cloud CI [`omp-section4-publish-gate`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464987146)
-and [`omp-runtime-linux-probe`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464682029)
-passed. That gate covers the four-command SDK/RPC acceptance without a Provider
-request and does not establish model end-to-end, interactive CLI/TUI, or
-full-Host certification. Historical **rc.2** evidence (local tarball SHA256
+For `0.2.0-rc.4`, trusted cloud CI
+[`omp-section4-publish-gate`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464987146)
+(`main@be099ddb` `workflow_dispatch`) passed—covering the four-command SDK/RPC
+acceptance without a Provider request—and
+[`omp-runtime-linux-probe`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464682029)
+(PR #135 `pull_request`, head `33101f05`, tree-identical to `be099ddb`) passed;
+neither establishes model end-to-end, interactive CLI/TUI, or full-Host
+certification. Historical **rc.2** evidence (local tarball SHA256
 `0375a386b98d3f79aa512681e842ecc8b62539a2c4b1320d6ea6d4031f347610` with official
 18.11.1/Bun) remains historical and does not transfer to `0.2.0-rc.4`.
 
@@ -121,10 +125,11 @@ installing LSP binaries.
 `before_agent_start.reason`, optional `parentToolCallId` on `tool_call` /
 `tool_result`, and optional `credential_disabled` metadata keys). Local host
 smoke checks against `19.1.0` and `19.6.1` are not model end-to-end testing or
-full compatibility certification; `0.2.0-rc.4` cloud CI passes on `main`
-(`be099ddb5d0a8bb7e18fe736eb4c0f2eb6fa72ce`) are recorded in
+full compatibility certification; `0.2.0-rc.4` cloud CI passes are recorded in
 [`omp-section4-publish-gate`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464987146)
-and [`omp-runtime-linux-probe`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464682029).
+(`main@be099ddb` `workflow_dispatch`, four-command SDK/RPC acceptance) and
+[`omp-runtime-linux-probe`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464682029)
+(PR #135 `pull_request`, head `33101f05`, tree-identical to `be099ddb`).
 
 ## Platform support
 
@@ -167,9 +172,11 @@ publish also requires a fresh, explicit Registry-availability result.
 prerelease [`omp-sbtd-v0.2.0-rc.4`](https://github.com/KunoLu/sbtd-plugins/releases/tag/omp-sbtd-v0.2.0-rc.4)
 (`8e9db52a -> be099ddb`), published to npm (`dist.shasum`:
 `5321d5d4a36895c9ff725dec4ae7e5393353c98e`; dist-tags `next = 0.2.0-rc.4` and
-`latest = 0.2.0-rc.4`), after trusted cloud CI passed
-([`omp-section4-publish-gate`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464987146),
-[`omp-runtime-linux-probe`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464682029)).
+`latest = 0.2.0-rc.4`), after cloud CI passed
+([`omp-section4-publish-gate`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464987146)
+on `main@be099ddb` `workflow_dispatch`, covering four-command SDK/RPC acceptance;
+[`omp-runtime-linux-probe`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464682029)
+on PR #135 `pull_request`, head `33101f05`, tree-identical to `be099ddb`).
 Any future RC publication requires running the trusted
 `omp-section4-publish-gate` workflow against a fresh immutable `main` commit SHA
 and separate explicit release authorization.

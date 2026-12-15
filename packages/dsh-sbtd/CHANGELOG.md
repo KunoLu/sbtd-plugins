@@ -64,11 +64,11 @@ first. Chinese mirror: [CHANGELOG.zh.md](CHANGELOG.zh.md).
 - npm: `@kunolu/dsh-sbtd@0.2.0-rc.4` published (`dist.shasum`:
   `54126b63c79f2c7d31aae78d81e25fa5125e86b2`; dist-tags `next = 0.2.0-rc.4` and
   `latest = 0.2.0-rc.4`).
-- Cloud CI on `main`:
+- Cloud CI:
   [`dsh-host-compat`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464982214)
-  PASSED;
+  PASSED (`main@be099ddb` `workflow_dispatch`);
   [`dsh-manuals-pin`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464682067)
-  PASSED.
+  PASSED (PR #135 `pull_request`, head `33101f05`, tree-identical to `be099ddb`).
 
 ## [0.2.0-rc.3] - 2026-11-18
 

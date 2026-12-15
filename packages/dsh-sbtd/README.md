@@ -1,4 +1,9 @@
 <p align="center">
+  <a href="./README.md">EN</a>
+  ·
+  <a href="./README.zh.md">中文</a>
+  <br />
+  Release snapshot at tag <code>dsh-sbtd-v0.2.0-rc.4</code> (retains pre-publish preparation wording):
   <a href="https://github.com/KunoLu/sbtd-plugins/blob/dsh-sbtd-v0.2.0-rc.4/packages/dsh-sbtd/README.md">EN</a>
   ·
   <a href="https://github.com/KunoLu/sbtd-plugins/blob/dsh-sbtd-v0.2.0-rc.4/packages/dsh-sbtd/README.zh.md">中文</a>
@@ -16,7 +21,7 @@ DSH-hosted SBTD workflow adapter with a short Chinese sbtd section, hooks, nine 
 | `0.2.0-rc.3` | Published on 2026-11-18 (historical) |
 | `0.2.0-rc.2` | Published on 2026-10-23 (historical) |
 
-The language links target the published annotated tag `dsh-sbtd-v0.2.0-rc.4` (`194132b5 -> be099ddb`, from [PR #135](https://github.com/KunoLu/sbtd-plugins/pull/135) on `main` `be099ddb5d0a8bb7e18fe736eb4c0f2eb6fa72ce`) and its GitHub prerelease [`dsh-sbtd-v0.2.0-rc.4`](https://github.com/KunoLu/sbtd-plugins/releases/tag/dsh-sbtd-v0.2.0-rc.4).
+The top language switcher links directly between the current corrected `./README.md` and `./README.zh.md`. The separate snapshot links point to the published annotated tag `dsh-sbtd-v0.2.0-rc.4` (`194132b5 -> be099ddb`, from [PR #135](https://github.com/KunoLu/sbtd-plugins/pull/135) on `main` `be099ddb5d0a8bb7e18fe736eb4c0f2eb6fa72ce`, which retains the pre-publish preparation wording) and its GitHub prerelease [`dsh-sbtd-v0.2.0-rc.4`](https://github.com/KunoLu/sbtd-plugins/releases/tag/dsh-sbtd-v0.2.0-rc.4).
 
 ## Requirements
 
@@ -29,7 +34,7 @@ With `@deepseek-ai/dsh@0.2.1-rc.2` or `@deepseek-ai/dsh@0.3.0-rc.1`, npm can rep
 
 Install from dist-tag `next`.
 
-Current release: `0.2.0-rc.4` was published on 2026-12-15 to npm (`dist.shasum`: `54126b63c79f2c7d31aae78d81e25fa5125e86b2`; dist-tags `next` and `latest` both point to `0.2.0-rc.4`) and as GitHub prerelease [`dsh-sbtd-v0.2.0-rc.4`](https://github.com/KunoLu/sbtd-plugins/releases/tag/dsh-sbtd-v0.2.0-rc.4) (`194132b5 -> be099ddb`, merged via [PR #135](https://github.com/KunoLu/sbtd-plugins/pull/135) at `be099ddb5d0a8bb7e18fe736eb4c0f2eb6fa72ce`). Cloud CI on `main`: [`dsh-host-compat`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464982214) PASSED, [`dsh-manuals-pin`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464682067) PASSED.
+Current release: `0.2.0-rc.4` was published on 2026-12-15 to npm (`dist.shasum`: `54126b63c79f2c7d31aae78d81e25fa5125e86b2`; dist-tags `next` and `latest` both point to `0.2.0-rc.4`) and as GitHub prerelease [`dsh-sbtd-v0.2.0-rc.4`](https://github.com/KunoLu/sbtd-plugins/releases/tag/dsh-sbtd-v0.2.0-rc.4) (`194132b5 -> be099ddb`, merged via [PR #135](https://github.com/KunoLu/sbtd-plugins/pull/135) at `be099ddb5d0a8bb7e18fe736eb4c0f2eb6fa72ce`). Cloud CI: [`dsh-host-compat`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464982214) PASSED (`main@be099ddb` `workflow_dispatch`); [`dsh-manuals-pin`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464682067) PASSED (PR #135 `pull_request`, head `33101f05`, tree-identical to `be099ddb`).
 Historical releases:
 - `0.2.0-rc.3` was published to npm on 2026-11-18 20:28:55 +08:00; GitHub prerelease [`dsh-sbtd-v0.2.0-rc.3`](https://github.com/KunoLu/sbtd-plugins/releases/tag/dsh-sbtd-v0.2.0-rc.3) was published on 2026-11-18 20:41:17 +08:00.
 - `0.2.0-rc.2` was published to npm on 2026-10-23 17:08:50 +08:00; GitHub prerelease [`dsh-sbtd-v0.2.0-rc.2`](https://github.com/KunoLu/sbtd-plugins/releases/tag/dsh-sbtd-v0.2.0-rc.2) was published on 2026-10-23 17:55:13 +08:00.
@@ -113,7 +118,7 @@ The package declares no `os` or `cpu` restriction. Runtime support depends on th
 
 ## Publishing an RC release
 
-`@kunolu/dsh-sbtd@0.2.0-rc.4` is published (2026-12-15): annotated tag [`dsh-sbtd-v0.2.0-rc.4`](https://github.com/KunoLu/sbtd-plugins/releases/tag/dsh-sbtd-v0.2.0-rc.4) (`194132b5 -> be099ddb`, from [PR #135](https://github.com/KunoLu/sbtd-plugins/pull/135) squash-merged on `main` at `be099ddb5d0a8bb7e18fe736eb4c0f2eb6fa72ce`), GitHub prerelease published, npm published with dist-tags `next = 0.2.0-rc.4` and `latest = 0.2.0-rc.4` (`dist.shasum`: `54126b63c79f2c7d31aae78d81e25fa5125e86b2`), and cloud CI passed ([`dsh-host-compat`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464982214), [`dsh-manuals-pin`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464682067)). The language links above are bound to that tag. For a future RC, after separate merge and publication approvals, the release owner must verify the final commit, tag-bound links, and bilingual release notes.
+`@kunolu/dsh-sbtd@0.2.0-rc.4` is published (2026-12-15): annotated tag [`dsh-sbtd-v0.2.0-rc.4`](https://github.com/KunoLu/sbtd-plugins/releases/tag/dsh-sbtd-v0.2.0-rc.4) (`194132b5 -> be099ddb`, from [PR #135](https://github.com/KunoLu/sbtd-plugins/pull/135) squash-merged on `main` at `be099ddb5d0a8bb7e18fe736eb4c0f2eb6fa72ce`), GitHub prerelease published, npm published with dist-tags `next = 0.2.0-rc.4` and `latest = 0.2.0-rc.4` (`dist.shasum`: `54126b63c79f2c7d31aae78d81e25fa5125e86b2`), and cloud CI passed ([`dsh-host-compat`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464982214) on `main@be099ddb` `workflow_dispatch`; [`dsh-manuals-pin`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464682067) on PR #135 `pull_request`, head `33101f05`, tree-identical to `be099ddb`). The direct language switcher above targets the current corrected `./README.md` and `./README.zh.md`, while the labeled snapshot links remain bound to tag `dsh-sbtd-v0.2.0-rc.4`. For a future RC, after separate merge and publication approvals, the release owner must verify the final commit, tag-bound links, and bilingual release notes.
 
 Run package tests, lint, typecheck, `npm pack --dry-run`, and actual-tarball checks before any separately approved publication. The same tarball must pass the three REQUIRED host cells (`0.2.0-rc.2`, `0.2.1-rc.2`, `0.3.0-rc.1`); a top-level advisory success cannot hide a failed cell. The shared smoke mounts the host's native registry (`dsh-tool-registry-native` on `0.3.x`) or native executor (`dsh-tool-executor-native` on `0.2.2+`) where required. Any future tag, GitHub release, npm publish, or `next`/`latest` change requires its own authorization. See [CHANGELOG.md](CHANGELOG.md) and [CHANGELOG.zh.md](CHANGELOG.zh.md).
 

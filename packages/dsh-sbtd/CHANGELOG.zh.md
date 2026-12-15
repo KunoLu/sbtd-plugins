@@ -58,11 +58,11 @@
 - npm：`@kunolu/dsh-sbtd@0.2.0-rc.4` 已发布（`dist.shasum`：
   `54126b63c79f2c7d31aae78d81e25fa5125e86b2`；dist-tag `next = 0.2.0-rc.4`、
   `latest = 0.2.0-rc.4`）。
-- `main` 云端 CI：
+- 云端 CI：
   [`dsh-host-compat`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464982214)
-  通过；
+  通过（`main@be099ddb` `workflow_dispatch`）；
   [`dsh-manuals-pin`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464682067)
-  通过。
+  通过（PR #135 `pull_request`，head `33101f05`，与 `be099ddb` 树一致）。
 
 ## [0.2.0-rc.3] - 2026-11-18
 

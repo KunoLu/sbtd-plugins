@@ -13,10 +13,11 @@
 prerelease [`omp-sbtd-v0.2.0-rc.4`](https://github.com/KunoLu/sbtd-plugins/releases/tag/omp-sbtd-v0.2.0-rc.4)
 （`8e9db52a -> be099ddb`），并已发布到 npm（`dist.shasum`：
 `5321d5d4a36895c9ff725dec4ae7e5393353c98e`；dist-tag `next = 0.2.0-rc.4`、
-`latest = 0.2.0-rc.4`）。`main` 云端 CI：
+`latest = 0.2.0-rc.4`）。云端 CI：
 [`omp-section4-publish-gate`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464987146)
-通过，[`omp-runtime-linux-probe`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464682029)
-通过。兼容性认证仍与发布解耦。
+通过（`main@be099ddb` `workflow_dispatch`），
+[`omp-runtime-linux-probe`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464682029)
+通过（PR #135 `pull_request`，head `33101f05`，与 `be099ddb` 树一致）。兼容性认证仍与发布解耦。
 
 ## 环境要求
 
@@ -68,11 +69,12 @@ omp plugin doctor
 /sbtd help
 ```
 
-`0.2.0-rc.4` 在 `main`（`be099ddb5d0a8bb7e18fe736eb4c0f2eb6fa72ce`）上的受信云端 CI
+`0.2.0-rc.4` 的受信云端 CI
 [`omp-section4-publish-gate`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464987146)
-与 [`omp-runtime-linux-probe`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464682029)
-均已通过。该门禁覆盖无 Provider 请求的四命令 SDK/RPC 验收，不代表模型端到端、
-交互式 CLI/TUI 或完整宿主认证。历史 **rc.2** 证据（本地 tgz SHA256
+（`main@be099ddb` `workflow_dispatch`）已通过，覆盖无 Provider 请求的四命令
+SDK/RPC 验收；[`omp-runtime-linux-probe`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464682029)
+（PR #135 `pull_request`，head `33101f05`，与 `be099ddb` 树一致）亦已通过；
+两者均不代表模型端到端、交互式 CLI/TUI 或完整宿主认证。历史 **rc.2** 证据（本地 tgz SHA256
 `0375a386b98d3f79aa512681e842ecc8b62539a2c4b1320d6ea6d4031f347610`，运行于官方
 18.11.1/Bun）仅作历史记录，不转借给 `0.2.0-rc.4`。
 
@@ -109,9 +111,11 @@ profile 要求 `session_compact`（13 个必需事件加 1 个可选事件），
 `19.1.0+` 事件载荷（含 `before_agent_start.reason`、`tool_call`/`tool_result`
 可选 `parentToolCallId` 及 `credential_disabled` 可选元数据键）。本机针对
 `19.1.0` 与 `19.6.1` 的 smoke 验证不等于模型端到端测试或完整兼容性认证；
-`0.2.0-rc.4` 在 `main`（`be099ddb5d0a8bb7e18fe736eb4c0f2eb6fa72ce`）上的云端 CI
-通过记录见 [`omp-section4-publish-gate`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464987146)
-与 [`omp-runtime-linux-probe`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464682029)。
+`0.2.0-rc.4` 云端 CI 通过记录见
+[`omp-section4-publish-gate`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464987146)
+（`main@be099ddb` `workflow_dispatch`，覆盖四命令 SDK/RPC 验收）与
+[`omp-runtime-linux-probe`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464682029)
+（PR #135 `pull_request`，head `33101f05`，与 `be099ddb` 树一致）。
 
 ## 平台支持
 
@@ -148,8 +152,7 @@ docs/deploy/publish-omp-sbtd.sh /absolute/path/kunolu-omp-sbtd-<version>.tgz --t
 `0.2.0-rc.4` **已发布**（2026-12-15）：经 [PR #135](https://github.com/KunoLu/sbtd-plugins/pull/135)
 squash-merge 至 `main`（`be099ddb5d0a8bb7e18fe736eb4c0f2eb6fa72ce`），已打标并发布
 GitHub prerelease [`omp-sbtd-v0.2.0-rc.4`](https://github.com/KunoLu/sbtd-plugins/releases/tag/omp-sbtd-v0.2.0-rc.4)
-（`8e9db52a -> be099ddb`），在受信云端 CI 通过后（[`omp-section4-publish-gate`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464987146)、
-[`omp-runtime-linux-probe`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464682029)）
+（`8e9db52a -> be099ddb`），在云端 CI 通过后（[`omp-section4-publish-gate`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464987146)，`main@be099ddb` `workflow_dispatch`，覆盖四命令 SDK/RPC 验收；[`omp-runtime-linux-probe`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464682029)，PR #135 `pull_request`，head `33101f05`，与 `be099ddb` 树一致）
 发布到 npm（`dist.shasum`：`5321d5d4a36895c9ff725dec4ae7e5393353c98e`；dist-tag
 `next = 0.2.0-rc.4`、`latest = 0.2.0-rc.4`）。任何后续 RC 发布须对新的不可变
 `main` commit SHA 运行受信 `omp-section4-publish-gate` 并取得独立发布授权。

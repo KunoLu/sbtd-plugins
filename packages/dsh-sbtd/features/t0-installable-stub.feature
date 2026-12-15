@@ -33,10 +33,11 @@ Feature: DSH T0 stub 可安装
     Then 当前版本状态校验通过
     And 历史发布声明不被当作当前版本状态
 
-  Scenario: 双语 README 顶部语言切换钉 release tag 且章节数量一致
+  Scenario: 双语 README 顶部提供直接语言切换、标注 release tag 快照且章节数量一致
     Given 用户分别打开 packages/dsh-sbtd 的 README.md 与 README.zh.md
-    Then 两份文档顶部均链接到 https://github.com/KunoLu/sbtd-plugins/blob/dsh-sbtd-v0.2.0-rc.4/packages/dsh-sbtd/README.md
-    And 两份文档顶部均链接到 https://github.com/KunoLu/sbtd-plugins/blob/dsh-sbtd-v0.2.0-rc.4/packages/dsh-sbtd/README.zh.md
+    Then 两份文档顶部均直接链接到 ./README.md 与 ./README.zh.md
+    And 两份文档顶部均保留标注为发布时快照的 https://github.com/KunoLu/sbtd-plugins/blob/dsh-sbtd-v0.2.0-rc.4/packages/dsh-sbtd/README.md 链接
+    And 两份文档顶部均保留标注为发布时快照的 https://github.com/KunoLu/sbtd-plugins/blob/dsh-sbtd-v0.2.0-rc.4/packages/dsh-sbtd/README.zh.md 链接
     And 英文与中文文档的二级标题数量相同，三级标题数量也相同
 
   Scenario: 0.2.0-rc.4 包可发布且标记为 dsh-plugin

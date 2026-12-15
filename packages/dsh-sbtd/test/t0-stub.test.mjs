@@ -183,19 +183,28 @@ for (const filename of ["README.md", "README.zh.md"]) {
     );
   });
 
-  test(`${filename} 顶部语言切换钉 release tag`, () => {
+  test(`${filename} 顶部提供当前双语切换并清晰标注 release tag 快照`, () => {
     const readme = readFileSync(join(pkgRoot, filename), "utf8");
     const switcher = readme.match(/^<p align="center">[\s\S]*?<\/p>/)?.[0];
 
     assert.ok(switcher, "language switcher must precede the README body");
     for (const target of ["README.md", "README.zh.md"]) {
       assert.ok(
+        switcher.includes(`href="./${target}"`),
+        `missing direct bilingual link to ./${target}`,
+      );
+      assert.ok(
         switcher.includes(
           `href="https://github.com/KunoLu/sbtd-plugins/blob/dsh-sbtd-v0.2.0-rc.4/packages/dsh-sbtd/${target}"`,
         ),
-        `missing release-tag-pinned link to ${target}`,
+        `missing release-tag-pinned snapshot link to ${target}`,
       );
     }
+    assert.match(
+      switcher,
+      /Release snapshot at tag <code>dsh-sbtd-v0\.2\.0-rc\.4<\/code>|发布时快照（tag <code>dsh-sbtd-v0\.2\.0-rc\.4<\/code>/,
+      "tag links must be explicitly labeled as the release-time snapshot",
+    );
   });
 }
 

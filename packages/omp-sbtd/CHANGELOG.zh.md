@@ -66,11 +66,12 @@
 - npm：`@kunolu/omp-sbtd@0.2.0-rc.4` 已发布（`dist.shasum`：
   `5321d5d4a36895c9ff725dec4ae7e5393353c98e`；dist-tag `next = 0.2.0-rc.4`、
   `latest = 0.2.0-rc.4`）。
-- `main` 云端 CI：
+- 云端 CI：
   [`omp-section4-publish-gate`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464987146)
-  通过；
+  通过（`main@be099ddb` `workflow_dispatch`，覆盖无 Provider 请求的四命令
+  SDK/RPC 验收）；
   [`omp-runtime-linux-probe`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464682029)
-  通过。
+  通过（PR #135 `pull_request`，head `33101f05`，与 `be099ddb` 树一致）。
 
 ## [0.2.0-rc.3] - 2026-11-26
 
@@ -99,10 +100,13 @@
 - 包/plugin metadata准备为`0.2.0-rc.3`，双语运行指引对齐官方18.11.1的
   Bun要求及受信同digest §4发布门。
 
-已通过 [#132](https://github.com/KunoLu/sbtd-plugins/pull/132) 合入（合并提交
-`1f188641c594bb51e701c51b6d2692be65218214`，`1f18864`）并打标
-`omp-sbtd-v0.2.0-rc.3`；`@kunolu/omp-sbtd@0.2.0-rc.3` 已存在于 npm 历史版本中
-（后续由 `0.2.0-rc.4` 取代）。其范围为部分源 R1 选择（非整套上游升级），Peer
+通过 [#132](https://github.com/KunoLu/sbtd-plugins/pull/132) 合入（合入提交
+`1f188641c594bb51e701c51b6d2692be65218214`，`1f18864`），而远端标注 tag
+`omp-sbtd-v0.2.0-rc.3` 的目标提交为后续文档提交
+`c4fe01690b723188166fc99e81a12ff78ca7e878`（`c4fe0169`，
+[#134](https://github.com/KunoLu/sbtd-plugins/pull/134)）；
+`@kunolu/omp-sbtd@0.2.0-rc.3` 已存在于 npm 历史版本中（后续由 `0.2.0-rc.4`
+取代）。其范围为部分源 R1 选择（非整套上游升级），Peer
 `>=18 <19`、开发 pin `18.11.1` 及依赖锁保持不变。此前本地 rc.2 包/SDK 证据不转借
 给 rc.3。2026-11-26 15:47 那次被 `afterEach` 删除的临时本地 pack 哈希
 （`91f8ecf51ce89152874b0427f99ac7b9214bbb8b9fa8039f26be87c6b781158c`）以及 CI

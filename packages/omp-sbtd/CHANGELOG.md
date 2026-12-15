@@ -74,11 +74,12 @@ Full Chinese mirror: [CHANGELOG.zh.md](CHANGELOG.zh.md).
 - npm: `@kunolu/omp-sbtd@0.2.0-rc.4` published (`dist.shasum`:
   `5321d5d4a36895c9ff725dec4ae7e5393353c98e`; dist-tags `next = 0.2.0-rc.4` and
   `latest = 0.2.0-rc.4`).
-- Cloud CI on `main`:
+- Cloud CI:
   [`omp-section4-publish-gate`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464987146)
-  PASSED;
+  PASSED (`main@be099ddb` `workflow_dispatch`, covering four-command SDK/RPC
+  acceptance without a Provider request);
   [`omp-runtime-linux-probe`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464682029)
-  PASSED.
+  PASSED (PR #135 `pull_request`, head `33101f05`, tree-identical to `be099ddb`).
 
 ## [0.2.0-rc.3] - 2026-11-26
 
@@ -120,9 +121,12 @@ Full Chinese mirror: [CHANGELOG.zh.md](CHANGELOG.zh.md).
   §4 publication gate.
 
 Merged via [#132](https://github.com/KunoLu/sbtd-plugins/pull/132) as
-`1f188641c594bb51e701c51b6d2692be65218214` (`1f18864`) and tagged
-`omp-sbtd-v0.2.0-rc.3`; `@kunolu/omp-sbtd@0.2.0-rc.3` is present in npm version
-history (later superseded by `0.2.0-rc.4`). Scope was the partial-source R1
+`1f188641c594bb51e701c51b6d2692be65218214` (`1f18864`), while the remote
+annotated tag `omp-sbtd-v0.2.0-rc.3` targets the subsequent documentation
+commit `c4fe01690b723188166fc99e81a12ff78ca7e878` (`c4fe0169`,
+[#134](https://github.com/KunoLu/sbtd-plugins/pull/134));
+`@kunolu/omp-sbtd@0.2.0-rc.3` is present in npm version history (later
+superseded by `0.2.0-rc.4`). Scope was the partial-source R1
 selection (not a full upstream upgrade), with peer `>=18 <19`, development pin
 `18.11.1`, and unchanged dependency locks. Prior local rc.2 package/SDK
 evidence did not transfer to rc.3. The temporary 2026-11-26 15:47 pack tarball
