@@ -17,7 +17,7 @@ import { fileURLToPath } from "node:url";
 const pkgRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 const script = join(pkgRoot, "scripts", "sync-manuals.sh");
 const fixtures = join(pkgRoot, "test", "fixtures", "sync-manuals");
-const PIN = "170dc77a44b4064defbe1d220d65bec926960d26";
+const PIN = "29c001ada4f97d0bdc90dbbc6824543b325efd49";
 function whitelistFromScript(scriptPath) {
   const body = readFileSync(scriptPath, "utf8");
   const match = body.match(/^WHITELIST=\([\s\S]*?^\)/m);
@@ -44,10 +44,7 @@ test("sync-manuals exits non-zero on missing source or SHA mismatch", () => {
   const mismatch = spawnSync("bash", [script, repoRoot], { encoding: "utf8" });
   assert.notEqual(mismatch.status, 0);
   assert.match(mismatch.stderr, /SHA mismatch: got /);
-  assert.match(
-    mismatch.stderr,
-    /expected 170dc77a44b4064defbe1d220d65bec926960d26/,
-  );
+  assert.match(mismatch.stderr, new RegExp(`expected ${PIN}`));
 });
 
 function git(cwd, args) {

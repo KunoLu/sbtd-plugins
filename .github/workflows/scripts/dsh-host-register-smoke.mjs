@@ -42,7 +42,7 @@ if (process.env.DSH_PIN_SMOKE === "1") {
   const sourcePkg = readJson(
     join(process.env.GITHUB_WORKSPACE, "packages/dsh-sbtd/package.json"),
   );
-  // Locked peer/engines range: docs/prd/dsh-sbtd-0.2.0-rc.4.md.
+  // The dev pin can change without narrowing the published host range.
   const DSH_HOST_RANGE = ">=0.2.0-rc.2 <0.4.0-0";
   assert.equal(pluginPkg.version, sourcePkg.version);
   assert.equal(pluginPkg.peerDependencies["@deepseek-ai/dsh"], DSH_HOST_RANGE);

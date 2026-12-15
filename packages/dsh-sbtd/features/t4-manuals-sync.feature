@@ -1,9 +1,9 @@
 Feature: DSH T4 manuals 同步
-  把 640-skills v2.2.0 白名单 skill 的 SKILL.md 与该 skill 自己的 references/ 只读同步进 manuals/，
+  把 640-skills v2.3.0 白名单 skill 的 SKILL.md 与该 skill 自己的 references/ 只读同步进 manuals/，
   用 MANIFEST.json 记录 sourcePath、sha256 与 sourceRevision。不拷 skill-root markdown、安装器或整棵源树。
 
   Scenario: 白名单 skill 全部落在 manuals/<skill-id>/
-    Given 源 revision 为 170dc77a44b4064defbe1d220d65bec926960d26
+    Given 源 revision 为 29c001ada4f97d0bdc90dbbc6824543b325efd49
     When 运行 scripts/sync-manuals.sh
     Then manuals 含 12 个白名单目录且各有 SKILL.md
     And 包含 grill-with-docs 等 external-skills 下的 skill
@@ -13,7 +13,7 @@ Feature: DSH T4 manuals 同步
 
   Scenario: MANIFEST 与文件 checksum 一致
     Given manuals/MANIFEST.json
-    Then sourceRevision 等于钉死的 SHA
+    Then version 等于 2.3.0 且 sourceRevision 等于钉死的 SHA
     And 每个 sourcePath 落在 templates/skills 或 external-skills/stable/skills
     And 按 skills/<id>/<rest> 映射到 manuals 后 sha256 与文件内容一致
     And sbtd-task/references/task-data.schema.json 的原始字节与源 Git blob 完全一致

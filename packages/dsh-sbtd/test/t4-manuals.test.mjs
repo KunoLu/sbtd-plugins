@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 const pkgRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 const manuals = join(pkgRoot, "manuals");
-const PIN = "170dc77a44b4064defbe1d220d65bec926960d26";
+const PIN = "29c001ada4f97d0bdc90dbbc6824543b325efd49";
 const script = join(pkgRoot, "scripts", "sync-manuals.sh");
 function whitelistFromScript(scriptPath) {
   const body = readFileSync(scriptPath, "utf8");
@@ -40,7 +40,7 @@ test("manuals whitelist and MANIFEST checksums", () => {
   );
   assert.equal(manifest.sourceRevision, PIN);
   assert.equal(manifest.source, "KunoLu/640-skills");
-  assert.equal(manifest.version, "2.2.0");
+  assert.equal(manifest.version, "2.3.0");
   const dirs = readdirSync(manuals, { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name)

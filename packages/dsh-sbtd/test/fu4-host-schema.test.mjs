@@ -91,26 +91,26 @@ async function loadHostAndPlugin() {
   return { ctx, plugin };
 }
 
-test("pinned dsh@0.3.0-rc.1 Cordis register/load 接受 clarify/spec/tickets/validate output.schema", async () => {
+test("pinned dsh@0.3.0-rc.2 Cordis register/load 接受 clarify/spec/tickets/validate output.schema", async () => {
   const pluginPkg = readJson(join(pkgRoot, "package.json"));
-  assert.equal(pluginPkg.version, "0.2.0-rc.4");
+  assert.equal(pluginPkg.version, "0.2.0-rc.5");
   assert.equal(
     pluginPkg.peerDependencies["@deepseek-ai/dsh"],
     ">=0.2.0-rc.2 <0.4.0-0",
   );
   assert.equal(pluginPkg.engines.dsh, ">=0.2.0-rc.2 <0.4.0-0");
-  assert.equal(pluginPkg.devDependencies["@deepseek-ai/dsh"], "0.3.0-rc.1");
+  assert.equal(pluginPkg.devDependencies["@deepseek-ai/dsh"], "0.3.0-rc.2");
 
   const dshPkgPath = requireFromPkg.resolve("@deepseek-ai/dsh/package.json");
   const dshPkg = readJson(dshPkgPath);
   assert.equal(dshPkg.name, "@deepseek-ai/dsh");
-  assert.equal(dshPkg.version, "0.3.0-rc.1");
+  assert.equal(dshPkg.version, "0.3.0-rc.2");
 
   const fromDsh = createRequire(dshPkgPath);
   const toolsPkg = readJson(
     resolveFromHost(fromDsh, "@deepseek-ai/dsh-tools/package.json"),
   );
-  assert.equal(toolsPkg.version, "0.3.0-rc.1");
+  assert.equal(toolsPkg.version, "0.3.0-rc.2");
 
   const { ctx } = await loadHostAndPlugin();
 
@@ -144,7 +144,7 @@ test("pinned dsh@0.3.0-rc.1 Cordis register/load 接受 clarify/spec/tickets/val
   assertNoTypeArrays(validate.output.schema);
 });
 
-test("pinned dsh@0.3.0-rc.1 真实宿主 pre-step：notice kind=dsh-sbtd 且保留 startsRequestSeries", async () => {
+test("pinned dsh@0.3.0-rc.2 真实宿主 pre-step：notice kind=dsh-sbtd 且保留 startsRequestSeries", async () => {
   const { ctx } = await loadHostAndPlugin();
 
   const decision = await ctx.waterfall(

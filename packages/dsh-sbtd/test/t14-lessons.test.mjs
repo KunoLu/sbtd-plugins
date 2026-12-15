@@ -589,7 +589,7 @@ test("retired graft-mismatch is refused on record with no write, but readable on
   assert.equal(flatMatch.hits[0].id, "LESSON-20261019-alice-graft-mismatch");
 });
 
-test("e2e via dsh@0.3.0-rc.1 host registry + JSON schema validator: graft-mismatch passes match/read and is refused on record", async () => {
+test("e2e via dsh@0.3.0-rc.2 host registry + JSON schema validator: graft-mismatch passes match/read and is refused on record", async () => {
   const pkgRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
   const requireFromPkg = createRequire(join(pkgRoot, "package.json"));
   const dshPkgPath = requireFromPkg.resolve("@deepseek-ai/dsh/package.json");

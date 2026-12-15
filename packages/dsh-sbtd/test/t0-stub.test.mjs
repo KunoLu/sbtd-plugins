@@ -7,122 +7,7 @@ import { apply, inject, name } from "../dist/index.js";
 import { SBTD_SECTION_TEXT } from "../dist/section.js";
 
 const pkgRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
-const releaseVersion = "0.2.0-rc.4";
-const releaseDate = "2026-12-15";
-
-function isCurrentReleasePublished(readme, version, date) {
-  const rows = readme
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter((line) => line.startsWith("|") && line.endsWith("|"))
-    .map((line) =>
-      line
-        .split("|")
-        .slice(1, -1)
-        .map((cell) => cell.replace(/[`*_]/g, "").trim()),
-    )
-    .filter((cells) => cells[0] === version);
-  if (rows.length !== 1 || rows[0].length !== 2) return false;
-  const state = rows[0][1];
-  const preparationLabels =
-    /\b(?:preparation|prepared|unpublished|unreleased)\b|\bnot(?: yet)? (?:published|released)\b|准备中|(?:尚)?未发布/i;
-  if (preparationLabels.test(state)) return false;
-  return state === `Published on ${date}` || state === `已于 ${date} 发布`;
-}
-
-test("发布状态校验：当前版本已发布态通过", () => {
-  for (const state of [
-    `Published on ${releaseDate}`,
-    `已于 ${releaseDate} 发布`,
-  ]) {
-    assert.equal(
-      isCurrentReleasePublished(
-        `| ${releaseVersion} | ${state} |`,
-        releaseVersion,
-        releaseDate,
-      ),
-      true,
-      state,
-    );
-  }
-});
-
-test("发布状态校验：当前版本残留准备态、缺日期或冲突状态被拒绝", () => {
-  for (const state of [
-    "Preparation",
-    "Not yet published",
-    "Preparation — not yet published",
-    "准备中",
-    "尚未发布",
-    "准备中（尚未发布）",
-    "Published",
-    "已发布",
-    "Published on 2026-12-14",
-    "已于 2026-12-14 发布",
-    `准备中；已于 ${releaseDate} 发布`,
-    `Preparation; Published on ${releaseDate}`,
-  ]) {
-    assert.equal(
-      isCurrentReleasePublished(
-        `| ${releaseVersion} | ${state} |`,
-        releaseVersion,
-        releaseDate,
-      ),
-      false,
-      state,
-    );
-  }
-  assert.equal(
-    isCurrentReleasePublished(
-      "| 0.2.0-rc.3 | Published on 2026-11-18 |",
-      releaseVersion,
-      releaseDate,
-    ),
-    false,
-  );
-  assert.equal(
-    isCurrentReleasePublished(
-      `| ${releaseVersion} | Published on ${releaseDate} |\n| ${releaseVersion} | Preparation |`,
-      releaseVersion,
-      releaseDate,
-    ),
-    false,
-  );
-});
-
-test("发布状态校验：旧版发布史不误伤", () => {
-  for (const [published, historical] of [
-    [`Published on ${releaseDate}`, "Published on 2026-11-18 (historical)"],
-    [`已于 ${releaseDate} 发布`, "已于 2026-11-18 发布（历史）"],
-  ]) {
-    const current = `| ${releaseVersion} | ${published} |`;
-    const history = `| 0.2.0-rc.3 | ${historical} |`;
-    assert.equal(
-      isCurrentReleasePublished(
-        `${current}\n${history}`,
-        releaseVersion,
-        releaseDate,
-      ),
-      true,
-    );
-    assert.equal(
-      isCurrentReleasePublished(
-        `${history}\n${current}`,
-        releaseVersion,
-        releaseDate,
-      ),
-      true,
-    );
-    assert.equal(
-      isCurrentReleasePublished(
-        `${history}\n| ${releaseVersion} | Preparation — not yet published |`,
-        releaseVersion,
-        releaseDate,
-      ),
-      false,
-    );
-  }
-});
+const candidateVersion = "0.2.0-rc.5";
 
 test("插件加载时打印 T0 stub 日志并注册非空中文 sbtd section", () => {
   const logs = [];
@@ -157,11 +42,11 @@ test("插件加载时打印 T0 stub 日志并注册非空中文 sbtd section", (
 });
 
 for (const filename of ["README.md", "README.zh.md"]) {
-  test(`${filename} 说明 0.2.0-rc.2 下限、0.3.0-rc.1 开发宿主与 @next 安装命令`, () => {
+  test(`${filename} 说明 0.2.0-rc.2 下限、0.3.0-rc.2 开发宿主与 @next 安装命令`, () => {
     const readme = readFileSync(join(pkgRoot, filename), "utf8");
 
     assert.match(readme, /@deepseek-ai\/dsh@0\.2\.0-rc\.2/);
-    assert.match(readme, /@deepseek-ai\/dsh@0\.3\.0-rc\.1/);
+    assert.match(readme, /@deepseek-ai\/dsh@0\.3\.0-rc\.2/);
     assert.match(readme, /dsh plugin --profile web add @kunolu\/dsh-sbtd@next/);
     assert.doesNotMatch(
       readme,
@@ -174,13 +59,27 @@ for (const filename of ["README.md", "README.zh.md"]) {
     assert.doesNotMatch(readme, /0\.1\.0-rc\.7|0\.1\.2-alpha/);
   });
 
-  test(`${filename} 当前插件版本保持准确已发布态`, () => {
+  test(`${filename} 区分未发布候选和已发布版本`, () => {
     const readme = readFileSync(join(pkgRoot, filename), "utf8");
+    const chinese = filename === "README.zh.md";
+    const candidate = `| \`${candidateVersion}\` |`;
+    const state = chinese
+      ? "仓库候选，未发布"
+      : "Repository candidate, not published";
+    const published = chinese
+      ? "已于 2026-12-15 发布"
+      : "Published on 2026-12-15";
+    const lines = readme.split(/\r?\n/).map((line) => line.trim());
+    const candidateRows = lines.filter((line) => {
+      const [versionCell, stateCell] = line.replace(/^\|/, "").split("|", 2);
+      return (
+        stateCell !== undefined &&
+        versionCell.replace(/[`*_]/g, "").trim() === candidateVersion
+      );
+    });
 
-    assert.equal(
-      isCurrentReleasePublished(readme, releaseVersion, releaseDate),
-      true,
-    );
+    assert.deepEqual(candidateRows, [`${candidate} ${state} |`]);
+    assert.ok(lines.includes(`| \`0.2.0-rc.4\` | ${published} |`));
   });
 
   test(`${filename} 顶部提供当前双语切换并清晰标注 release tag 快照`, () => {
@@ -230,8 +129,7 @@ test("包声明支持的宿主范围与发布文件清单", () => {
   );
   // 0.2.1+ and 0.3.x hosts evaluate engines.dsh; it must carry the same range.
   assert.equal(pkg.engines.dsh, ">=0.2.0-rc.2 <0.4.0-0");
-  // Development host pin upgraded to 0.3.0-rc.1.
-  assert.equal(pkg.devDependencies["@deepseek-ai/dsh"], "0.3.0-rc.1");
+  assert.equal(pkg.devDependencies["@deepseek-ai/dsh"], "0.3.0-rc.2");
   assert.deepEqual(pkg.files, [
     "dist/",
     "cordis.patch.yml",
@@ -241,11 +139,11 @@ test("包声明支持的宿主范围与发布文件清单", () => {
   ]);
 });
 
-test("0.2.0-rc.4 包可发布且标记为 dsh-plugin", () => {
+test(`${candidateVersion} 候选包可打包且标记为 dsh-plugin`, () => {
   const pkg = JSON.parse(readFileSync(join(pkgRoot, "package.json"), "utf8"));
 
   assert.equal(pkg.private, false);
-  assert.equal(pkg.version, "0.2.0-rc.4");
+  assert.equal(pkg.version, candidateVersion);
   assert.ok(pkg.keywords.includes("dsh-plugin"));
 });
 

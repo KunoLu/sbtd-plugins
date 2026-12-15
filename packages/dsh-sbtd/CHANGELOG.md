@@ -4,6 +4,17 @@ All notable changes to `@kunolu/dsh-sbtd` are documented here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); newest
 first. Chinese mirror: [CHANGELOG.zh.md](CHANGELOG.zh.md).
 
+## [0.2.0-rc.5] - Unreleased candidate
+
+### Changed
+
+- Aligned the bundled manuals to `640-skills v2.3.0`
+  (`29c001ada4f97d0bdc90dbbc6824543b325efd49`): 10 files updated and
+  9 byte-identical across the same 12-skill whitelist.
+- Pinned the development host to `@deepseek-ai/dsh@0.3.0-rc.2` and added it
+  to the REQUIRED compatibility matrix without dropping existing rows.
+  Both host declarations still use `>=0.2.0-rc.2 <0.4.0-0`.
+
 ## [0.2.0-rc.4] - 2026-12-15
 
 ### Changed
