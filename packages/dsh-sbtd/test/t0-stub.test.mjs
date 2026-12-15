@@ -7,7 +7,9 @@ import { apply, inject, name } from "../dist/index.js";
 import { SBTD_SECTION_TEXT } from "../dist/section.js";
 
 const pkgRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
-const candidateVersion = "0.2.0-rc.5";
+const releaseVersion = "0.2.0-rc.5";
+const npmVersionUrl = `https://www.npmjs.com/package/@kunolu/dsh-sbtd/v/${releaseVersion}`;
+const prereleaseUrl = `https://github.com/KunoLu/sbtd-plugins/releases/tag/dsh-sbtd-v${releaseVersion}`;
 
 test("插件加载时打印 T0 stub 日志并注册非空中文 sbtd section", () => {
   const logs = [];
@@ -42,16 +44,17 @@ test("插件加载时打印 T0 stub 日志并注册非空中文 sbtd section", (
 });
 
 for (const filename of ["README.md", "README.zh.md"]) {
-  test(`${filename} 说明 0.2.0-rc.2 下限、0.3.0-rc.2 开发宿主与 @next 安装命令`, () => {
+  test(`${filename} 说明 0.2.0-rc.2 下限、0.3.0-rc.2 开发宿主与精确安装命令`, () => {
     const readme = readFileSync(join(pkgRoot, filename), "utf8");
 
     assert.match(readme, /@deepseek-ai\/dsh@0\.2\.0-rc\.2/);
     assert.match(readme, /@deepseek-ai\/dsh@0\.3\.0-rc\.2/);
-    assert.match(readme, /dsh plugin --profile web add @kunolu\/dsh-sbtd@next/);
-    assert.doesNotMatch(
-      readme,
-      /dsh plugin --profile web add @kunolu\/dsh-sbtd(?!@next)/,
-    );
+    const installCommands =
+      readme.match(/^dsh plugin --profile web add .+$/gm) ?? [];
+    assert.deepEqual(installCommands, [
+      `dsh plugin --profile web add @kunolu/dsh-sbtd@${releaseVersion}`,
+    ]);
+    assert.ok(readme.includes(">=0.2.0-rc.2 <0.4.0-0"));
     assert.doesNotMatch(
       readme,
       /\/absolute\/path\/to\/sbtd-plugins\/packages\/dsh-sbtd/,
@@ -59,30 +62,20 @@ for (const filename of ["README.md", "README.zh.md"]) {
     assert.doesNotMatch(readme, /0\.1\.0-rc\.7|0\.1\.2-alpha/);
   });
 
-  test(`${filename} 区分未发布候选和已发布版本`, () => {
+  test(`${filename} 区分发布产物核验与历史发布`, () => {
     const readme = readFileSync(join(pkgRoot, filename), "utf8");
-    const chinese = filename === "README.zh.md";
-    const candidate = `| \`${candidateVersion}\` |`;
-    const state = chinese
-      ? "仓库候选，未发布"
-      : "Repository candidate, not published";
-    const published = chinese
-      ? "已于 2026-12-15 发布"
-      : "Published on 2026-12-15";
-    const lines = readme.split(/\r?\n/).map((line) => line.trim());
-    const candidateRows = lines.filter((line) => {
-      const [versionCell, stateCell] = line.replace(/^\|/, "").split("|", 2);
-      return (
-        stateCell !== undefined &&
-        versionCell.replace(/[`*_]/g, "").trim() === candidateVersion
-      );
-    });
+    const publishing = readme
+      .split(/^## (?:Publishing an RC release|发布 RC 版本)$/m)[1]
+      ?.split(/^## /m)[0];
 
-    assert.deepEqual(candidateRows, [`${candidate} ${state} |`]);
-    assert.ok(lines.includes(`| \`0.2.0-rc.4\` | ${published} |`));
+    assert.ok(publishing, "missing RC release section");
+    assert.ok(publishing.includes(`(${npmVersionUrl})`));
+    assert.ok(publishing.includes(`(${prereleaseUrl})`));
+    assert.match(publishing, /does not establish publication|不代表已发布/);
+    assert.match(publishing, /^- `0\.2\.0-rc\.4`.*2026-12-15/m);
   });
 
-  test(`${filename} 顶部提供当前双语切换并清晰标注 release tag 快照`, () => {
+  test(`${filename} 顶部提供当前双语切换与 rc.5 发布核验入口`, () => {
     const readme = readFileSync(join(pkgRoot, filename), "utf8");
     const switcher = readme.match(/^<p align="center">[\s\S]*?<\/p>/)?.[0];
 
@@ -92,18 +85,9 @@ for (const filename of ["README.md", "README.zh.md"]) {
         switcher.includes(`href="./${target}"`),
         `missing direct bilingual link to ./${target}`,
       );
-      assert.ok(
-        switcher.includes(
-          `href="https://github.com/KunoLu/sbtd-plugins/blob/dsh-sbtd-v0.2.0-rc.4/packages/dsh-sbtd/${target}"`,
-        ),
-        `missing release-tag-pinned snapshot link to ${target}`,
-      );
     }
-    assert.match(
-      switcher,
-      /Release snapshot at tag <code>dsh-sbtd-v0\.2\.0-rc\.4<\/code>|发布时快照（tag <code>dsh-sbtd-v0\.2\.0-rc\.4<\/code>/,
-      "tag links must be explicitly labeled as the release-time snapshot",
-    );
+    assert.ok(switcher.includes(`href="${prereleaseUrl}"`));
+    assert.doesNotMatch(switcher, /\/blob\/|dsh-sbtd-v0\.2\.0-rc\.4/);
   });
 }
 
@@ -139,11 +123,11 @@ test("包声明支持的宿主范围与发布文件清单", () => {
   ]);
 });
 
-test(`${candidateVersion} 候选包可打包且标记为 dsh-plugin`, () => {
+test(`${releaseVersion} 可打包且标记为 dsh-plugin`, () => {
   const pkg = JSON.parse(readFileSync(join(pkgRoot, "package.json"), "utf8"));
 
   assert.equal(pkg.private, false);
-  assert.equal(pkg.version, candidateVersion);
+  assert.equal(pkg.version, releaseVersion);
   assert.ok(pkg.keywords.includes("dsh-plugin"));
 });
 

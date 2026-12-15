@@ -4,7 +4,7 @@ All notable changes to `@kunolu/dsh-sbtd` are documented here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); newest
 first. Chinese mirror: [CHANGELOG.zh.md](CHANGELOG.zh.md).
 
-## [0.2.0-rc.5] - Unreleased candidate
+## [0.2.0-rc.5]
 
 ### Changed
 
@@ -14,6 +14,21 @@ first. Chinese mirror: [CHANGELOG.zh.md](CHANGELOG.zh.md).
 - Pinned the development host to `@deepseek-ai/dsh@0.3.0-rc.2` and added it
   to the REQUIRED compatibility matrix without dropping existing rows.
   Both host declarations still use `>=0.2.0-rc.2 <0.4.0-0`.
+
+### Installation note
+
+- npm's default peer resolution can raise `ERESOLVE` for cross-patch or
+  cross-minor prerelease hosts such as `@deepseek-ai/dsh@0.2.1-rc.2` and
+  `@deepseek-ai/dsh@0.3.0-rc.2`. Use the DSH plugin manager or pnpm instead.
+
+### Release verification
+
+- Changes merged in [PR #137](https://github.com/KunoLu/sbtd-plugins/pull/137) (`ffda1df`).
+  [Manuals pin CI](https://github.com/KunoLu/sbtd-plugins/actions/runs/49578444706)
+  passed on the PR; it is not the release host-compat gate.
+- Check the [npm version](https://www.npmjs.com/package/@kunolu/dsh-sbtd/v/0.2.0-rc.5)
+  and [GitHub Pre-release](https://github.com/KunoLu/sbtd-plugins/releases/tag/dsh-sbtd-v0.2.0-rc.5)
+  for publication and artifact metadata.
 
 ## [0.2.0-rc.4] - 2026-12-15
 

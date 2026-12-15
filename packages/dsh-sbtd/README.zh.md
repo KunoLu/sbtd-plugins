@@ -3,48 +3,36 @@
   ·
   <a href="./README.zh.md">中文</a>
   <br />
-  发布时快照（tag <code>dsh-sbtd-v0.2.0-rc.4</code>，保留了当时准备态说明）：
-  <a href="https://github.com/KunoLu/sbtd-plugins/blob/dsh-sbtd-v0.2.0-rc.4/packages/dsh-sbtd/README.md">EN</a>
-  ·
-  <a href="https://github.com/KunoLu/sbtd-plugins/blob/dsh-sbtd-v0.2.0-rc.4/packages/dsh-sbtd/README.zh.md">中文</a>
+  发布核验：<a href="https://github.com/KunoLu/sbtd-plugins/releases/tag/dsh-sbtd-v0.2.0-rc.5">dsh-sbtd-v0.2.0-rc.5</a>
 </p>
 
 # @kunolu/dsh-sbtd
 
 DSH 宿主上的 SBTD workflow 适配器，提供短中文 sbtd section、hooks、九个模型工具、只读 manuals，以及人类命令 `/sbtd`。
 
-## 发布状态
+## 版本
 
-| 插件版本 | 发布状态 |
-| --- | --- |
-| `0.2.0-rc.5` | 仓库候选，未发布 |
-| `0.2.0-rc.4` | 已于 2026-12-15 发布 |
-| `0.2.0-rc.3` | 已于 2026-11-18 发布（历史） |
-| `0.2.0-rc.2` | 已于 2026-10-23 发布（历史） |
-
-顶部直接语言切换链接指向当前修正版 `./README.md` 与 `./README.zh.md`；另附的发布时快照链接指向已发布的 annotated tag `dsh-sbtd-v0.2.0-rc.4`（`194132b5 -> be099ddb`，来自 [PR #135](https://github.com/KunoLu/sbtd-plugins/pull/135) 合入 `main` 的精确提交 `be099ddb5d0a8bb7e18fe736eb4c0f2eb6fa72ce`，保留了当时准备态说明）及其 GitHub prerelease [`dsh-sbtd-v0.2.0-rc.4`](https://github.com/KunoLu/sbtd-plugins/releases/tag/dsh-sbtd-v0.2.0-rc.4)。
+`0.2.0-rc.5` 内嵌 `640-skills v2.3.0` 手册，开发宿主钉为
+`@deepseek-ai/dsh@0.3.0-rc.2`。产物核验与发布历史见[发布 RC 版本](#发布-rc-版本)。
 
 ## 环境要求
 
-- 支持宿主范围：`peerDependencies["@deepseek-ai/dsh"]` 与 `engines.dsh` 均声明 `>=0.2.0-rc.2 <0.4.0-0`（兼容下限 `@deepseek-ai/dsh@0.2.0-rc.2`）。候选的开发宿主钉为 `@deepseek-ai/dsh@0.3.0-rc.2`；REQUIRED 宿主兼容矩阵涵盖 `0.2.0-rc.2`、`0.2.1-rc.2`、`0.3.0-rc.1` 和 `0.3.0-rc.2`。
+- 支持宿主范围：`peerDependencies["@deepseek-ai/dsh"]` 与 `engines.dsh` 均声明 `>=0.2.0-rc.2 <0.4.0-0`（兼容下限 `@deepseek-ai/dsh@0.2.0-rc.2`）。REQUIRED 宿主兼容矩阵涵盖 `0.2.0-rc.2`、`0.2.1-rc.2`、`0.3.0-rc.1` 和开发宿主 `0.3.0-rc.2`。
 - 不需要 Graft 后端或 MCP 图启动器：`0.2.0-rc.4` 已按 `640-skills v2.2.0` 退役 Graft 集成。结构证据优先基于实际源码、LSP 与 contract，按需使用本机已装的 `ast-grep` 或 `rg`。
 
-搭配 `@deepseek-ai/dsh@0.2.1-rc.2` 或 `@deepseek-ai/dsh@0.3.0-rc.2` 时，npm 默认 peer 解析不包含跨 patch/minor 预发布版本，可能报 `ERESOLVE`。推荐 pnpm 或 dsh 插件管理器；详见 [CHANGELOG.zh.md 的部署边界](CHANGELOG.zh.md#部署边界)。
+搭配跨 patch 或 minor 的预发布宿主时，npm 可能报 `ERESOLVE`。
+替代安装方式见 [rc.5 安装提示](CHANGELOG.zh.md#安装提示)。
 
 ## 安装
 
-从 dist-tag `next` 安装。
-
-当前发布版本：`0.2.0-rc.4` 已于 2026-12-15 发布到 npm（`dist.shasum`：`54126b63c79f2c7d31aae78d81e25fa5125e86b2`；dist-tag `next` 与 `latest` 均指向 `0.2.0-rc.4`），并发布 GitHub prerelease [`dsh-sbtd-v0.2.0-rc.4`](https://github.com/KunoLu/sbtd-plugins/releases/tag/dsh-sbtd-v0.2.0-rc.4)（`194132b5 -> be099ddb`，经 [PR #135](https://github.com/KunoLu/sbtd-plugins/pull/135) 合入 `main` `be099ddb5d0a8bb7e18fe736eb4c0f2eb6fa72ce`）。云端 CI：[`dsh-host-compat`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464982214) 通过（`main@be099ddb` `workflow_dispatch`），[`dsh-manuals-pin`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464682067) 通过（PR #135 `pull_request`，head `33101f05`，与 `be099ddb` 树一致）。
-历史发布版本：
-- `0.2.0-rc.3` 已于 2026-11-18 20:28:55 +08:00 发布到 npm；GitHub prerelease [`dsh-sbtd-v0.2.0-rc.3`](https://github.com/KunoLu/sbtd-plugins/releases/tag/dsh-sbtd-v0.2.0-rc.3) 发布于 2026-11-18 20:41:17 +08:00。
-- `0.2.0-rc.2` 已于 2026-10-23 17:08:50 +08:00 发布到 npm；GitHub prerelease [`dsh-sbtd-v0.2.0-rc.2`](https://github.com/KunoLu/sbtd-plugins/releases/tag/dsh-sbtd-v0.2.0-rc.2) 发布于 2026-10-23 17:55:13 +08:00。
-
-使用 `@next`，不要使用裸包名、`@latest` 或 GitHub 路径：
+npm 中对应版本可用后，使用下方精确版本安装。
 
 ```bash
-dsh plugin --profile web add @kunolu/dsh-sbtd@next
+dsh plugin --profile web add @kunolu/dsh-sbtd@0.2.0-rc.5
 ```
+
+确认 `next` 指向 `0.2.0-rc.5` 后，也可用 `dsh plugin --profile web add @kunolu/dsh-sbtd@next`。
+不要改用裸包名、`@latest` 或 GitHub 路径。
 
 加载时 `apply()` 注册短中文 sbtd section（name `sbtd`，order 50）、hooks、下述全部九个工具与 `/sbtd`。注册不写用户文件或 `AGENTS.md`。插件不修改 `640-skills` 源仓、不执行 `trellis init`、不静默安装 app/JDK/Maestro，也不自动修改宿主上既有的 Graft 配置。
 
@@ -119,11 +107,16 @@ packages/dsh-sbtd/scripts/sync-manuals.sh /path/to/640-skills
 
 ## 发布 RC 版本
 
-`@kunolu/dsh-sbtd@0.2.0-rc.4` 已于 2026-12-15 发布：annotated tag [`dsh-sbtd-v0.2.0-rc.4`](https://github.com/KunoLu/sbtd-plugins/releases/tag/dsh-sbtd-v0.2.0-rc.4)（`194132b5 -> be099ddb`，来自 [PR #135](https://github.com/KunoLu/sbtd-plugins/pull/135) squash-merge 到 `main` 的 `be099ddb5d0a8bb7e18fe736eb4c0f2eb6fa72ce`），GitHub prerelease 已发布，npm 已发布且 dist-tag `next = 0.2.0-rc.4`、`latest = 0.2.0-rc.4`（`dist.shasum`：`54126b63c79f2c7d31aae78d81e25fa5125e86b2`），云端 CI 全部通过（[`dsh-host-compat`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464982214)，`main@be099ddb` `workflow_dispatch`；[`dsh-manuals-pin`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464682067)，PR #135 `pull_request`，head `33101f05`，与 `be099ddb` 树一致）。顶部直接语言切换指向当前修正版 `./README.md` 与 `./README.zh.md`，另附的发布时快照链接仍绑定 `dsh-sbtd-v0.2.0-rc.4` tag。后续 RC 在另行获准合入与发布前，负责人仍须核对最终提交、tag 绑定链接及双语发布说明。
+通过 `0.2.0-rc.5` 对应的 [npm 版本页](https://www.npmjs.com/package/@kunolu/dsh-sbtd/v/0.2.0-rc.5)
+与 [GitHub Pre-release](https://github.com/KunoLu/sbtd-plugins/releases/tag/dsh-sbtd-v0.2.0-rc.5)
+核验产物。源码经 [PR #137](https://github.com/KunoLu/sbtd-plugins/pull/137) 合入（`ffda1df`）；
+其[手册锁定 CI](https://github.com/KunoLu/sbtd-plugins/actions/runs/49578444706)不代表已发布，
+也不替代发布宿主兼容门禁。
 
 任何另行获准的发布之前，都要运行包测试、lint、typecheck、`npm pack --dry-run` 与真实 tarball 校验。同一 tarball 必须通过上文所列的全部 REQUIRED 宿主；advisory 顶层 success 不能掩盖失败的 cell。共享 smoke 在需要时自动挂载宿主提供的 native registry（`0.3.x` 的 `dsh-tool-registry-native`）或 native executor（`0.2.2+` 的 `dsh-tool-executor-native`）。任何后续 tag、GitHub release、npm publish 或 `next`/`latest` 变更须各自另行授权。双语说明见 [CHANGELOG.md](CHANGELOG.md) 与 [CHANGELOG.zh.md](CHANGELOG.zh.md)。
 
 历史发布记录：
+- `0.2.0-rc.4`：2026-12-15 发布，见[更新日志记录](CHANGELOG.zh.md#020-rc4---2026-12-15)。
 - `0.2.0-rc.3`：annotated tag `dsh-sbtd-v0.2.0-rc.3`，GitHub prerelease 发布时间 2026-11-18 20:41:17 +08:00，npm 发布时间 2026-11-18 20:28:55 +08:00；2026-11-26 查询 `next` 与 `latest` 均指向 `0.2.0-rc.3`。
 - `0.2.0-rc.2`（2026-10-23；查询时间 22:10 +08:00）：annotated tag `dsh-sbtd-v0.2.0-rc.2`（对象 `43798d6518d6c7fd2a8bfdbe8b7e1a3839ae983e`，目标提交 `548a0bf125e3b3fe1407de11094409e55c2e779e`）创建于 2026-10-23 17:55:10 +08:00；GitHub prerelease 发布于同日 17:55:13 +08:00；npm 发布时间 2026-10-23 17:08:50.745 +08:00。
 

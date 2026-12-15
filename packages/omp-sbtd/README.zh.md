@@ -8,30 +8,18 @@
 
 运行于 OMP 宿主的 SBTD workflow 插件。提供 `/sbtd` 命令与固定、只读的 SBTD Kit 快照；安装插件时不会静默安装全局工具或修改项目。
 
-**仓库候选：`0.2.0-rc.5`，未发布。** 内嵌 Kit 对齐 `640-skills v2.3.0`，
-开发宿主钉为 OMP `19.6.1`。下方 npm 安装命令仍使用已发布的 `0.2.0-rc.4`。
-
-**已发布预发布版本：`0.2.0-rc.4`（2026-12-15）。** 经 [PR #135](https://github.com/KunoLu/sbtd-plugins/pull/135)
-合入 `main`（`be099ddb5d0a8bb7e18fe736eb4c0f2eb6fa72ce`），已打标并发布 GitHub
-prerelease [`omp-sbtd-v0.2.0-rc.4`](https://github.com/KunoLu/sbtd-plugins/releases/tag/omp-sbtd-v0.2.0-rc.4)
-（`8e9db52a -> be099ddb`），并已发布到 npm（`dist.shasum`：
-`5321d5d4a36895c9ff725dec4ae7e5393353c98e`；dist-tag `next = 0.2.0-rc.4`、
-`latest = 0.2.0-rc.4`）。云端 CI：
-[`omp-section4-publish-gate`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464987146)
-通过（`main@be099ddb` `workflow_dispatch`），
-[`omp-runtime-linux-probe`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464682029)
-通过（PR #135 `pull_request`，head `33101f05`，与 `be099ddb` 树一致）。兼容性认证仍与发布解耦。
+`0.2.0-rc.5` 的内嵌 Kit 对齐 `640-skills v2.3.0`，开发宿主钉为 `omp@19.6.1`。
 
 ## 环境要求
 
-- `0.2.0-rc.5` 候选保留 `@oh-my-pi/pi-coding-agent` 的 peer 范围
+- `0.2.0-rc.5` 保留 `@oh-my-pi/pi-coding-agent` 的 peer 范围
   `>=19.1.0 <20`，开发宿主精确钉为 **19.6.1**。OMP 18.x 仍不在支持范围。
 - 官方 OMP **19.1.0+** 的 `dist/cli.js` 使用 **Bun >=1.4.4** 及对应平台
   native 依赖。Node.js/npm 安装工具与 Host 解释器分开，不能用 Node 启动该 CLI。
 - 需要 provider 的命令要求对应已配置的 profile；即使运行本地命令，
   CLI 启动也可能先要求默认模型。
 
-> 历史说明：`0.2.0-rc.1`–`0.2.0-rc.3` 面向 OMP `>=18 <19`（`18.11.1`），`0.1.x` 面向 OMP `17.x`。历史证据不能转借给 `0.2.0-rc.4`。
+> 历史说明：`0.2.0-rc.1`–`0.2.0-rc.3` 面向 OMP `>=18 <19`（`18.11.1`），`0.1.x` 面向 OMP `17.x`。历史证据不能转借给 `0.2.0-rc.5`。
 
 Peer 范围只决定 *installable*。安装和 npm 发布都不代表宿主兼容性认证：
 `published`、`installable` 与 `certified` 是不同状态。认证状态由仓库兼容性
@@ -45,20 +33,20 @@ omp --version
 
 ## 安装
 
-`@kunolu/omp-sbtd@0.2.0-rc.4` 已于 2026-12-15 发布到 npm（dist-tag `next` 与
-`latest` 均指向 `0.2.0-rc.4`）。为便于复现，推荐优先使用下方精确 RC 钉版而非会
-移动的 dist-tag。以下钉版要求 omp `>=19.1.0 <20`；omp 18.x 用户须显式钉
+待 npm 上的 [`@kunolu/omp-sbtd@0.2.0-rc.5`](https://www.npmjs.com/package/@kunolu/omp-sbtd/v/0.2.0-rc.5)
+可用后，使用下方精确 RC 版本；不用会移动的 dist-tag 更易复现。
+该版本要求 omp `>=19.1.0 <20`；omp 18.x 用户须显式钉
 `0.2.0-rc.3` 或 `0.2.0-rc.2`（两者均已在 npm 历史版本中发布），omp 17.x 用户须
 显式钉旧 `0.1.x`。
 
 ```bash
-omp plugin install @kunolu/omp-sbtd@0.2.0-rc.4
+omp plugin install @kunolu/omp-sbtd@0.2.0-rc.5
 ```
 
 OMP 默认安装到用户范围。若只为当前项目安装：
 
 ```bash
-omp plugin install --scope project @kunolu/omp-sbtd@0.2.0-rc.4
+omp plugin install --scope project @kunolu/omp-sbtd@0.2.0-rc.5
 ```
 
 安装后打开新的 OMP 会话，然后验证插件与命令注册：
@@ -72,21 +60,12 @@ omp plugin doctor
 /sbtd help
 ```
 
-`0.2.0-rc.4` 的受信云端 CI
-[`omp-section4-publish-gate`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464987146)
-（`main@be099ddb` `workflow_dispatch`）已通过，覆盖无 Provider 请求的四命令
-SDK/RPC 验收；[`omp-runtime-linux-probe`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464682029)
-（PR #135 `pull_request`，head `33101f05`，与 `be099ddb` 树一致）亦已通过；
-两者均不代表模型端到端、交互式 CLI/TUI 或完整宿主认证。历史 **rc.2** 证据（本地 tgz SHA256
-`0375a386b98d3f79aa512681e842ecc8b62539a2c4b1320d6ea6d4031f347610`，运行于官方
-18.11.1/Bun）仅作历史记录，不转借给 `0.2.0-rc.4`。
-
 ## 内嵌工作流
 
-`0.2.0-rc.5` 候选的内嵌 Kit 和 Agent Plugin 对齐 **640-skills v2.3.0**
+`0.2.0-rc.5` 的内嵌 Kit 和 Agent Plugin 对齐 **640-skills v2.3.0**
 （`29c001ada4f97d0bdc90dbbc6824543b325efd49`，稳定集 `2026-12-11.1`）。
 只有同时检测到 `impeccable` 与 `shadcn` 时，`ui` 能力才可用。
-Onboard 将 `home` 作为手动技能交付，安装后通过原生 `/skill:home <args>` 调用；
+Onboard 将 `home` 作为手动技能交付（方案 1A），安装后通过原生 `/skill:home <args>` 调用；
 不自动提示，也不生成命令包装器。
 
 精确来源与许可归属继续保存在 Kit provenance 与上游
@@ -136,7 +115,7 @@ profile 要求 `session_compact`（13 个必需事件加 1 个可选事件），
 构建并pack，并针对**同一完整tarball digest**通过`/sbtd help`、`/sbtd status`、
 `/sbtd report`和`/sbtd onboard plan`四命令验收：无Provider请求、批准请求或
 意外写入。本地SDK/API测试、build检查或本地候选pack不能替代该受信run。
-精确流程见仓库[手册§3/§4](../../docs/assets/omp/omp-plugin-host-acceptance.md)。
+精确流程见仓库[手册 §3/§4](https://github.com/KunoLu/sbtd-plugins/blob/main/docs/assets/omp/omp-plugin-host-acceptance.md)。
 
 随后仓库 helper 仅将同一 tarball 发布到 `next`：
 
@@ -150,13 +129,14 @@ docs/deploy/publish-omp-sbtd.sh /absolute/path/kunolu-omp-sbtd-<version>.tgz --t
 操作人还须独立核对受信run、source SHA与完整artifact digest：helper自身
 不验证§4证据。实际获授权发布还要求新鲜且明确的Registry可用性结果。
 
-`0.2.0-rc.4` **已发布**（2026-12-15）：经 [PR #135](https://github.com/KunoLu/sbtd-plugins/pull/135)
-squash-merge 至 `main`（`be099ddb5d0a8bb7e18fe736eb4c0f2eb6fa72ce`），已打标并发布
-GitHub prerelease [`omp-sbtd-v0.2.0-rc.4`](https://github.com/KunoLu/sbtd-plugins/releases/tag/omp-sbtd-v0.2.0-rc.4)
-（`8e9db52a -> be099ddb`），在云端 CI 通过后（[`omp-section4-publish-gate`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464987146)，`main@be099ddb` `workflow_dispatch`，覆盖四命令 SDK/RPC 验收；[`omp-runtime-linux-probe`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464682029)，PR #135 `pull_request`，head `33101f05`，与 `be099ddb` 树一致）
-发布到 npm（`dist.shasum`：`5321d5d4a36895c9ff725dec4ae7e5393353c98e`；dist-tag
-`next = 0.2.0-rc.4`、`latest = 0.2.0-rc.4`）。任何后续 RC 发布须对新的不可变
-`main` commit SHA 运行受信 `omp-section4-publish-gate` 并取得独立发布授权。
+通过 [npm 版本页](https://www.npmjs.com/package/@kunolu/omp-sbtd/v/0.2.0-rc.5)
+和 [GitHub Pre-release](https://github.com/KunoLu/sbtd-plugins/releases/tag/omp-sbtd-v0.2.0-rc.5)
+核验 `0.2.0-rc.5` 产物。[PR #138](https://github.com/KunoLu/sbtd-plugins/pull/138) 已合入（`6014829`），
+其 [Linux Host Event 探针](https://github.com/KunoLu/sbtd-plugins/actions/runs/49614284421)
+已在 PR 上通过；不代表已发布、§4 验收通过或获得兼容性认证。
+
+历史发布：`0.2.0-rc.4` 已于 2026-12-15 发布。
+产物与 CI 见[更新日志记录](CHANGELOG.zh.md#020-rc4---2026-12-15)，证据不转借给 `0.2.0-rc.5`。
 
 `NPM_TOKEN` 必须是对 `@kunolu/omp-sbtd` 或其 scope 具有 **Read and write**
 权限的 npm access token。若账号或组织要求 2FA，请为 token 配置
