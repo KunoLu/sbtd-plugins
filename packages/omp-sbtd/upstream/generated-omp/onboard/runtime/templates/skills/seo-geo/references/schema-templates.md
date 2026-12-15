@@ -483,7 +483,7 @@ For a software product page with FAQ:
           "name": "What is OPC Skills?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "OPC Skills is a collection of 10+ AI agent skills for solopreneurs, supporting Claude Code and Cursor."
+            "text": "OPC Skills is a collection of 10+ AI agent skills for solopreneurs, supporting Claude Code, Cursor."
           }
         }
       ]

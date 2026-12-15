@@ -1136,9 +1136,9 @@ describe("Feature: P0 发布一致性与证据", () => {
     const raw = JSON.parse(
       await readFile(join(validationRoot, "compatibility.v2.json"), "utf8"),
     );
-    const policy = validateCompatibilityManifest(raw, "19.1.0");
+    const policy = validateCompatibilityManifest(raw, "19.6.1");
     expect(policy.peerRange).toBe(">=19.1.0 <20");
-    expect(policy.developmentRuntimeVersion).toBe("19.1.0");
+    expect(policy.developmentRuntimeVersion).toBe("19.6.1");
     expect(policy.commands).toEqual([
       "help",
       "status",
@@ -1149,7 +1149,7 @@ describe("Feature: P0 发布一致性与证据", () => {
       resolveDevelopmentRuntimeVersionFromLockfile(
         await readFile(join(workspaceRoot, "pnpm-lock.yaml"), "utf8"),
       ),
-    ).toBe("19.1.0");
+    ).toBe("19.6.1");
   });
 
   it("Scenario: peer range 与精确 dev pin 分离 — 兼容性策略拒绝重复、遗漏或重排的只读命令", async () => {
@@ -1162,7 +1162,7 @@ describe("Feature: P0 发布一致性与证据", () => {
       ["status", "help", "report", "onboard plan"],
     ]) {
       expect(() =>
-        validateCompatibilityManifest({ ...raw, commands }, "19.1.0"),
+        validateCompatibilityManifest({ ...raw, commands }, "19.6.1"),
       ).toThrow(/required read-only commands/u);
     }
   });
@@ -2113,7 +2113,7 @@ describe("Feature: P0 发布一致性与证据 — Policy v2 contract", () => {
       expect(error).toMatchObject({
         code: "DEVELOPMENT_RUNTIME_MISMATCH",
         details: {
-          policyDevelopmentRuntimeVersion: "19.1.0",
+          policyDevelopmentRuntimeVersion: "19.6.1",
           expectedDevelopmentRuntimeVersion: "17.3.6",
         },
       });
@@ -2138,8 +2138,8 @@ describe("Feature: P0 发布一致性与证据 — Policy v2 contract", () => {
     );
     try {
       validateCompatibilityManifest(
-        { ...raw, currentRuntimeVersion: "19.1.0" },
-        "19.1.0",
+        { ...raw, currentRuntimeVersion: "19.6.1" },
+        "19.6.1",
       );
       throw new Error("Expected a strict-schema policy to fail closed.");
     } catch (error) {

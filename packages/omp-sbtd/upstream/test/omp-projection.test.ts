@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import {
+  cp,
   mkdir,
   mkdtemp,
   readdir,
@@ -26,46 +27,6 @@ const STABLE_MANIFEST_ASSET =
   "onboard/runtime/assets/external-skills/stable/MANIFEST.json";
 const STABLE_NOTICES_ASSET =
   "onboard/runtime/assets/external-skills/stable/THIRD_PARTY_NOTICES.md";
-const PHOSPHOR_METADATA_ASSET =
-  "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/data/phosphor-icons-upstream.json";
-const EXPECTED_PHOSPHOR_SCOPE =
-  "- Applies to npm package member (relative to package root): kit/onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/data/phosphor-icons-upstream.json";
-// Independent package/LICENSE fixture from @phosphor-icons/core@2.1.1.
-// SHA256: ddbe6082ec3cf979db47e5af549d2849c5d6182b3e005ef91ce1dbb9eb122f11.
-const EXPECTED_PHOSPHOR_LICENSE = Buffer.from(
-  "TUlUIExpY2Vuc2UNCg0KQ29weXJpZ2h0IChjKSAyMDIzIFBob3NwaG9yIEljb25zDQoNClBlcm1p" +
-    "c3Npb24gaXMgaGVyZWJ5IGdyYW50ZWQsIGZyZWUgb2YgY2hhcmdlLCB0byBhbnkgcGVyc29uIG9i" +
-    "dGFpbmluZyBhIGNvcHkNCm9mIHRoaXMgc29mdHdhcmUgYW5kIGFzc29jaWF0ZWQgZG9jdW1lbnRh" +
-    "dGlvbiBmaWxlcyAodGhlICJTb2Z0d2FyZSIpLCB0byBkZWFsDQppbiB0aGUgU29mdHdhcmUgd2l0" +
-    "aG91dCByZXN0cmljdGlvbiwgaW5jbHVkaW5nIHdpdGhvdXQgbGltaXRhdGlvbiB0aGUgcmlnaHRz" +
-    "DQp0byB1c2UsIGNvcHksIG1vZGlmeSwgbWVyZ2UsIHB1Ymxpc2gsIGRpc3RyaWJ1dGUsIHN1Ymxp" +
-    "Y2Vuc2UsIGFuZC9vciBzZWxsDQpjb3BpZXMgb2YgdGhlIFNvZnR3YXJlLCBhbmQgdG8gcGVybWl0" +
-    "IHBlcnNvbnMgdG8gd2hvbSB0aGUgU29mdHdhcmUgaXMNCmZ1cm5pc2hlZCB0byBkbyBzbywgc3Vi" +
-    "amVjdCB0byB0aGUgZm9sbG93aW5nIGNvbmRpdGlvbnM6DQoNClRoZSBhYm92ZSBjb3B5cmlnaHQg" +
-    "bm90aWNlIGFuZCB0aGlzIHBlcm1pc3Npb24gbm90aWNlIHNoYWxsIGJlIGluY2x1ZGVkIGluIGFs" +
-    "bA0KY29waWVzIG9yIHN1YnN0YW50aWFsIHBvcnRpb25zIG9mIHRoZSBTb2Z0d2FyZS4NCg0KVEhF" +
-    "IFNPRlRXQVJFIElTIFBST1ZJREVEICJBUyBJUyIsIFdJVEhPVVQgV0FSUkFOVFkgT0YgQU5ZIEtJ" +
-    "TkQsIEVYUFJFU1MgT1INCklNUExJRUQsIElOQ0xVRElORyBCVVQgTk9UIExJTUlURUQgVE8gVEhF" +
-    "IFdBUlJBTlRJRVMgT0YgTUVSQ0hBTlRBQklMSVRZLA0KRklUTkVTUyBGT1IgQSBQQVJUSUNVTEFS" +
-    "IFBVUlBPU0UgQU5EIE5PTklORlJJTkdFTUVOVC4gSU4gTk8gRVZFTlQgU0hBTEwgVEhFDQpBVVRI" +
-    "T1JTIE9SIENPUFlSSUdIVCBIT0xERVJTIEJFIExJQUJMRSBGT1IgQU5ZIENMQUlNLCBEQU1BR0VT" +
-    "IE9SIE9USEVSDQpMSUFCSUxJVFksIFdIRVRIRVIgSU4gQU4gQUNUSU9OIE9GIENPTlRSQUNULCBU" +
-    "T1JUIE9SIE9USEVSV0lTRSwgQVJJU0lORyBGUk9NLA0KT1VUIE9GIE9SIElOIENPTk5FQ1RJT04g" +
-    "V0lUSCBUSEUgU09GVFdBUkUgT1IgVEhFIFVTRSBPUiBPVEhFUiBERUFMSU5HUyBJTiBUSEUNClNP" +
-    "RlRXQVJFLg0K",
-  "base64",
-).toString("utf8");
-// Frozen pre-change stable notice prefixes; no future output/root is predicted.
-const EXPECTED_STABLE_NOTICE_PREFIXES = {
-  old: Buffer.from(
-    "IyBTdGFibGUgRXh0ZXJuYWwgU2tpbGxzCgpUaGlzIGRpcmVjdG9yeSBjb250YWlucyB1bm1vZGlmaWVkIHNuYXBzaG90cyBvZiB0aGUgRXh0ZXJuYWwgU2tpbGxzIHVzZWQgYnkKdGhlIFNCVEQgT25ib2FyZCB3b3JrZmxvdy4gYE1BTklGRVNULmpzb25gIHJlY29yZHMgdGhlIGV4YWN0IHVwc3RyZWFtIGNvbW1pdCwKc291cmNlIHN1YnBhdGgsIGNvbnRlbnQgZGlnZXN0LCBhbmQgbGljZW5zZSBmaWxlcyBmb3IgZXZlcnkgc25hcHNob3QuCgpUaGUgc25hcHNob3RzIGFyZSBpbnN0YWxsYXRpb24gZmFsbGJhY2tzLCBub3QgbG9jYWwgZm9ya3MuIFVwZGF0ZSB0aGVtIG9ubHkKdGhyb3VnaCBhbiBleHBsaWNpdCBzdGFibGUgcHJvbW90aW9uIHRoYXQgcHJlc2VydmVzIHVwc3RyZWFtIGNvbnRlbnQgYW5kCnJlZnJlc2hlcyB0aGUgbWFuaWZlc3QgZGlnZXN0cyBhbmQgdGhpcmQtcGFydHkgbm90aWNlcy4KCnwgUmVwb3NpdG9yeSB8IExpY2Vuc2UgfCBJbmNsdWRlZCBub3RpY2VzIHwKfC0tLXwtLS18LS0tfAp8IGBtYXR0cG9jb2NrL3NraWxsc2AgfCBNSVQgfCBgbGljZW5zZXMvbWF0dHBvY29jay1za2lsbHMtTElDRU5TRWAgfAp8IGBuZXh0bGV2ZWxidWlsZGVyL3VpLXV4LXByby1tYXgtc2tpbGxgIHwgTUlUIHwgYGxpY2Vuc2VzL3VpLXV4LXByby1tYXgtc2tpbGwtTElDRU5TRWAgfAp8IGBEaWV0cmljaEdlYmVydC9wb255dGFpbGAgfCBNSVQgfCBgbGljZW5zZXMvcG9ueXRhaWwtTElDRU5TRWAgfAo=",
-    "base64",
-  ),
-  mixed: Buffer.from(
-    "IyBTdGFibGUgRXh0ZXJuYWwgU2tpbGxzCgpUaGlzIGRpcmVjdG9yeSBjb250YWlucyB1bm1vZGlmaWVkIHNuYXBzaG90cyBvZiB0aGUgRXh0ZXJuYWwgU2tpbGxzIHVzZWQgYnkKdGhlIFNCVEQgT25ib2FyZCB3b3JrZmxvdy4gYE1BTklGRVNULmpzb25gIHJlY29yZHMgdGhlIGV4YWN0IHVwc3RyZWFtIGNvbW1pdCwKc291cmNlIHN1YnBhdGgsIGNvbnRlbnQgZGlnZXN0LCBhbmQgbGljZW5zZSBmaWxlcyBmb3IgZXZlcnkgc25hcHNob3QuCgpUaGUgc25hcHNob3RzIGFyZSBpbnN0YWxsYXRpb24gZmFsbGJhY2tzLCBub3QgbG9jYWwgZm9ya3MuIFVwZGF0ZSB0aGVtIG9ubHkKdGhyb3VnaCBhbiBleHBsaWNpdCBzdGFibGUgcHJvbW90aW9uIHRoYXQgcHJlc2VydmVzIHVwc3RyZWFtIGNvbnRlbnQgYW5kCnJlZnJlc2hlcyB0aGUgbWFuaWZlc3QgZGlnZXN0cyBhbmQgdGhpcmQtcGFydHkgbm90aWNlcy4KCnwgUmVwb3NpdG9yeSB8IExpY2Vuc2UgfCBJbmNsdWRlZCBub3RpY2VzIHwKfC0tLXwtLS18LS0tfAp8IGBtYXR0cG9jb2NrL3NraWxsc2AgfCBNSVQgfCBgbGljZW5zZXMvbWF0dHBvY29jay1za2lsbHMtTElDRU5TRWAgfAp8IGBuZXh0bGV2ZWxidWlsZGVyL3VpLXV4LXByby1tYXgtc2tpbGxgIHwgTUlUIHwgYGxpY2Vuc2VzL3VpLXV4LXByby1tYXgtc2tpbGwtTElDRU5TRWAgfAp8IGBEaWV0cmljaEdlYmVydC9wb255dGFpbGAgfCBNSVQgfCBgbGljZW5zZXMvcG9ueXRhaWwtTElDRU5TRWAgfAp8IGBtYXR0cG9jb2NrL3NraWxsc2AgfCBNSVQgfCBgbGljZW5zZXMvbWF0dHBvY29jay1za2lsbHMtTElDRU5TRWAgfAo=",
-    "base64",
-  ),
-};
 const _AGENTS_TARGET_PATHS = [
   "AGENTS.global.md",
   "AGENTS.project-root.md",
@@ -271,38 +232,6 @@ async function scanForForbiddenToken(
   return { pathMatches, payloadMatches };
 }
 
-function assertPhosphorAttribution(
-  topLevelNotices: string,
-  metadataBytes: Buffer,
-): void {
-  expect(topLevelNotices).toContain(EXPECTED_PHOSPHOR_SCOPE);
-  expect(topLevelNotices).toContain(
-    "- Scope: 1512 metadata records; no SVG assets.",
-  );
-  expect(topLevelNotices).toContain(EXPECTED_PHOSPHOR_LICENSE);
-  expect(topLevelNotices.split(EXPECTED_PHOSPHOR_LICENSE)).toHaveLength(2);
-  const licenseStart = topLevelNotices.indexOf(EXPECTED_PHOSPHOR_LICENSE);
-  const licenseBytes = Buffer.from(
-    topLevelNotices.slice(licenseStart, licenseStart + 1092),
-    "utf8",
-  );
-  expect(licenseBytes).toEqual(Buffer.from(EXPECTED_PHOSPHOR_LICENSE, "utf8"));
-  expect(licenseBytes).toHaveLength(1092);
-  expect(licenseBytes.toString("utf8").split("\r\n")).toHaveLength(22);
-  expect(createHash("sha256").update(licenseBytes).digest("hex")).toBe(
-    "ddbe6082ec3cf979db47e5af549d2849c5d6182b3e005ef91ce1dbb9eb122f11",
-  );
-  expect(createHash("sha256").update(metadataBytes).digest("hex")).toBe(
-    "2399325233b277b5c97a80e6a5e8941154f5d057beee4e7613db87c87d700236",
-  );
-  const metadata = JSON.parse(metadataBytes.toString("utf8")) as {
-    iconCount: number;
-    icons: unknown[];
-  };
-  expect(metadata.iconCount).toBe(1512);
-  expect(metadata.icons).toHaveLength(1512);
-}
-
 afterEach(async () => {
   await Promise.all(
     temporaryRoots
@@ -351,14 +280,18 @@ describe("OMP Distribution Projection", () => {
     });
 
     const scan = await scanForForbiddenToken(outputDirectory);
-    // p0-v4 (PRD D14): the digest-bound canonical onboard runtime package set
-    // is the only content allowed to carry the legacy token; the two
-    // generated metadata files may embed exempt-set path strings. Any drift
-    // of this footprint must be reviewed consciously.
+    // Only the digest-bound runtime and the reviewed rc.5 payloads may match.
     expect([...scan.pathMatches].sort()).toEqual([]);
     expect([...scan.payloadMatches].sort()).toEqual([
+      "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/animate.md",
+      "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/critique.md",
+      "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/generate.md",
+      "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/live.md",
+      "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/new-work-comp.md",
+      "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/new-work.md",
       "onboard/runtime/assets/migration-legacy-ownership.json",
       "onboard/runtime/onboard-contracts.schema.json",
+      "onboard/runtime/scripts/apply_external_overlays.py",
       "onboard/runtime/scripts/onboard.py",
       "onboard/runtime/scripts/onboard_arguments.py",
       "onboard/runtime/scripts/onboard_contracts.py",
@@ -366,6 +299,7 @@ describe("OMP Distribution Projection", () => {
       "onboard/runtime/scripts/sbtd_cleanup_targets.py",
       "onboard/runtime/scripts/sbtd_deployment.py",
       "onboard/runtime/scripts/sbtd_deployment_smoke.py",
+      "onboard/runtime/scripts/sbtd_global_agents.py",
       "onboard/runtime/scripts/sbtd_launcher_retirement.py",
       "onboard/runtime/scripts/sbtd_migration.py",
       "onboard/runtime/scripts/sbtd_migration_plan.py",
@@ -375,6 +309,9 @@ describe("OMP Distribution Projection", () => {
       "onboard/runtime/scripts/sbtd_upgrade.py",
       "onboard/runtime/scripts/sbtd_upgrade_hosts.py",
       "onboard/runtime/scripts/sbtd_upgrade_inventory.py",
+      "onboard/runtime/templates/skills/home/SKILL.md",
+      "onboard/runtime/templates/skills/home/references/home-repo-spec.md",
+      "onboard/runtime/templates/skills/home/scripts/home_repo.py",
       "onboard/runtime/upgrade.schema.json",
     ]);
     expect(report.forbiddenTokenScan).toMatchObject({
@@ -391,9 +328,37 @@ describe("OMP Distribution Projection", () => {
       readFile(join(outputDirectory, "onboard/runtime/scripts/onboard.py")),
     ]);
     expect(projectedRuntime.equals(canonicalRuntime)).toBe(true);
-    expect(manifest.assets["onboard/runtime/SKILL.md"]).toBeUndefined();
+    expect(manifest.overlayDigests["onboard/runtime/SKILL.md"]).toBeDefined();
     expect(manifest.runtime).toBe("omp");
     expect(manifest.schemaVersion).toBe(2);
+  });
+
+  it("rejects a changed payload at a reviewed path even when the source manifest claims it", async () => {
+    const root = await fixtureRoot();
+    const canonicalDirectory = join(root, "canonical");
+    await cp(join(packageRoot, "generated"), canonicalDirectory, {
+      recursive: true,
+    });
+    const asset =
+      "onboard/runtime/templates/skills/home/references/home-repo-spec.md";
+    const assetPath = join(canonicalDirectory, asset);
+    const tampered = `${await readFile(assetPath, "utf8")}\nCoDeX drift\n`;
+    await writeFile(assetPath, tampered);
+    const manifestPath = join(canonicalDirectory, "manifest.json");
+    const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+    manifest.assets[asset] = sha256(tampered);
+    await writeFile(manifestPath, JSON.stringify(manifest));
+
+    const error = await expectKitError(
+      () =>
+        generateOmpProjection({
+          packageRoot,
+          canonicalDirectory,
+          outputDirectory: join(root, "generated-omp"),
+        }),
+      "PROJECTION_FORBIDDEN_TOKEN",
+    );
+    expect(error.details).toMatchObject({ payloadViolations: [asset] });
   });
 
   it("Scenario: projection manifest v2 绑定 canonical 与 projection 双层 digest", async () => {
@@ -857,15 +822,18 @@ describe("OMP Distribution Projection", () => {
     const retainedRepositories = Object.keys(
       manifest.retainedProvenance.repositories,
     ).sort();
-    expect(retainedRepositories).toEqual(
-      ["mattpocock-skills", "ponytail", "ui-ux-pro-max-skill"].sort(),
+    expect(retainedRepositories).toEqual([
+      "impeccable",
+      "mattpocock-skills",
+      "ponytail",
+      "shadcn-ui",
+    ]);
+    expect(Object.keys(manifest.retainedProvenance.skills).sort()).toContain(
+      "impeccable",
     );
-    expect(
-      Object.keys(manifest.retainedProvenance.skills).sort(),
-    ).not.toContain("impeccable");
-    expect(
-      Object.keys(manifest.retainedProvenance.skills).sort(),
-    ).not.toContain("shadcn");
+    expect(Object.keys(manifest.retainedProvenance.skills).sort()).toContain(
+      "shadcn",
+    );
 
     const retainedStableManifestBytes = await readFile(
       join(outputDirectory, STABLE_MANIFEST_ASSET),
@@ -884,348 +852,38 @@ describe("OMP Distribution Projection", () => {
       await readFile(join(outputDirectory, STABLE_NOTICES_ASSET))
     ).toString();
     expect(stableNotices).toContain("mattpocock/skills");
-    expect(stableNotices).toContain("ui-ux-pro-max");
-    expect(stableNotices).toContain("ponytail");
-    expect(stableNotices).not.toContain("impeccable");
-    expect(stableNotices).not.toContain("shadcn");
+    expect(stableNotices).toContain("ponytail-LICENSE");
+    expect(stableNotices).toContain("impeccable-NOTICE.md");
+    expect(stableNotices).toContain("shadcn-ui-LICENSE.md");
 
     const topLevelNotices = (
       await readFile(join(outputDirectory, "THIRD_PARTY_NOTICES.md"))
     ).toString();
     expect(topLevelNotices).toContain("# Third-Party Notices");
     expect(topLevelNotices).toContain("SBTD Workflow Onboard");
-    expect(topLevelNotices).not.toContain("impeccable");
-    const metadataBytes = await readFile(
-      join(outputDirectory, PHOSPHOR_METADATA_ASSET),
-    );
-    assertPhosphorAttribution(topLevelNotices, metadataBytes);
-    assertPhosphorAttribution(stableNotices, metadataBytes);
-  });
-
-  it("Scenario: 两通知保留同一官方原文且原stable前缀不变", async () => {
-    const prefix = EXPECTED_STABLE_NOTICE_PREFIXES.old;
-    const root = await fixtureRoot();
-    const options = {
-      packageRoot,
-      canonicalDirectory: join(packageRoot, "generated"),
-      outputDirectory: join(root, "generated-omp"),
-    };
-    await generateOmpProjection(options);
-    const [top, stable, metadata] = await Promise.all([
-      readFile(join(options.outputDirectory, "THIRD_PARTY_NOTICES.md")),
-      readFile(join(options.outputDirectory, STABLE_NOTICES_ASSET)),
-      readFile(join(options.outputDirectory, PHOSPHOR_METADATA_ASSET)),
-    ]);
-    assertPhosphorAttribution(top.toString("utf8"), metadata);
-    assertPhosphorAttribution(stable.toString("utf8"), metadata);
-    const marker = Buffer.from("\n## Retained metadata attribution\n");
-    const topStart = top.indexOf(marker);
-    const stableStart = stable.indexOf(marker);
-    expect(topStart).toBeGreaterThanOrEqual(0);
-    expect(stableStart).toBe(prefix.length);
-    expect(stable.subarray(0, stableStart)).toEqual(prefix);
-    expect(stable.subarray(stableStart)).toEqual(top.subarray(topStart));
-    await checkOmpProjection(options);
-  });
-
-  it.each(
-    [
-      {
-        name: "缺失完整许可",
-        corrupt: (text: string) => text.replace(EXPECTED_PHOSPHOR_LICENSE, ""),
-      },
-      {
-        name: "许可截断",
-        corrupt: (text: string) =>
-          text.replace(
-            EXPECTED_PHOSPHOR_LICENSE,
-            EXPECTED_PHOSPHOR_LICENSE.slice(0, 128),
-          ),
-      },
-      {
-        name: "错误版权主体",
-        corrupt: (text: string) =>
-          text.replace(
-            "Copyright (c) 2023 Phosphor Icons",
-            "Copyright (c) 2024 Next Level Builder",
-          ),
-      },
-      {
-        name: "错误适用成员",
-        corrupt: (text: string) =>
-          text.replace(
-            EXPECTED_PHOSPHOR_SCOPE,
-            EXPECTED_PHOSPHOR_SCOPE.replace(
-              "phosphor-icons-upstream.json",
-              "google-fonts.csv",
-            ),
-          ),
-      },
-      {
-        name: "原文CRLF被归一化",
-        corrupt: (text: string) =>
-          text.replace(
-            EXPECTED_PHOSPHOR_LICENSE,
-            EXPECTED_PHOSPHOR_LICENSE.replaceAll("\r\n", "\n"),
-          ),
-      },
-    ].flatMap((testCase) =>
-      ["THIRD_PARTY_NOTICES.md", STABLE_NOTICES_ASSET].map((noticeAsset) => ({
-        ...testCase,
-        noticeAsset,
-      })),
-    ),
-  )("Scenario: Phosphor通知损坏时check失败：$noticeAsset/$name", async ({
-    corrupt,
-    noticeAsset,
-  }) => {
-    const root = await fixtureRoot();
-    const options = {
-      packageRoot,
-      canonicalDirectory: join(packageRoot, "generated"),
-      outputDirectory: join(root, "generated-omp"),
-    };
-    await generateOmpProjection(options);
-    const noticePath = join(options.outputDirectory, noticeAsset);
-    const notice = await readFile(noticePath, "utf8");
-    const corrupted = corrupt(notice);
-    expect(corrupted).not.toBe(notice);
-    await writeFile(noticePath, corrupted);
-    const otherAsset =
-      noticeAsset === STABLE_NOTICES_ASSET
-        ? "THIRD_PARTY_NOTICES.md"
-        : STABLE_NOTICES_ASSET;
-    const otherBefore = await readFile(
-      join(options.outputDirectory, otherAsset),
-    );
-    const parentBefore = (await readdir(root)).sort();
-    const error = await expectKitError(
-      () => checkOmpProjection(options),
-      "GENERATED_DRIFT",
-    );
-    expect(error.details).toMatchObject({ target: noticeAsset });
-    await expect(readFile(noticePath, "utf8")).resolves.toBe(corrupted);
-    await expect(
-      readFile(join(options.outputDirectory, otherAsset)),
-    ).resolves.toEqual(otherBefore);
-    expect((await readdir(root)).sort()).toEqual(parentBefore);
+    expect(topLevelNotices).toContain("templates/skills/home/NOTICE");
   });
 
   it.each([
     "THIRD_PARTY_NOTICES.md",
     STABLE_NOTICES_ASSET,
-  ])("Scenario: 通知与manifest/report摘要同步篡改仍不满足独立归属验收：%s", async (noticeAsset) => {
-    const root = await fixtureRoot();
-    const outputDirectory = join(root, "generated-omp");
-    await generateOmpProjection({
-      packageRoot,
-      canonicalDirectory: join(packageRoot, "generated"),
-      outputDirectory,
-    });
-    const noticePath = join(outputDirectory, noticeAsset);
-    const manifestPath = join(outputDirectory, "manifest.json");
-    const reportPath = join(outputDirectory, "projection-report.json");
-    const notice = await readFile(noticePath, "utf8");
-    const metadataBytes = await readFile(
-      join(outputDirectory, PHOSPHOR_METADATA_ASSET),
-    );
-    assertPhosphorAttribution(notice, metadataBytes);
-    const manifest = ompProjectionManifestSchema.parse(
-      JSON.parse(await readFile(manifestPath, "utf8")),
-    );
-    const report = JSON.parse(await readFile(reportPath, "utf8")) as {
-      generatedSha256: string;
-    };
-
-    for (const corruptedNotice of [
-      notice.replace(
-        EXPECTED_PHOSPHOR_LICENSE,
-        EXPECTED_PHOSPHOR_LICENSE.slice(0, 128),
-      ),
-      notice.replace(
-        EXPECTED_PHOSPHOR_SCOPE,
-        EXPECTED_PHOSPHOR_SCOPE.replace(
-          "phosphor-icons-upstream.json",
-          "google-fonts.csv",
-        ),
-      ),
-    ]) {
-      expect(corruptedNotice).not.toBe(notice);
-      const assets = {
-        ...manifest.assets,
-        [noticeAsset]: createHash("sha256")
-          .update(corruptedNotice)
-          .digest("hex"),
-      };
-      const generatedSha256 = createHash("sha256")
-        .update(
-          [
-            ...Object.entries(assets)
-              .sort(([left], [right]) => left.localeCompare(right))
-              .map(([path, digest]) => `${path}\0${digest}`),
-            ...Object.entries(manifest.overlayDigests)
-              .sort(([left], [right]) => left.localeCompare(right))
-              .map(([path, digest]) => `overlay:${path}\0${digest}`),
-          ].join("\n"),
-        )
-        .digest("hex");
-      await Promise.all([
-        writeFile(noticePath, corruptedNotice),
-        writeFile(
-          manifestPath,
-          `${JSON.stringify(
-            {
-              ...manifest,
-              assets,
-              projection: { ...manifest.projection, generatedSha256 },
-            },
-            null,
-            2,
-          )}\n`,
-        ),
-        writeFile(
-          reportPath,
-          `${JSON.stringify({ ...report, generatedSha256 }, null, 2)}\n`,
-        ),
-      ]);
-      const storedNotice = await readFile(noticePath, "utf8");
-      const storedManifest = ompProjectionManifestSchema.parse(
-        JSON.parse(await readFile(manifestPath, "utf8")),
-      );
-      const storedReport = JSON.parse(await readFile(reportPath, "utf8")) as {
-        generatedSha256: string;
-      };
-      expect(storedManifest.assets[noticeAsset]).toBe(
-        createHash("sha256").update(storedNotice).digest("hex"),
-      );
-      expect(storedManifest.projection.generatedSha256).toBe(generatedSha256);
-      expect(storedReport.generatedSha256).toBe(generatedSha256);
-      expect(() =>
-        assertPhosphorAttribution(storedNotice, metadataBytes),
-      ).toThrow();
-    }
-  });
-
-  it("Scenario: 未保留Phosphor数据时不虚报该归属", async () => {
+  ])("rejects tampering in a derived retained notice: %s", async (target) => {
     const { kitRoot, canonicalDirectory, outputDirectory } =
       await syntheticFixture({});
-    await generateOmpProjection({
+    const options = {
       packageRoot: kitRoot,
       canonicalDirectory,
       outputDirectory,
-    });
-    for (const noticeAsset of [
-      "THIRD_PARTY_NOTICES.md",
-      STABLE_NOTICES_ASSET,
-    ]) {
-      const notice = await readFile(join(outputDirectory, noticeAsset), "utf8");
-      expect(notice).not.toContain("@phosphor-icons/core");
-      expect(notice).not.toContain("Copyright (c) 2023 Phosphor Icons");
-    }
-  });
-
-  it("Scenario: 未核实的Phosphor数据字节或缺失上游notice时拒绝投影", async () => {
-    const invalidJson = await syntheticFixture({
-      extraAssets: { [PHOSPHOR_METADATA_ASSET]: "{}\n" },
-      extraDecisions: [
-        {
-          path: PHOSPHOR_METADATA_ASSET,
-          owner: "third-party",
-          policy: "include",
-        },
-      ],
-    });
-    const invalidError = await expectKitError(
-      () =>
-        generateOmpProjection({
-          packageRoot: invalidJson.kitRoot,
-          canonicalDirectory: invalidJson.canonicalDirectory,
-          outputDirectory: invalidJson.outputDirectory,
-        }),
-      "PROJECTION_LEGAL_INVENTORY",
-    );
-    expect(invalidError.details).toMatchObject({
-      path: PHOSPHOR_METADATA_ASSET,
-    });
-
-    const validMetadata = await readFile(
-      join(packageRoot, "generated", PHOSPHOR_METADATA_ASSET),
-      "utf8",
-    );
-    const missingNotices = await syntheticFixture({
-      extraAssets: { [PHOSPHOR_METADATA_ASSET]: validMetadata },
-      extraDecisions: [
-        {
-          path: PHOSPHOR_METADATA_ASSET,
-          owner: "third-party",
-          policy: "include",
-        },
-      ],
-    });
-    const noticeError = await expectKitError(
-      () =>
-        generateOmpProjection({
-          packageRoot: missingNotices.kitRoot,
-          canonicalDirectory: missingNotices.canonicalDirectory,
-          outputDirectory: missingNotices.outputDirectory,
-        }),
-      "PROJECTION_LEGAL_INVENTORY",
-    );
-    expect(noticeError.details).toMatchObject({
-      path: PHOSPHOR_METADATA_ASSET,
-      missingNotices: [
-        "onboard/runtime/assets/external-skills/notices/phosphor-core-NOTICE",
-        "onboard/runtime/assets/external-skills/notices/phosphor-core-LICENSE",
-      ],
-    });
-  });
-
-  it.each([
-    "missing",
-    "wrong",
-  ] as const)("Scenario: 声明保留的Phosphor输入失败时不替换已有输出：%s", async (failure) => {
-    const metadata =
-      failure === "missing"
-        ? await readFile(
-            join(packageRoot, "generated", PHOSPHOR_METADATA_ASSET),
-            "utf8",
-          )
-        : "{}\n";
-    const { root, kitRoot, canonicalDirectory, outputDirectory } =
-      await syntheticFixture({
-        extraAssets: { [PHOSPHOR_METADATA_ASSET]: metadata },
-        extraDecisions: [
-          {
-            path: PHOSPHOR_METADATA_ASSET,
-            owner: "third-party",
-            policy: "include",
-          },
-        ],
-      });
-    const live = {
-      "THIRD_PARTY_NOTICES.md": "existing top notice\n",
-      [STABLE_NOTICES_ASSET]: "existing stable notice\n",
-      "manifest.json": "existing manifest\n",
-      "projection-report.json": "existing report\n",
     };
-    await writeTree(outputDirectory, live);
-    if (failure === "missing")
-      await rm(join(canonicalDirectory, PHOSPHOR_METADATA_ASSET));
-    const parentBefore = (await readdir(root)).sort();
-    await expect(
-      generateOmpProjection({
-        packageRoot: kitRoot,
-        canonicalDirectory,
-        outputDirectory,
-      }),
-    ).rejects.toMatchObject({
-      code: failure === "missing" ? "ENOENT" : "PROJECTION_LEGAL_INVENTORY",
-    });
-    for (const [path, bytes] of Object.entries(live))
-      await expect(readFile(join(outputDirectory, path))).resolves.toEqual(
-        Buffer.from(bytes),
-      );
-    expect((await readdir(root)).sort()).toEqual(parentBefore);
+    await generateOmpProjection(options);
+    const path = join(outputDirectory, target);
+    const notice = await readFile(path, "utf8");
+    await writeFile(path, `${notice}Unreviewed attribution\n`);
+    const error = await expectKitError(
+      () => checkOmpProjection(options),
+      "GENERATED_DRIFT",
+    );
+    expect(error.details).toMatchObject({ target });
   });
 
   it("Scenario: stable Skill 部分保留或孤儿 license 阻断 projection", async () => {
@@ -1404,14 +1062,24 @@ describe("OMP Distribution Projection", () => {
     const ids = catalog.entries.map((entry: { id: string }) => entry.id);
     expect(ids).not.toContain("agent:codex-global");
     expect(ids).not.toContain("agent:project");
-    expect(ids).not.toContain("skill:impeccable");
-    expect(ids).not.toContain("skill:shadcn");
+    expect(catalog.schemaVersion).toBe(2);
+    expect(ids).toContain("skill:impeccable");
+    expect(ids).toContain("skill:shadcn");
+    expect(catalog.entries).toContainEqual({
+      id: "skill:home",
+      kind: "bundled-skill",
+      source: "templates/skills/home",
+      targetRole: "skill",
+      manualOnly: true,
+      installScope: "user-global",
+    });
+    expect(ids.some((id: string) => id.startsWith("omp-command:"))).toBe(false);
     // p0-v4 (PRD D14): upstream v2.0.2 deleted both trellis entities; the
     // overlay catalog carries skill:sbtd-task instead.
     expect(ids).not.toContain("skill:trellis-workflow");
     expect(ids).not.toContain("skill:trellis-channel");
     expect(ids).toContain("skill:sbtd-task");
-    expect(ids).toContain("skill:ui-ux-pro-max");
+    expect(ids).toContain("skill:ponytail-audit");
 
     const schema = JSON.parse(
       (

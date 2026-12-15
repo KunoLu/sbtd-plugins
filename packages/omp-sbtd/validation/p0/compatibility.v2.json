@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "pluginPackage": "@kunolu/omp-sbtd",
   "peerRange": ">=19.1.0 <20",
-  "developmentRuntimeVersion": "19.1.0",
+  "developmentRuntimeVersion": "19.6.1",
   "contractProfile": "omp-extension-v2",
   "requiredEvidenceProfiles": [
     "omp-runtime-capabilities-v1",

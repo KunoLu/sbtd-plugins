@@ -1,9 +1,9 @@
 """Shared host deployment resources without Graft generation.
 
-The public installer owns confirmation and dispatch. This module owns Codex
-or OMP installation-template deployment, approved project AGENTS preservation,
-and the authenticated migration-init context. Sealed Graft operations are
-refused before any write.
+The public installer owns confirmation and dispatch. This module seals the
+selected host's authorized rules and Skills, preserves approved project
+AGENTS, and authenticates the migration-init context. It does not append
+another host. Sealed Graft operations are refused before any write.
 """
 
 from __future__ import annotations
@@ -12,7 +12,9 @@ import copy
 import hashlib
 import json
 import os
+import shutil
 import stat
+import tempfile
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import ExitStack, contextmanager, nullcontext
 from dataclasses import dataclass
@@ -29,6 +31,7 @@ from sbtd_migration_files import (
     _require_same_observation,
     backup_reference,
     bind_replacement_backup,
+    directory_snapshot,
     install_reference,
     read_file,
     replacement_custody_path,
@@ -37,6 +40,7 @@ from sbtd_migration_files import (
     snapshot,
     write_file,
 )
+from sbtd_skill_layout import copy_skill_tree, layout_path, skill_layout
 
 INSTALLER_WRITE_CONTRACT = 3
 
@@ -59,6 +63,103 @@ APPROVED_AGENTS = "approved-agents"
 
 def _fail(code: str, message: str, exit_code: int = 2) -> NoReturn:
     raise contracts.ContractError(code, message, exit_code=exit_code)
+
+_SKILL_PROJECTION_PREFIX = ".sbtd-skill-projection-"
+
+
+def _installation_change(
+    source_path: Path, source: Mapping[str, Any], directory: bool,
+) -> dict[str, Any]:
+    """Physical source binding, plus a projection only when publication renames entries."""
+    change: dict[str, Any] = {
+        "kind": "copy-directory" if directory else "copy-file",
+        "source_ref": dict(source),
+    }
+    if directory:
+        binding = _skill_projection_binding(source_path, source["state"])
+        if binding is not None:
+            change["projection"] = binding
+    return change
+
+
+def _skill_projection_binding(
+    source_path: Path, source_state: Mapping[str, Any],
+) -> dict[str, Any] | None:
+    """Encode the package self. Decode a skill taken from inside that package."""
+    layout = skill_layout(source_path, _PACKAGE)
+    if layout == "physical":
+        return None
+    observed, entries = directory_snapshot(source_path)
+    if observed != source_state:
+        _fail("state-conflict", "the Skill source changed while its projection was sealed")
+    renamed: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for entry in entries:
+        path = entry["path"]
+        if entry["type"] == "file":
+            path = layout_path(path, layout)
+        elif layout_path(entry["path"], layout) != entry["path"]:
+            _fail("semantic-violation", "packaged Skill entries conflict")
+        if path in seen:
+            _fail("semantic-violation", "packaged Skill entries conflict")
+        seen.add(path)
+        renamed.append({"path": path, "type": entry["type"], "checksum": entry["checksum"]})
+    renamed.sort(key=lambda item: item["path"])
+    checksum = hashlib.sha256(contracts.canonical_json_bytes(renamed)).hexdigest()
+    if checksum == observed["checksum"]:
+        return None
+    return {"layout": layout, "state": {"type": "directory", "checksum": checksum}}
+
+
+def _require_sealed_projection(change: Mapping[str, Any]) -> None:
+    projection = change["projection"]
+    if change["kind"] != "copy-directory":
+        _fail("unsupported-operation", "a Skill projection requires a directory copy")
+    source_ref = change["source_ref"]
+    source = Path(source_ref["path"])
+    if snapshot(source) != source_ref["state"]:
+        _fail("state-conflict", "install source changed since its recorded state")
+    if _skill_projection_binding(source, source_ref["state"]) != projection:
+        _fail("ownership-conflict", "the sealed Skill projection is not the source layout")
+
+
+def _install_projected_reference(
+    change: Mapping[str, Any],
+    target: Path,
+    before: Mapping[str, Any],
+    *,
+    scope: Path,
+    private_root: Path,
+    **install_kwargs: Any,
+) -> None:
+    """Publish a sealed projection from a private stage. Physical copies stay in install_reference."""
+    projection = change.get("projection")
+    if projection is None:
+        install_reference(change["source_ref"], target, before, scope=scope, **install_kwargs)
+        return
+    if before == projection["state"]:
+        return
+    private = require_private_directory(private_root, create=True)
+    stage = Path(tempfile.mkdtemp(prefix=_SKILL_PROJECTION_PREFIX, dir=private))
+    try:
+        tree = stage / "tree"
+        copy_skill_tree(Path(change["source_ref"]["path"]), tree, projection["layout"])
+        observed = snapshot(tree)
+        if observed != projection["state"]:
+            _fail(
+                "preservation-failed",
+                "the packaged Skill projection differs from its sealed binding",
+                3,
+            )
+        install_reference(
+            {"path": str(tree), "state": observed},
+            target,
+            before,
+            scope=scope,
+            **install_kwargs,
+        )
+    finally:
+        shutil.rmtree(stage)
 
 
 def graft_operation(operation: Mapping[str, Any]) -> bool:
@@ -551,7 +652,9 @@ def execute_resource(
             live = b"" if before["type"] == "absent" else read_file(target, before)
         elif kind not in {"copy-file", "copy-directory"}:
             _fail("unsupported-operation", "the deployment operation is not supported")
-        goal = approved_after if approved else operation["change"]["source_ref"]["state"]
+        goal = approved_after if approved else contracts.published_copy_state(operation["change"])
+        if not approved and operation["change"].get("projection") is not None:
+            _require_sealed_projection(operation["change"])
         root_info = _lstat(_canonical(root))
         if root_info is None:
             root.mkdir(parents=True, mode=0o700)
@@ -587,11 +690,12 @@ def execute_resource(
                 write_file(target, body, before, scope=root, before_publish=before_publish, on_commit=on_commit)
         else:
             _prepare_target_parents(target, root)
-            install_reference(
-                operation["change"]["source_ref"],
+            _install_projected_reference(
+                operation["change"],
                 target,
                 before,
                 scope=root,
+                private_root=private_root,
                 backup_ref=result.get("backup_ref"),
                 preserve_existing_mode=operation["selector"] == "project-rules" and before["type"] == "file",
                 before_withdrawal=before_withdrawal,
@@ -648,49 +752,112 @@ def execute_resource(
 
 
 
-def _omp_agents_template_target(platform: str) -> Path | None:
-    """An explicit OMP migration includes global rules even for a new root."""
-    if platform != "omp":
-        return None
-    from onboard import omp_agents_target
+def _sealed_agent_platform(platform: str) -> str:
+    if platform == "codex":
+        return "codex"
+    if platform == "omp":
+        return "oh-my-pi"
+    _fail("invalid-argument", "the deployment platform must be explicitly supported")
 
-    target, _explicit = omp_agents_target()
-    return target.resolve()
+
+
+def _directory_entry(path: Path) -> Path:
+    return path.parent.resolve() / path.name
+
+
+def _same_entry(left: Path, right: Path) -> bool:
+    if left == right:
+        return True
+    try:
+        return _directory_entry(left) == _directory_entry(right)
+    except OSError:
+        return False
+
+
+
+def _sealed_rule_targets(payload: Mapping[str, Any]) -> list[Path]:
+    return [
+        Path(operation["target"])
+        for operation in payload.get("shared_operations", ())
+        if operation.get("phase") == "deploy" and operation.get("selector") == "global-rules"
+    ]
+
+
+def _require_override_matches_sealed_batch(args: Any, payload: Mapping[str, Any]) -> None:
+    """An override is valid only when it names a target the sealed batch already owns."""
+    from onboard import expand_path
+
+    provided_rules = getattr(args, "global_agents_path", None)
+    if provided_rules is not None:
+        expanded = expand_path(provided_rules)
+        if expanded is None or not any(
+            _same_entry(expanded, target) for target in _sealed_rule_targets(payload)
+        ):
+            _fail(
+                "scope-conflict",
+                "installation scope options must match the sealed deployment batch",
+            )
+    provided_skills = getattr(args, "global_skills_dir", None)
+    if provided_skills is None:
+        return
+    expanded = expand_path(provided_skills)
+    skills = {
+        Path(record["path"])
+        for record in payload["shared_roots"]
+        if record["kind"] == "skills"
+    }
+    skills.update(
+        Path(record["skills_root"])
+        for record in payload["shared_roots"]
+        if isinstance(record.get("skills_root"), str)
+    )
+    skills.update(
+        Path(operation["target"]).parent
+        for operation in payload.get("shared_operations", ())
+        if operation.get("phase") == "deploy"
+        and isinstance(operation.get("change"), Mapping)
+        and operation["change"].get("kind") == "copy-directory"
+    )
+    if expanded is None or not any(_same_entry(expanded, target) for target in skills):
+        _fail(
+            "scope-conflict",
+            "installation scope options must match the sealed deployment batch",
+        )
+
+
 
 
 def _installation_templates(
-    roots: Sequence[str], *, omp_agents_target: Path | None = None
+    roots: Sequence[str], *, platform: str = "codex"
 ) -> list[Any]:
-    """Reuse the installer's canonical source/target selection, not a second catalog."""
+    """Reuse authorized installer selection. Do not append another host."""
     from argparse import Namespace
 
     from onboard import build_operations
 
-    arguments = Namespace(
-        projects_root=",".join(roots),
-        skip_project_agents=False,
-        global_agents_path=None,
-        global_skills_dir=None,
+    agent = _sealed_agent_platform(platform)
+    operations = build_operations(
+        "init",
+        Namespace(
+            projects_root=",".join(roots),
+            skip_project_agents=False,
+            platform=agent,
+            global_agents_path=None,
+            global_skills_dir=None,
+            sync_detected_hosts=False,
+            _sealed_deployment=True,
+        ),
     )
     project_targets = {
-        str(Path(root) / name) for root in roots for name in ("AGENTS.md", ".gitignore")
+        str(Path(item) / name) for item in roots for name in ("AGENTS.md", ".gitignore")
     }
-    selected = [
+    return [
         operation
-        for operation in build_operations("init", arguments)
-        if str(operation.target) not in project_targets and not operation.same_location
+        for operation in operations
+        if str(operation.target) not in project_targets
+        and not operation.same_location
+        and (operation.kind != "file" or operation.label == f"global rules {agent}")
     ]
-    if omp_agents_target is not None and all(
-        operation.target != omp_agents_target for operation in selected
-    ):
-        from onboard import GLOBAL_AGENTS_TEMPLATE, Operation
-
-        selected.append(
-            Operation(
-                "omp global AGENTS.md", GLOBAL_AGENTS_TEMPLATE, omp_agents_target, "file"
-            )
-        )
-    return selected
 
 
 def _require_deploy_targets_outside_history(roots: Iterable[str], targets: Iterable[Path]) -> None:
@@ -713,14 +880,12 @@ def attach_deployment(
     followup_deployed: Mapping[str, Any] | None = None,
 ) -> None:
     """Declare every write before the migration manifest is sealed."""
-    from onboard import (
-        default_codex_home,
-        detect_omp_root,
-        resolve_global_skills_dir,
-        user_home,
+    from onboard import user_home
+    from sbtd_migration_plan import (
+        _ignore_operation,
+        _requires_local_protection,
+        _retains_historical_graph,
     )
-    from onboard import omp_agents_target as resolve_omp_agents_target
-    from sbtd_migration_plan import _ignore_operation, _requires_local_protection, _retains_historical_graph
 
     if platform not in {"codex", "omp"}:
         _fail(
@@ -734,15 +899,16 @@ def attach_deployment(
             "scope-conflict",
             "project-only deployment cannot consume a shared-HOME batch",
         )
-    codex_home = None if project_only else default_codex_home()
+    templates = None
     discovery = None
-    if platform == "omp" and not project_only:
-        from sbtd_omp_sources import discover_omp_sources
+    if not project_only:
+        templates = _installation_templates(roots, platform=platform)
+        if platform == "omp":
+            from sbtd_omp_sources import discover_omp_sources
 
-        discovery = discover_omp_sources(
-            [Path(root) for root in roots], home=user_home(), environ=os.environ
-        )
-    omp_agents_target = None if project_only else _omp_agents_template_target(platform)
+            discovery = discover_omp_sources(
+                [Path(root) for root in roots], home=user_home(), environ=os.environ
+            )
     reject_legacy_execution(payload)
     private: dict[str, list[dict[str, Any]]] = {
         project["root"]: [] for project in payload["projects"]
@@ -766,38 +932,34 @@ def attach_deployment(
             protection = _ignore_operation(root)
             if protection is not None:
                 operations.insert(0, protection)
-    if codex_home is not None:
-        if not any(
-            record["path"] == str(codex_home) for record in payload["shared_roots"]
-        ):
-            payload["shared_roots"].append(
-                {
-                    "kind": "codex-home",
-                    "path": str(codex_home),
-                    "dependent_projects": roots,
-                }
+    if templates is not None:
+        kind = "codex-home" if platform == "codex" else "omp-home"
+        for operation in templates:
+            if operation.kind != "file":
+                continue
+            scope_path = (
+                operation.target.parent if platform == "codex" else operation.target.parent.parent
             )
-        omp_root = detect_omp_root()
-        omp_target, omp_explicit = resolve_omp_agents_target()
-        if omp_explicit:
-            effective_omp_root = omp_target.parent.parent
-        elif omp_root is not None:
-            effective_omp_root = omp_root
-        elif omp_agents_target is not None:
-            effective_omp_root = omp_agents_target.parent.parent
-        else:
-            effective_omp_root = None
-        if effective_omp_root is not None and not any(
-            record["path"] == str(effective_omp_root)
-            for record in payload["shared_roots"]
-        ):
-            payload["shared_roots"].append(
-                {
-                    "kind": "omp-home",
-                    "path": str(effective_omp_root),
-                    "dependent_projects": roots,
-                }
-            )
+            if not any(
+                record["path"] == str(scope_path) for record in payload["shared_roots"]
+            ):
+                payload["shared_roots"].append(
+                    {
+                        "kind": kind,
+                        "path": str(scope_path),
+                        "dependent_projects": roots,
+                    }
+                )
+        if platform == "omp" and payload.get("followup") is not None:
+            from sbtd_global_agents import native_root
+
+            # Followup can replace a launcher still used by Codex. Keep
+            # its registration scope sealed without declaring a Codex write.
+            codex_home, _ = native_root("codex", user_home(), os.environ)
+            if not any(_same_entry(Path(record["path"]), codex_home) for record in payload["shared_roots"]):
+                payload["shared_roots"].append(
+                    {"kind": "codex-home", "path": str(codex_home), "dependent_projects": roots}
+                )
         obsolete_skills_roots = [
             record
             for record in payload["shared_roots"]
@@ -836,14 +998,15 @@ def attach_deployment(
                 for record in payload["shared_roots"]
                 if record not in obsolete_skills_roots
             ]
-        skills_root, _source = resolve_global_skills_dir()
-        covering_skills = [
-            record
-            for record in payload["shared_roots"]
-            if Path(skills_root).is_relative_to(Path(record["path"]))
-            and record["dependent_projects"] == roots
-        ]
-        if not covering_skills:
+        for skills_root in dict.fromkeys(
+            operation.target.parent for operation in templates if operation.kind == "dir"
+        ):
+            if any(
+                Path(skills_root).is_relative_to(Path(record["path"]))
+                and record["dependent_projects"] == roots
+                for record in payload["shared_roots"]
+            ):
+                continue
             payload["shared_roots"].append(
                 {
                     "kind": "skills",
@@ -857,17 +1020,18 @@ def attach_deployment(
             if operation["phase"] == "apply"
             and operation["selector"] == "pause-legacy-routing"
         }
-        templates = _installation_templates(roots, omp_agents_target=omp_agents_target)
         _require_deploy_targets_outside_history(roots, (item.target for item in templates))
         for selected in templates:
             target = selected.target
             source = {"path": str(selected.source), "state": snapshot(selected.source)}
             before = snapshot(target)
+            directory = selected.kind == "dir"
+            change = _installation_change(selected.source, source, directory)
+            published = contracts.published_copy_state(change)
             earlier = earlier_by_target.get(str(target))
             paused_predecessor = (
                 None if successor_pauses is None else successor_pauses.get(str(target))
             )
-            directory = selected.kind == "dir"
             owner_kind = "directory" if directory else "markdown"
             selector = "whole-resource" if directory else "global-rules"
             resource = contracts.resource_id(owner_kind, str(target))
@@ -884,7 +1048,7 @@ def attach_deployment(
                             "a completed batch outcome no longer matches the "
                             "current state",
                         )
-                elif before not in (_ABSENT, source["state"]):
+                elif before not in (_ABSENT, source["state"], published):
                     _fail(
                         "ownership-conflict",
                         "an installation target has unrecognized customized content",
@@ -908,6 +1072,16 @@ def attach_deployment(
                 }
             else:
                 requirement = {"kind": "state", "state": before}
+            if (
+                not directory
+                and earlier is None
+                and paused_predecessor is None
+                and followup_after is None
+                and before == source["state"]
+            ):
+                # First setup does not rewrite or back up an already matching file.
+                # Pause and followup refs stay, even when the current bytes match.
+                continue
             shared.append(
                 {
                     "phase": "deploy",
@@ -918,10 +1092,7 @@ def attach_deployment(
                     "owner_kind": owner_kind,
                     "target": str(target),
                     "selector": selector,
-                    "change": {
-                        "kind": "copy-directory" if directory else "copy-file",
-                        "source_ref": source,
-                    },
+                    "change": change,
                     "ownership": {"kind": "template-source", "reference": source},
                     "before_requirement": requirement,
                     "dependent_projects": roots,
@@ -1294,6 +1465,7 @@ def _check_installation_prestate(
     elif requirement["kind"] != "state" or requirement["state"] not in (
         _ABSENT,
         operation["change"]["source_ref"]["state"],
+        contracts.published_copy_state(operation["change"]),
     ):
         _fail(
             "ownership-conflict",
@@ -1374,12 +1546,13 @@ def validate_deployment_declarations(
         if cleanup_only and shared_deploy:
             # Re-prove the active host boundary without rebuilding the old
             # installation from today's templates.
-            from onboard import default_codex_home, user_home
+            from onboard import user_home
+            from sbtd_global_agents import native_root
 
             if declaration["platform"] == "codex":
-                active = str(default_codex_home())
+                active, _source = native_root("codex", user_home(), os.environ)
                 if not any(
-                    scope["kind"] == "codex-home" and scope["path"] == active
+                    scope["kind"] == "codex-home" and _same_entry(Path(scope["path"]), active)
                     for scope in payload["shared_roots"]
                 ):
                     _fail("scope-conflict", "deployment must bind the current active Codex HOME")
@@ -1432,15 +1605,26 @@ def validate_deployment_declarations(
             ignored = _cleanup_safe_input_drift(payload, declaration["inputs"], discovered, stage_results)
     else:
         _require_current_omp_inputs(payload, stage_results)
-    omp_agents_target = _omp_agents_template_target(platform)
     templates = {
         str(operation.target): operation
-        for operation in _installation_templates(
-            roots, omp_agents_target=omp_agents_target
-        )
+        for operation in _installation_templates(roots, platform=platform)
     }
     copied = {operation["target"]: operation for operation in shared}
-    if set(copied) != set(templates):
+    optional_identical = {
+        path
+        for path, selected in templates.items()
+        if selected.kind == "file"
+        and snapshot(selected.target) == snapshot(selected.source)
+        and not any(
+            operation["phase"] == "apply"
+            and operation["selector"] == "pause-legacy-routing"
+            and operation["target"] == path
+            for operation in payload["shared_operations"]
+        )
+        and successor_embedded.get(contracts.resource_id("markdown", path)) is None
+        and followup_owned.get(contracts.resource_id("markdown", path)) is None
+    }
+    if set(copied) - set(templates) or set(templates) - set(copied) - optional_identical:
         _fail(
             "semantic-violation",
             "the complete canonical installation deployment set was changed",
@@ -1449,12 +1633,9 @@ def validate_deployment_declarations(
         selected = templates[target]
         directory = selected.kind == "dir"
         source = {"path": str(selected.source), "state": snapshot(selected.source)}
+        change = _installation_change(selected.source, source, directory)
         if (
-            operation["change"]
-            != {
-                "kind": "copy-directory" if directory else "copy-file",
-                "source_ref": source,
-            }
+            operation["change"] != change
             or operation["selector"]
             != ("whole-resource" if directory else "global-rules")
             or operation["ownership"]
@@ -1511,7 +1692,6 @@ def _deployment_protected_paths(
     applied: Mapping[str, Any],
     previous: Mapping[str, Any] | None = None,
 ) -> set[Path]:
-    from onboard import default_codex_home
     from sbtd_migration import _result_index, _source_backup_paths
 
     payload = manifest["payload"]
@@ -1525,15 +1705,31 @@ def _deployment_protected_paths(
     }
     declaration = payload["deployment"]
     if declaration is not None and declaration["mode"] == "init":
-        codex_homes.add(default_codex_home())
-        if declaration["platform"] == "omp":
-            from onboard import user_home
+        from onboard import user_home
+        from sbtd_global_agents import native_root
+
+        agent = "oh-my-pi" if declaration["platform"] == "omp" else "codex"
+        selected, _source = native_root(agent, user_home(), os.environ)
+        if agent == "codex":
+            codex_homes.add(selected)
+        else:
+            protected.update((selected / "mcp.json", selected / ".mcp.json"))
             from sbtd_omp_sources import active_omp_paths
 
             # Reserve both active registration paths without reading host configuration.
             target = active_omp_paths(home=user_home(), environ=os.environ)["target"]
             assert isinstance(target, Path)
             protected.update((target, target.with_name(".mcp.json")))
+            if payload.get("followup") is not None:
+                codex_home, _ = native_root("codex", user_home(), os.environ)
+                codex_homes.add(codex_home)
+        for rules in _sealed_rule_targets(payload):
+            if rules.name != "AGENTS.md":
+                continue
+            if any(_same_entry(rules, Path(home) / "AGENTS.md") for home in codex_homes):
+                codex_homes.add(rules.parent)
+            else:
+                protected.update((rules.with_name("mcp.json"), rules.with_name(".mcp.json")))
     if (bound := _bound_retirement_domains(payload)) is not None:
         _, bound_codex, target = bound
         codex_homes.add(str(bound_codex))
@@ -2541,7 +2737,7 @@ def _package_copy_target(operation: Mapping[str, Any]) -> Path | None:
 
 def _replacement_package_target(operation: Mapping[str, Any], before: Mapping[str, Any]) -> Path | None:
     target = _package_copy_target(operation)
-    if target is not None and before["type"] == "directory" and before != operation["change"]["source_ref"]["state"]:
+    if target is not None and before["type"] == "directory" and before != contracts.published_copy_state(operation["change"]):
         return target
     return None
 
@@ -2645,14 +2841,24 @@ def _require_followup_launcher_dependencies_clear(
         return False
     from onboard import user_home
     from sbtd_cleanup_legacy import _omp_launch_environment
+    from sbtd_global_agents import native_root
     from sbtd_upgrade_hosts import _registration_observations
-    from sbtd_upgrade_paths import same_directory
+    from sbtd_upgrade_paths import same_directory, same_file_entry
 
     live_replacement = launcher_was_live or any(_replacement_launcher_may_be_live(root) for root in replacement_roots)
     codex_homes, recorded_omp = _followup_predecessor_domains(payload)
     codex_homes.update(scope["path"] for scope in payload["shared_roots"] if scope["kind"] == "codex-home")
+    for rules in _sealed_rule_targets(payload):
+        if rules.name != "AGENTS.md":
+            continue
+        if any(same_file_entry(rules, Path(item) / "AGENTS.md") for item in codex_homes):
+            codex_homes.add(str(rules.parent))
+            continue
+        recorded_omp.append(rules.with_name("mcp.json"))
     roots = [project["root"] for project in payload["projects"]]
     home = user_home()
+    active_codex, _ = native_root("codex", home, os.environ)
+    codex_homes.add(str(active_codex))
     if bound := _bound_retirement_domains(payload):
         bound_home, codex_home, primary = bound
         if not same_directory(bound_home, home):
@@ -2681,17 +2887,57 @@ def _require_followup_launcher_dependencies_clear(
     return live_replacement
 
 
+def _require_live_selected_root(payload: Mapping[str, Any]) -> None:
+    """Selected native root must still exist and own the sealed rules target."""
+    declaration = payload.get("deployment")
+    if not isinstance(declaration, Mapping) or declaration.get("mode") != "init":
+        return
+    import sbtd_global_agents as global_rules
+    from onboard import user_home
+
+    agent = _sealed_agent_platform(str(declaration["platform"]))
+    try:
+        root, _source = global_rules.native_root(agent, user_home(), os.environ)
+        info = _lstat(_canonical(root))
+    except (contracts.ContractError, OSError):
+        _fail(
+            "scope-conflict",
+            f"Start or initialize {agent} first; the selected native configuration root is not usable",
+        )
+    if info is None or not stat.S_ISDIR(info.st_mode):
+        _fail(
+            "scope-conflict",
+            f"Start or initialize {agent} first; native configuration root is missing: {root}",
+        )
+    authorized = root / global_rules.RULE_NAMES[agent]
+    sealed = _sealed_rule_targets(payload)
+    if sealed and not any(_same_entry(target, authorized) for target in sealed):
+        _fail("scope-conflict", "the sealed rules target is not the selected host")
+
+
 def execute_migration_deployment(
     context: DeploymentContext,
 ) -> tuple[dict[str, Any], int]:
     """Execute only the sealed deploy closure and save truthful cumulative results."""
-    from sbtd_deployment_smoke import require_project_smoke_roots, require_retained_batch_trees
-    from sbtd_migration import _check_reference, _check_source_backups, _result_index, runtime_versions
-    from sbtd_migration_plan import _lock_followup_retirement, _refresh_followup_retirement
+    from sbtd_deployment_smoke import (
+        require_project_smoke_roots,
+        require_retained_batch_trees,
+    )
+    from sbtd_migration import (
+        _check_reference,
+        _check_source_backups,
+        _result_index,
+        runtime_versions,
+    )
+    from sbtd_migration_plan import (
+        _lock_followup_retirement,
+        _refresh_followup_retirement,
+    )
 
     manifest = context.manifest
     payload = manifest["payload"]
     reject_legacy_execution(payload)
+    _require_live_selected_root(payload)
     projects = payload["projects"]
     followup = payload.get("followup") is not None
     require_project_smoke_roots(Path(project["root"]) for project in projects)
@@ -2877,12 +3123,7 @@ def execute_migration_deployment(
 
 def run_migration_init(mode: str, args: Any) -> int:
     """Dedicated existing-init context, before unrelated installer side effects."""
-    from onboard import (
-        default_codex_home,
-        expand_path,
-        resolve_global_skills_dir,
-        resolve_project_roots,
-    )
+    from onboard import resolve_project_roots
     from sbtd_migration import _argument_path
 
     payload: dict[str, Any] = {"mode": mode, "deploymentEvidence": None}
@@ -2923,19 +3164,16 @@ def run_migration_init(mode: str, args: Any) -> int:
                 "scope-conflict",
                 "deployment cannot omit a declared project instruction resource",
             )
-        for name in ("global_agents_path", "global_skills_dir"):
-            provided = getattr(args, name, None)
-            if provided is None:
-                continue
-            if mode == "init-projects" or expand_path(provided) != (
-                default_codex_home() / "AGENTS.md"
-                if name == "global_agents_path"
-                else resolve_global_skills_dir()[0]
-            ):
-                _fail(
-                    "scope-conflict",
-                    "installation scope options must match the sealed deployment batch",
-                )
+        if getattr(args, "sync_detected_hosts", False):
+            _fail("scope-conflict", "--sync-detected-hosts is not allowed for a sealed deployment batch")
+        if mode == "init-projects" and any(
+            getattr(args, name, None) is not None
+            for name in ("global_agents_path", "global_skills_dir")
+        ):
+            _fail(
+                "scope-conflict",
+                "installation scope options must match the sealed deployment batch",
+            )
         context = load_deployment_context(
             _argument_path(args.migration_manifest),
             _argument_path(args.migration_apply_receipt),
@@ -2947,6 +3185,8 @@ def run_migration_init(mode: str, args: Any) -> int:
             roots=resolve_project_roots(args),
             hooks_authorized=bool(getattr(args, "graft_hooks", False)),
         )
+        if mode != "init-projects":
+            _require_override_matches_sealed_batch(args, context.manifest["payload"])
         if (
             selected_platform is not None
             and selected_platform
@@ -2956,6 +3196,7 @@ def run_migration_init(mode: str, args: Any) -> int:
                 "scope-conflict",
                 "the selected host must match the sealed deployment manifest",
             )
+        _require_live_selected_root(context.manifest["payload"])
         production, code = execute_migration_deployment(context)
         payload.update(production)
     except contracts.ContractError as error:

@@ -22,7 +22,7 @@ import {
   verifyPluginReleaseArtifacts,
   writePluginSpdxSbom,
 } from "../scripts/p0/release-validator.ts";
-import { reviewedV220ReleaseProfile } from "../scripts/p0/reviewed-r1-release-profile.ts";
+import { reviewedV230ReleaseProfile } from "../scripts/p0/reviewed-r1-release-profile.ts";
 import type { EmbeddedKitManifestV2 } from "../src/kit/manifest.ts";
 import { readReleaseFixture } from "./fixtures/release-fixtures.ts";
 
@@ -32,20 +32,19 @@ const stableRoot = "onboard/runtime/assets/external-skills/stable";
 const ledgerPath = `${stableRoot}/MANIFEST.json`;
 const stableNoticePath = `${stableRoot}/THIRD_PARTY_NOTICES.md`;
 const adrPath = `${stableRoot}/skills/domain-modeling/ADR-FORMAT.md`;
-const v220Root =
-  "a6f062fe7e0604fea75caea3ad9edfaa331b494b8bf26c086a244f86e69c6aaf";
-const v220RawLedger =
-  "60ed091e07f87935b7c3511a40ff8ef6e850b820411c0154f252cf80d3b4a2df";
-const v220SemanticLedger =
-  "8a90e2dfade17126455c66b5db71f7ddc9ee277ec1e2e5d2294b8fa434c2606e";
+const v230Root = reviewedV230ReleaseProfile.rootSha256;
+const v230RawLedger =
+  "e72cdfda274ae4246bf7cb1304915e963667c184d486521f9ae4079596449b0d";
+const v230SemanticLedger =
+  "7937868c77b6b6164346838e634c6cba415ef2345f7624f58f7430fe13d533df";
 const pairedMessage =
   "The complete asset/overlay identity is not paired with its reviewed ledger/profile.";
 const semanticMessage =
-  "The complete retained source ledger is not the reviewed v2.2.0 identity.";
+  "The complete retained source ledger is not the reviewed v2.3.0 identity.";
 const overlayMessage =
-  "The v2.2.0 overlay set is not the exact reviewed first-party identity.";
+  "The v2.3.0 overlay set is not the exact reviewed first-party identity.";
 const canonicalMessage =
-  "The v2.2.0 canonical source or projection contract is not the exact reviewed identity.";
+  "The v2.3.0 canonical source or projection contract is not the exact reviewed identity.";
 const mhMessage =
   "Embedded Kit does not satisfy the schema-v2 projection integrity contract.";
 const temporaryRoots: string[] = [];
@@ -55,7 +54,7 @@ const jsonBytes = (value: unknown) =>
   Buffer.from(`${JSON.stringify(value, null, 2)}\n`);
 
 const expectedKitLicenses: Readonly<Record<string, "Apache-2.0" | "MIT">> =
-  reviewedV220ReleaseProfile.assetLicenses;
+  reviewedV230ReleaseProfile.assetLicenses;
 
 interface Ledger {
   schemaVersion: number;
@@ -149,20 +148,17 @@ async function filePaths(root: string, prefix = ""): Promise<string[]> {
   }
   return paths.sort();
 }
-async function actualV220Candidate(): Promise<Candidate> {
+async function actualV230Candidate(): Promise<Candidate> {
   const kitRoot = join(packageRoot, "kit");
   const manifestBytes = await readFile(join(kitRoot, "manifest.json"));
-  expect(sha256(manifestBytes)).toBe(
-    "00faed97c91f24163d9dfd99a733d3b0cc7a12f224571cbb2a815f50f289d02b",
-  );
   const manifest: EmbeddedKitManifestV2 = JSON.parse(
     manifestBytes.toString("utf8"),
   );
   expect(manifest.canonical.resolvedRevision).toBe(
-    "170dc77a44b4064defbe1d220d65bec926960d26",
+    "29c001ada4f97d0bdc90dbbc6824543b325efd49",
   );
-  expect(manifest.projection.generatedSha256).toBe(v220Root);
-  expect(projectionClaim(manifest)).toBe(v220Root);
+  expect(manifest.projection.generatedSha256).toBe(v230Root);
+  expect(projectionClaim(manifest)).toBe(v230Root);
   expect(Object.keys(manifest.assets).sort()).toEqual(
     Object.keys(expectedKitLicenses).sort(),
   );
@@ -181,17 +177,22 @@ async function actualV220Candidate(): Promise<Candidate> {
     kit.set(path, bytes);
   }
   const report = await readFile(join(kitRoot, "projection-report.json"));
-  expect(sha256(report)).toBe(
-    "f217b78f385023e5c48d194e60a160c6d360615e14f33b9389219a010bb0f8b0",
-  );
-  kit.set("manifest.json", manifestBytes);
-  kit.set("projection-report.json", report);
+  for (const [path, bytes] of [
+    ["manifest.json", manifestBytes],
+    ["projection-report.json", report],
+  ] as const) {
+    const generated = await readFile(
+      join(packageRoot, "upstream/generated-omp", path),
+    );
+    expect(bytes.equals(generated), `embedded ${path}`).toBe(true);
+    kit.set(path, bytes);
+  }
   const candidate = fromKit(kit);
-  expect(sha256(required(kit.get(ledgerPath)))).toBe(v220RawLedger);
-  expect(semantic(candidate.ledger)).toBe(v220SemanticLedger);
-  expect(candidate.ledger.stableSet).toBe("2026-11-11.1");
-  expect(Object.keys(candidate.ledger.repositories)).toHaveLength(3);
-  expect(Object.keys(candidate.ledger.skills)).toHaveLength(16);
+  expect(sha256(required(kit.get(ledgerPath)))).toBe(v230RawLedger);
+  expect(semantic(candidate.ledger)).toBe(v230SemanticLedger);
+  expect(candidate.ledger.stableSet).toBe("2026-12-11.1");
+  expect(Object.keys(candidate.ledger.repositories)).toHaveLength(4);
+  expect(Object.keys(candidate.ledger.skills)).toHaveLength(14);
   return candidate;
 }
 function rebindClaims(
@@ -222,9 +223,9 @@ function rebindClaims(
     manifestSha256: required(assets[ledgerPath]),
     repositories: Object.fromEntries(
       Object.entries(ledger.repositories).map(
-        ([name, { url, revision, license }]) => [
+        ([name, { licenseFiles: _licenseFiles, ...repository }]) => [
           name,
-          { url, revision, license },
+          repository,
         ],
       ),
     ),
@@ -241,11 +242,11 @@ function rebindClaims(
 }
 function mutateNoticeByte(candidate: Candidate, path: string): void {
   const original = required(candidate.kit.get(path));
-  const target = Buffer.from("Copyright (c) 2023 Phosphor Icons");
+  const target = Buffer.from("mattpocock/skills");
   const index = original.indexOf(target);
   expect(index).toBeGreaterThanOrEqual(0);
   const mutated = Buffer.from(original);
-  mutated[index + 16] = "4".charCodeAt(0);
+  mutated[index] = "n".charCodeAt(0);
   expect(mutated.equals(original)).toBe(false);
   candidate.kit.set(path, mutated);
 }
@@ -261,7 +262,7 @@ async function snapshot(
   );
 }
 async function scaffold(candidate: Candidate): Promise<Fixture> {
-  const root = await mkdtemp(join(tmpdir(), "kpi-v220-identity-"));
+  const root = await mkdtemp(join(tmpdir(), "kpi-v230-identity-"));
   temporaryRoots.push(root);
   const pluginRoot = join(root, "plugin");
   const upstreamRoot = join(pluginRoot, "upstream");
@@ -408,17 +409,17 @@ afterEach(async () => {
   );
 });
 
-describe("exact reviewed v2.2.0 release identity", () => {
-  it("real source writer -> real verifier -> strict stage uses identical v2.2.0 bytes and exact SPDX mapping", async () => {
-    const candidate = await actualV220Candidate();
+describe("exact reviewed v2.3.0 release identity", () => {
+  it("real source writer -> real verifier -> strict stage uses identical v2.3.0 bytes and exact SPDX mapping", async () => {
+    const candidate = await actualV230Candidate();
     const f = await scaffold(candidate);
-    expect((await metadataAndMH(f)).projection.generatedSha256).toBe(v220Root);
+    expect((await metadataAndMH(f)).projection.generatedSha256).toBe(v230Root);
     const before = await snapshot(f.root);
     expect(
       sha256(
         await readFile(join(f.input.pluginRoot, "THIRD_PARTY_NOTICES.md")),
       ),
-    ).toBe("07f8e419655fb2dc819fde9834c67265065b444cf99a9acf5ecbe966829c836e");
+    ).toBe("9bfbe59c901d8b9b95747940e002aa86273a515fcb961e088b75e6812a88ac70");
     const inventory = [];
     for (const path of await filePaths(f.input.pluginRoot)) {
       if (
@@ -453,15 +454,13 @@ describe("exact reviewed v2.2.0 release identity", () => {
       });
     }
     inventory.sort((a, b) => a.path.localeCompare(b.path));
-    expect(inventory.filter((file) => file.license === "MIT")).toHaveLength(
-      114,
-    );
+    expect(inventory.filter((file) => file.license === "MIT")).toHaveLength(44);
     const plugin = JSON.parse(
       await readFile(join(f.input.pluginRoot, "package.json"), "utf8"),
     ) as { name: string; version: string };
     const expectedSource = semantic({
       plugin: { name: plugin.name, version: plugin.version },
-      kit: { generatedSha256: v220Root },
+      kit: { generatedSha256: v230Root },
       files: inventory,
     });
     const written = await writePluginSpdxSbom(f.input);
@@ -521,7 +520,7 @@ describe("exact reviewed v2.2.0 release identity", () => {
   });
 
   it("unknown root with known non-overlay ADR and unchanged reviewed ledger reaches the paired gate", async () => {
-    const candidate = await actualV220Candidate();
+    const candidate = await actualV230Candidate();
     expect(candidate.manifest.overlayDigests[adrPath]).toBeUndefined();
     candidate.kit.set(
       adrPath,
@@ -531,21 +530,21 @@ describe("exact reviewed v2.2.0 release identity", () => {
       ]),
     );
     rebindClaims(candidate);
-    expect(sha256(required(candidate.kit.get(ledgerPath)))).toBe(v220RawLedger);
-    expect(semantic(candidate.ledger)).toBe(v220SemanticLedger);
-    expect(candidate.manifest.projection.generatedSha256).not.toBe(v220Root);
+    expect(sha256(required(candidate.kit.get(ledgerPath)))).toBe(v230RawLedger);
+    expect(semantic(candidate.ledger)).toBe(v230SemanticLedger);
+    expect(candidate.manifest.projection.generatedSha256).not.toBe(v230Root);
     await rejectCoherent(candidate, pairedMessage);
   });
 
   it("raw ledger reorder retains semantic identity but reaches the paired gate", async () => {
-    const candidate = await actualV220Candidate();
+    const candidate = await actualV230Candidate();
     const raw = Buffer.from(
       `${JSON.stringify(Object.fromEntries(Object.entries(candidate.ledger).reverse()), null, 4)}\n`,
     );
-    expect(semantic(JSON.parse(raw.toString("utf8")))).toBe(v220SemanticLedger);
-    expect(sha256(raw)).not.toBe(v220RawLedger);
+    expect(semantic(JSON.parse(raw.toString("utf8")))).toBe(v230SemanticLedger);
+    expect(sha256(raw)).not.toBe(v230RawLedger);
     rebindClaims(candidate, raw);
-    expect(candidate.manifest.projection.generatedSha256).not.toBe(v220Root);
+    expect(candidate.manifest.projection.generatedSha256).not.toBe(v230Root);
     await rejectCoherent(candidate, pairedMessage);
   });
 
@@ -553,7 +552,7 @@ describe("exact reviewed v2.2.0 release identity", () => {
     "THIRD_PARTY_NOTICES.md",
     stableNoticePath,
   ])("unbound single-byte %s tamper fails MH without any mutation", async (path) => {
-    const candidate = await actualV220Candidate();
+    const candidate = await actualV230Candidate();
     mutateNoticeByte(candidate, path);
     const f = await scaffold(candidate);
     await expect(inspectPackageMetadata(f.input)).resolves.toMatchObject({
@@ -578,10 +577,10 @@ describe("exact reviewed v2.2.0 release identity", () => {
     "THIRD_PARTY_NOTICES.md",
     stableNoticePath,
   ])("coherent single-byte %s tamper reaches the paired gate", async (path) => {
-    const candidate = await actualV220Candidate();
+    const candidate = await actualV230Candidate();
     mutateNoticeByte(candidate, path);
     rebindClaims(candidate);
-    expect(semantic(candidate.ledger)).toBe(v220SemanticLedger);
+    expect(semantic(candidate.ledger)).toBe(v230SemanticLedger);
     await rejectCoherent(candidate, pairedMessage);
   });
 
@@ -590,8 +589,8 @@ describe("exact reviewed v2.2.0 release identity", () => {
     "pin",
     "extra-repository",
     "extra-skill",
-  ])("coherent wrong %s fails the complete v2.2.0 semantic gate", async (attack) => {
-    const candidate = await actualV220Candidate();
+  ])("coherent wrong %s fails the complete v2.3.0 semantic gate", async (attack) => {
+    const candidate = await actualV230Candidate();
     if (attack === "owner")
       required(candidate.ledger.skills.grilling).repository = "ponytail";
     else if (attack === "pin") {
@@ -617,12 +616,12 @@ describe("exact reviewed v2.2.0 release identity", () => {
         required(candidate.ledger.skills.grilling),
       );
     rebindClaims(candidate);
-    expect(semantic(candidate.ledger)).not.toBe(v220SemanticLedger);
+    expect(semantic(candidate.ledger)).not.toBe(v230SemanticLedger);
     await rejectCoherent(candidate, semanticMessage);
   });
 
-  it("v2.2.0 ledger cannot borrow the old global overlay even with coherent claims", async () => {
-    const candidate = await actualV220Candidate();
+  it("v2.3.0 ledger cannot borrow the old global overlay even with coherent claims", async () => {
+    const candidate = await actualV230Candidate();
     const old = await readReleaseFixture("old");
     const global = required(old.get("AGENTS.global.md"));
     expect(sha256(global)).toBe(
@@ -630,7 +629,7 @@ describe("exact reviewed v2.2.0 release identity", () => {
     );
     candidate.kit.set("AGENTS.global.md", global);
     rebindClaims(candidate);
-    expect(semantic(candidate.ledger)).toBe(v220SemanticLedger);
+    expect(semantic(candidate.ledger)).toBe(v230SemanticLedger);
     await rejectCoherent(candidate, overlayMessage);
   });
 
@@ -638,12 +637,12 @@ describe("exact reviewed v2.2.0 release identity", () => {
     "old",
     "mixed",
     "domain",
-  ] as const)("%s ledger cannot borrow the new v2.2.0 global overlay", async (profile) => {
+  ] as const)("%s ledger cannot borrow the new v2.3.0 global overlay", async (profile) => {
     const candidate = fromKit(await readReleaseFixture(profile));
-    const v220 = await actualV220Candidate();
+    const v230 = await actualV230Candidate();
     candidate.kit.set(
       "AGENTS.global.md",
-      required(v220.kit.get("AGENTS.global.md")),
+      required(v230.kit.get("AGENTS.global.md")),
     );
     rebindClaims(candidate);
     await rejectCoherent(
@@ -659,25 +658,25 @@ describe("exact reviewed v2.2.0 release identity", () => {
     "extra",
     "missing",
   ])("%s asset in a known first-party prefix is not admitted", async (attack) => {
-    const candidate = await actualV220Candidate();
+    const candidate = await actualV230Candidate();
     if (attack === "extra")
       candidate.kit.set(
         "onboard/runtime/unreviewed.md",
         Buffer.from("No prefix license default.\n"),
       );
-    else candidate.kit.delete("onboard/runtime/examples/catalog.minimal.json");
+    else candidate.kit.delete("onboard/runtime/templates/skills/home/NOTICE");
     rebindClaims(candidate);
     await rejectCoherent(candidate, pairedMessage);
   });
 
   it("extra unbound disk asset is rejected by exact inventory mapping", async () => {
-    const candidate = await actualV220Candidate();
+    const candidate = await actualV230Candidate();
     const f = await scaffold(candidate);
     await writeFile(
       join(f.kitRoot, "onboard/runtime/unreviewed.md"),
       "Not a reviewed asset.\n",
     );
-    expect((await metadataAndMH(f)).projection.generatedSha256).toBe(v220Root);
+    expect((await metadataAndMH(f)).projection.generatedSha256).toBe(v230Root);
     await rejectWithoutMutation(f, {
       code: "LICENSE_MISMATCH",
       message:
@@ -689,30 +688,45 @@ describe("exact reviewed v2.2.0 release identity", () => {
     "canonical-tree",
     "transform",
     "projection-policy",
-  ])("%s must match the exact canonical v2.2.0 contract", async (attack) => {
-    const candidate = await actualV220Candidate();
+  ])("%s must match the exact canonical v2.3.0 contract", async (attack) => {
+    const candidate = await actualV230Candidate();
     if (attack === "canonical-tree")
       candidate.manifest.canonical.sourceTreeSha256 = "0".repeat(64);
     else if (attack === "transform")
       candidate.manifest.canonical.transformVersion = "unreviewed-transform";
     else candidate.manifest.projection.policySha256 = "0".repeat(64);
     rebindClaims(candidate);
-    expect(candidate.manifest.projection.generatedSha256).toBe(v220Root);
+    expect(candidate.manifest.projection.generatedSha256).toBe(v230Root);
     await rejectCoherent(candidate, canonicalMessage);
   });
 
-  it("strict stage checks package notice bytes even for the exact approved v2.2.0 Kit", async () => {
-    const f = await scaffold(await actualV220Candidate());
+  it("strict stage rejects a changed Home NOTICE with a coherent asset digest", async () => {
+    const candidate = await actualV230Candidate();
+    const path = "onboard/runtime/templates/skills/home/NOTICE";
+    const notice = required(candidate.kit.get(path));
+    candidate.kit.set(
+      path,
+      Buffer.concat([notice, Buffer.from("\nUnreviewed attribution\n")]),
+    );
+    rebindClaims(candidate);
+    const f = await scaffold(candidate);
+    await expect(
+      writePluginSpdxSbom({ ...f.input, releaseRoot: "staged-promotion" }),
+    ).rejects.toMatchObject({
+      code: "LICENSE_MISMATCH",
+      message: expect.stringContaining(path),
+    });
+  });
+
+  it("strict stage checks package notice bytes even for the exact approved v2.3.0 Kit", async () => {
+    const f = await scaffold(await actualV230Candidate());
     const path = join(f.input.pluginRoot, "THIRD_PARTY_NOTICES.md");
     const notice = await readFile(path, "utf8");
-    const changed = notice.replace(
-      "Copyright (c) 2023 Phosphor Icons",
-      "Copyright (c) 2023 Unreviewed Owner",
-    );
+    const changed = notice.replace("mattpocock/skills", "unreviewed/skills");
     expect(changed).not.toBe(notice);
     await writeFile(path, changed);
     const before = await snapshot(f.root);
-    expect((await metadataAndMH(f)).projection.generatedSha256).toBe(v220Root);
+    expect((await metadataAndMH(f)).projection.generatedSha256).toBe(v230Root);
     await expect(
       writePluginSpdxSbom({ ...f.input, releaseRoot: "staged-promotion" }),
     ).rejects.toMatchObject({

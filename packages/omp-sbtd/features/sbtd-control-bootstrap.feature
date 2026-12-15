@@ -356,6 +356,23 @@ Feature: SBTD 控制引导
       Then 两个 Skill 只有在来源与 tree digest 验证通过后才原子替换
       And 获取失败时 C1 安装结果保持成功且可选安装报告为 "degraded"
 
+    Scenario Outline: UI 能力需要两项已安装技能
+      Given "<impeccable>" 和 "<shadcn>" 分别表示两项 UI 技能的安装状态
+      When 用户查看 "/sbtd doctor" 的 UI 能力
+      Then UI 安装状态为 "<ui>"
+
+      Examples:
+        | impeccable | shadcn   | ui        |
+        | 已安装      | 已安装    | installed |
+        | 缺失        | 已安装    | missing   |
+        | 已安装      | 缺失      | missing   |
+
+    Scenario: Home 只接受 OMP 原生显式调用
+      Given 用户已通过 Onboard 安装 Home
+      When 用户显式输入 "/skill:home" 和参数
+      Then Home 接收参数且保留引号内的路径边界
+      And Home 不进入模型的自动调用池，也不注册 "/home" 命令
+
     Scenario: CLI 安装失败不能伪装为可调用
       Given 当前 Plan 包含用户已确认的 required CLI 安装
       When allowlisted 安装命令超时、非零退出或 post-install 探针失败

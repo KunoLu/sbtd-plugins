@@ -20,8 +20,8 @@ SBTD 宿主插件 monorepo：OMP / DSH 宿主适配器，OMP workflow kit 内嵌
 
 | 包 | 路径 | 说明 |
 | --- | --- | --- |
-| `@kunolu/omp-sbtd` | [`packages/omp-sbtd`](packages/omp-sbtd/README.zh.md) | OMP SBTD workflow 插件，提供 `/sbtd`、内嵌 kit、`doctor` 与 `onboard`。已发布预发布版本 **0.2.0-rc.4**（2026-12-15，[PR #135](https://github.com/KunoLu/sbtd-plugins/pull/135) `be099ddb`，GitHub prerelease [`omp-sbtd-v0.2.0-rc.4`](https://github.com/KunoLu/sbtd-plugins/releases/tag/omp-sbtd-v0.2.0-rc.4)，npm dist-tag `next` 与 `latest` 均指向 `0.2.0-rc.4`）将内嵌 kit 与运行时对齐 `640-skills v2.2.0`，清除遗留 Trellis/GitNexus/Graft，为 `/sbtd doctor` 新增只读 `languageTooling` 摘要，并将宿主范围升级至 `@oh-my-pi/pi-coding-agent` `>=19.1.0 <20`（开发宿主钉 `19.1.0`）。更早的 npm 历史版本包含 **0.2.0-rc.3**（通过 [PR132](https://github.com/KunoLu/sbtd-plugins/pull/132) 合入，`1f18864`）与 **0.2.0-rc.2**。 |
-| `@kunolu/dsh-sbtd` | [`packages/dsh-sbtd`](packages/dsh-sbtd/README.zh.md) | DSH SBTD 适配器：sbtd section、进程内状态、`sbtd_plan`、`sbtd_review`、hooks、`manuals/`。已发布预发布版本 **0.2.0-rc.4**（2026-12-15，[PR #135](https://github.com/KunoLu/sbtd-plugins/pull/135) `be099ddb`，GitHub prerelease [`dsh-sbtd-v0.2.0-rc.4`](https://github.com/KunoLu/sbtd-plugins/releases/tag/dsh-sbtd-v0.2.0-rc.4)，npm dist-tag `next` 与 `latest` 均指向 `0.2.0-rc.4`）将手册对齐 `640-skills v2.2.0`、彻底退役 Graft 并将宿主范围扩展至 `>=0.2.0-rc.2 <0.4.0-0`（开发宿主钉 `@deepseek-ai/dsh@0.3.0-rc.1`）。更早历史发布为 **0.2.0-rc.3**（[`dsh-sbtd-v0.2.0-rc.3`](https://github.com/KunoLu/sbtd-plugins/releases/tag/dsh-sbtd-v0.2.0-rc.3)，2026-11-18）与 **0.2.0-rc.2**（[`dsh-sbtd-v0.2.0-rc.2`](https://github.com/KunoLu/sbtd-plugins/releases/tag/dsh-sbtd-v0.2.0-rc.2)，2026-10-23）。 |
+| `@kunolu/omp-sbtd` | [`packages/omp-sbtd`](packages/omp-sbtd/README.zh.md) | OMP SBTD workflow 插件：`/sbtd`、内嵌 Kit、`doctor` 与 `onboard`。仓库候选 **0.2.0-rc.5**（未发布）；npm **0.2.0-rc.4**。 |
+| `@kunolu/dsh-sbtd` | [`packages/dsh-sbtd`](packages/dsh-sbtd/README.zh.md) | DSH SBTD 适配器：`sbtd` section、进程内状态、`sbtd_plan`、`sbtd_review`、hooks 与手册。仓库候选 **0.2.0-rc.5**（未发布）；npm **0.2.0-rc.4**。 |
 
 ## 安装
 
@@ -33,7 +33,7 @@ omp plugin install @kunolu/omp-sbtd@0.2.0-rc.4
 
 为便于复现，建议优先固定精确 RC 版本，而不是使用 `@latest` 等会移动的 dist-tag。**published** 不是 **installable** 不是 **certified**。兼容性认证与发布解耦。
 
-`0.2.0-rc.4` 声明 peer `@oh-my-pi/pi-coding-agent` `>=19.1.0 <20`，开发 pin 为 `19.1.0`（不再支持 OMP 18.x；OMP 18.x 用户须显式钉 `0.2.0-rc.3` 或 `0.2.0-rc.2`，两者均已在 npm 历史版本中发布；OMP 17.x 用户须显式钉 `0.1.x`）。官方 OMP 19.1.0+ 要求 **Bun >=1.4.4** 及对应平台 native 依赖；Node/npm 安装工具另计。
+[未发布的 OMP `0.2.0-rc.5` 候选](docs/prd/omp-sbtd-0.2.0-rc.5.md)将开发宿主钉为 `19.6.1`，保留已发布 RC 的 peer 范围 `>=19.1.0 <20`。OMP 18.x 用户须显式钉 `0.2.0-rc.3` 或 `0.2.0-rc.2`，OMP 17.x 用户须钉 `0.1.x`。npm 包提供的 OMP 19.1.0+ 宿主 CLI 要求 **Bun >=1.4.4** 及对应平台原生依赖；Node/npm 安装工具另计。
 
 > 此前 18.11.1 证据属于 rc.2，不能转借给 `0.2.0-rc.4`；`0.2.0-rc.4` 不支持 omp 17.x 与 18.x。`0.2.0-rc.4` 的受信云端 CI `omp-section4-publish-gate`（`49464987146`，`main@be099ddb` `workflow_dispatch`）已通过，覆盖无 Provider 请求的四命令 SDK/RPC 验收；`omp-runtime-linux-probe`（`49464682029`，PR #135 `pull_request`，head `33101f05`，与 `be099ddb` 树一致）亦已通过；两者均不代表交互式 CLI/TUI、模型或完整宿主认证。
 
@@ -72,6 +72,13 @@ dsh web --no-open
 ## 路线图
 
 本仓库只交付 **两个宿主插件**：`omp-sbtd` 与 `dsh-sbtd`。
+
+| 未发布候选 | 范围 |
+| --- | --- |
+| [`omp-sbtd 0.2.0-rc.5`](docs/prd/omp-sbtd-0.2.0-rc.5.md) | `640-skills v2.3.0` Kit；UI 要求 `impeccable` 与 `shadcn` 同时存在；原生 `/skill:home`；开发宿主钉为 OMP `19.6.1`，peer 范围不变。 |
+| [`dsh-sbtd 0.2.0-rc.5`](docs/prd/dsh-sbtd-0.2.0-rc.5.md) | `640-skills v2.3.0` 手册，开发宿主钉为 DSH `0.3.0-rc.2`（[PR #137](https://github.com/KunoLu/sbtd-plugins/pull/137)）；宿主 peer 与 engine 范围不变。 |
+
+### 发布历史
 
 - **omp-sbtd** `0.2.0-rc.4` 已于 2026-12-15 发布（[PRD](docs/prd/omp-sbtd-0.2.0-rc.4.md)、[PR #135](https://github.com/KunoLu/sbtd-plugins/pull/135) `be099ddb5d0a8bb7e18fe736eb4c0f2eb6fa72ce`、GitHub prerelease [`omp-sbtd-v0.2.0-rc.4`](https://github.com/KunoLu/sbtd-plugins/releases/tag/omp-sbtd-v0.2.0-rc.4) `8e9db52a -> be099ddb`、npm `dist.shasum` `5321d5d4a36895c9ff725dec4ae7e5393353c98e`、dist-tag `next` 与 `latest` 均指向 `0.2.0-rc.4`；云端 CI：[`omp-section4-publish-gate`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464987146) 于 `main@be099ddb` `workflow_dispatch` 通过并覆盖四命令 SDK/RPC 验收，[`omp-runtime-linux-probe`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464682029) 于 PR #135 `pull_request` head `33101f05`（与 `be099ddb` 树一致）通过）：Canonical vendor/lock 全量升至 **640-skills v2.2.0**（`170dc77a44b4064defbe1d220d65bec926960d26`，`stableSet` `2026-11-11.1`，退役临时 `r1-manuals` 局部樱桃摘取机制），运行时/规则/命令面彻底清除遗留 Trellis/GitNexus/Graft，`/sbtd doctor` 新增只读 `languageTooling` 摘要，宿主范围升级至 `@oh-my-pi/pi-coding-agent` `>=19.1.0 <20`（开发宿主钉 `19.1.0`）。更早的 npm 历史版本包含 `0.2.0-rc.3`（通过 [PR132](https://github.com/KunoLu/sbtd-plugins/pull/132) 合入，`1f188641c594bb51e701c51b6d2692be65218214`，`1f18864`）与 [`omp-sbtd-v0.2.0-rc.2`](https://github.com/KunoLu/sbtd-plugins/releases/tag/omp-sbtd-v0.2.0-rc.2)。兼容性认证继续与发布解耦。
 - **dsh-sbtd** `0.2.0-rc.4` 已于 2026-12-15 发布（[PRD](docs/prd/dsh-sbtd-0.2.0-rc.4.md)、[PR #135](https://github.com/KunoLu/sbtd-plugins/pull/135) `be099ddb5d0a8bb7e18fe736eb4c0f2eb6fa72ce`、GitHub prerelease [`dsh-sbtd-v0.2.0-rc.4`](https://github.com/KunoLu/sbtd-plugins/releases/tag/dsh-sbtd-v0.2.0-rc.4) `194132b5 -> be099ddb`、npm `dist.shasum` `54126b63c79f2c7d31aae78d81e25fa5125e86b2`、dist-tag `next` 与 `latest` 均指向 `0.2.0-rc.4`；云端 CI：[`dsh-host-compat`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464982214) 于 `main@be099ddb` `workflow_dispatch` 通过，[`dsh-manuals-pin`](https://github.com/KunoLu/sbtd-plugins/actions/runs/49464682067) 于 PR #135 `pull_request` head `33101f05`（与 `be099ddb` 树一致）通过）：手册对齐 **640-skills v2.2.0**（`170dc77a44b4064defbe1d220d65bec926960d26`），彻底退役 Graft 后端并改为源码 / LSP / contract 结构证据，`sbtd_lessons` 演进为 `structural-mismatch`（保留历史 `graft-mismatch` 只读兼容），宿主范围扩展至 `>=0.2.0-rc.2 <0.4.0-0`（开发宿主钉 `@deepseek-ai/dsh@0.3.0-rc.1`）。更早历史发布见 [`dsh-sbtd-v0.2.0-rc.3`](https://github.com/KunoLu/sbtd-plugins/releases/tag/dsh-sbtd-v0.2.0-rc.3)（2026-11-18）与 [`dsh-sbtd-v0.2.0-rc.2`](https://github.com/KunoLu/sbtd-plugins/releases/tag/dsh-sbtd-v0.2.0-rc.2)（2026-10-23）。Shell plugin scheme **2a**、**T0–T5** 及已完成的 [0.2.0-rc.1/rc.2 任务表 0–G 行](docs/prd/dsh-sbtd-0.2.0-rc.1.md#3-任务表) 保留为历史；前代技术设计见 [`v1.2`](docs/prd/dsh-sbtd-technical-design-and-task-breakdown.v1.2.md)。

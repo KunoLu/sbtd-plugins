@@ -122,8 +122,8 @@ function expectTarballInvalid(bytes: Buffer, reason: string): void {
   throw new Error(`expected CANDIDATE_TARBALL_INVALID (${reason})`);
 }
 
-const LONG_DIRECTORY = `package/kit/onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/data`;
-const LONG_FILE = `${LONG_DIRECTORY}/stacks/avalonia.csv`;
+const LONG_DIRECTORY = `package/kit/onboard/runtime/assets/external-skills/stable/skills/impeccable/reference`;
+const LONG_FILE = `${LONG_DIRECTORY}/degraded/asset-producer.md`;
 
 function validEntries(): TarEntry[] {
   return [
@@ -191,9 +191,9 @@ describe("Feature: P0 发布一致性与证据 - 原始 tarball 成员校验", (
           payload: Buffer.from("avalonia\n", "utf8"),
         },
         {
-          name: "products.csv",
+          name: "animate.md",
           prefix:
-            "package/kit/onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/data",
+            "package/kit/onboard/runtime/assets/external-skills/stable/skills/impeccable/reference",
           payload: Buffer.from("a,b\n", "utf8"),
         },
       ]),
@@ -212,7 +212,7 @@ describe("Feature: P0 发布一致性与证据 - 原始 tarball 成员校验", (
         "package/kit/AGENTS.global.md",
         LONG_DIRECTORY,
         LONG_FILE,
-        "package/kit/onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/data/products.csv",
+        "package/kit/onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/animate.md",
       ].sort(),
     );
     expect(byPath.get("package/dist")).toMatchObject({

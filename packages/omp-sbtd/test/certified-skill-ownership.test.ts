@@ -20,6 +20,7 @@ import {
   inventoryPackagedSkills,
   readCertifiedOrGlobalSkill,
   renderAgentPluginDoctorBlock,
+  retainedBundledNames,
 } from "../src/skills/index.ts";
 
 const files = createNodeFileAdapter();
@@ -56,10 +57,29 @@ describe("Feature: Certified Skill 所有权切交（M3）", () => {
     const external = catalog.entries.filter(
       (entry) => entry.kind === "external-skill",
     );
-    expect(bundled).toEqual(["skill:sbtd-workflow-onboard", "skill:sbtd-task"]);
-    expect(external).toHaveLength(16);
-    expect(bundled.join("\n")).not.toContain("skill:project-validation");
-    expect(bundled.join("\n")).not.toContain("skill:gherkin-bdd");
+    expect(bundled).toEqual([
+      "skill:sbtd-workflow-onboard",
+      "skill:sbtd-task",
+      "skill:home",
+    ]);
+    expect(retainedBundledNames().map((name) => `skill:${name}`)).toEqual(
+      bundled,
+    );
+    expect(catalog.entries).toContainEqual(
+      expect.objectContaining({
+        id: "skill:home",
+        kind: "bundled-skill",
+        manualOnly: true,
+        installScope: "user-global",
+      }),
+    );
+    expect(external.map(({ id }) => id)).toEqual(
+      expect.arrayContaining([
+        "skill:impeccable",
+        "skill:shadcn",
+        "skill:ponytail-audit",
+      ]),
+    );
   });
 
   it("Scenario: digest 匹配的 certified 旧副本被备份后删除", async () => {

@@ -62,19 +62,19 @@ describe("Feature: Hybrid Plugin M2 组包", () => {
       ),
     ]);
     const packageVersion = (packageManifest as { version: unknown }).version;
-    expect(packageVersion).toBe("0.2.0-rc.4");
+    expect(packageVersion).toBe("0.2.0-rc.5");
     // Candidate identity: the widened tarball-bound peer range with the exact
     // development pin retained (Slice 3 contract; rc.12 stays exact-peer).
     expect(dependencySpec(packageManifest, "peerDependencies")).toBe(
       ">=19.1.0 <20",
     );
-    expect(dependencySpec(packageManifest, "devDependencies")).toBe("19.1.0");
+    expect(dependencySpec(packageManifest, "devDependencies")).toBe("19.6.1");
     expect(() =>
       validatePluginManifest(manifest, {
         expectedVersion: packageVersion as string,
       }),
     ).not.toThrow();
-    expect(manifest).toMatchObject({ version: "0.2.0-rc.4" });
+    expect(manifest).toMatchObject({ version: "0.2.0-rc.5" });
   });
 
   const invalidShapes: ReadonlyArray<{

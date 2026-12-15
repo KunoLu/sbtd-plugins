@@ -171,7 +171,7 @@ const optionalCapabilitySkills: Readonly<
   Record<string, readonly string[] | undefined>
 > = {
   "bdd-tdd": ["gherkin-bdd", "tdd"],
-  ui: ["ui-ux-pro-max"],
+  ui: ["impeccable", "shadcn"],
   release: ["book-release-readiness"],
 };
 

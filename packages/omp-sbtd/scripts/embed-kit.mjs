@@ -67,6 +67,51 @@ function isCanonicalOnboardRuntimePackagePath(path) {
   return false;
 }
 
+// p0-v5 (rc.5 PRD): independently reviewed, byte-exact exceptions. The
+// manifest cannot approve new bytes, nor can another path reuse a digest.
+const reviewedPayloads = new Map([
+  [
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/animate.md",
+    "b467d90181135f8cc59fec6a412ddcdea6d36606afdac8ca032cbfe61651301a",
+  ],
+  [
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/critique.md",
+    "d1f23ff70a030ff55d839ec829e7cb551e0e7d5dfd1f394e2dd210c40f6b543a",
+  ],
+  [
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/generate.md",
+    "131969d6ce85d169cdc0f389b8fd990b8615b3c9a799d9c8b9b34f547be36966",
+  ],
+  [
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/live.md",
+    "747b014dcddc1b5c425b59595493bb302bd4ed513e4c4f71235988d6f2eff022",
+  ],
+  [
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/new-work-comp.md",
+    "d1b29ced49d59cbf01986fed1e9e9dd5e5a3eb47a7e5b24051c270cb7749ff67",
+  ],
+  [
+    "onboard/runtime/assets/external-skills/stable/skills/impeccable/reference/new-work.md",
+    "12fe90b88a3cef55de871e218a0fd2828298a6b8b9b66d4d037be9264a10f5a3",
+  ],
+  [
+    "onboard/runtime/templates/skills/home/SKILL.md",
+    "d704389ab2a72b7f999cd9a8cfbf5171d0f9ebbea61afb86eadec30fec8959a0",
+  ],
+  [
+    "onboard/runtime/templates/skills/home/references/home-repo-spec.md",
+    "cb49fd32c30da49336fc014b70475153e7f5a2f9cf3291e2cca3cfefc55cbbb2",
+  ],
+  [
+    "onboard/runtime/templates/skills/home/scripts/home_repo.py",
+    "3fd934ea14200fad22c37f94a96648d8402d4ea3100802e8bb192ffe063eaffc",
+  ],
+]);
+
+export function reviewedOmpPayloadDigest(path, transformVersion) {
+  return transformVersion === "p0-v5" ? reviewedPayloads.get(path) : undefined;
+}
+
 function containsForbiddenToken(value) {
   const last = value.length - forbiddenToken.length;
   for (let index = 0; index <= last; index += 1) {
@@ -251,7 +296,7 @@ export async function validateEmbeddedKit({
     ) {
       const approvedDigest = isCanonicalOnboardRuntimePackagePath(path)
         ? manifest.assets[path]
-        : undefined;
+        : reviewedOmpPayloadDigest(path, manifest.canonical.transformVersion);
       const exempt =
         typeof approvedDigest === "string" &&
         hexDigest(approvedDigest, 64) &&
@@ -289,9 +334,11 @@ export async function validateEmbeddedKit({
     Object.entries(provenanceRepositories).some(([name, repository]) => {
       const embedded = embeddedRepositories[name];
       return (
-        embedded.url !== repository.url ||
-        embedded.revision !== repository.revision ||
-        embedded.license !== repository.license
+        embedded?.url !== repository.url ||
+        embedded?.revision !== repository.revision ||
+        embedded?.license !== repository.license ||
+        embedded?.upstreamBaseTag !== repository.upstreamBaseTag ||
+        embedded?.syncedAt !== repository.syncedAt
       );
     }) ||
     Object.keys(embeddedSkills).length !==
@@ -303,7 +350,9 @@ export async function validateEmbeddedKit({
         embedded.repository !== skill.repository ||
         embedded.sourceSubpath !== skill.sourceSubpath ||
         embedded.stablePath !== skill.stablePath ||
-        embedded.treeSha256 !== skill.treeSha256
+        embedded.treeSha256 !== skill.treeSha256 ||
+        embedded.upstreamTreeSha256 !== skill.upstreamTreeSha256 ||
+        embedded.overlayId !== skill.overlayId
       );
     })
   ) {

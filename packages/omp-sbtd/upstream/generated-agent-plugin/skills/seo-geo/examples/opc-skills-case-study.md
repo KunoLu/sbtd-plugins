@@ -10,7 +10,7 @@ Real-world example of applying SEO and GEO optimization to opc.dev.
 
 **Website:** opc.dev
 **Product:** AI Agent Skills for Solopreneurs
-**Platforms:** Claude Code, Cursor, Codex, Factory Droid, OpenCode
+**Platforms:** Claude Code, Cursor, Factory Droid, OpenCode
 **Date:** January 2026
 
 ### Initial Status
@@ -72,8 +72,8 @@ Content lacked:
 
 **After:**
 ```html
-<title>OPC Skills - AI Agent Skills for Solopreneurs & Indie Hackers | Claude Code, Cursor, Codex</title>
-<meta name="description" content="10+ AI agent skills for solopreneurs. Domain hunting, social media research, logo creation. Works with Claude Code, Cursor, Codex, Factory Droid. One-click install, 100% open source.">
+<title>OPC Skills - AI Agent Skills for Solopreneurs & Indie Hackers | Claude Code, Cursor</title>
+<meta name="description" content="10+ AI agent skills for solopreneurs. Domain hunting, social media research, logo creation. Works with Claude Code, Cursor, Factory Droid. One-click install, 100% open source.">
 ```
 
 **Keywords targeted:**
@@ -93,7 +93,7 @@ Added comprehensive JSON-LD:
     {
       "@type": "WebPage",
       "name": "OPC Skills - AI Agent Skills for Solopreneurs",
-      "description": "10+ agent skills for Claude Code, Cursor, Codex...",
+      "description": "10+ agent skills for Claude Code, Cursor...",
       "dateModified": "2026-01-20",
       "speakable": {
         "@type": "SpeakableSpecification",

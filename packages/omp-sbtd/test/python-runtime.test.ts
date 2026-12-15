@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
+import { loadEmbeddedKit } from "../src/kit/index.ts";
 import {
   type CanonicalOnboardProcess,
   type CanonicalOnboardRuntimeError,
@@ -28,11 +29,10 @@ import {
 
 const execFileAsync = promisify(execFile);
 
-const runtimeRoot = resolve(
-  "upstream/vendor/sbtd-workflow-kit-upstream/sbtd-workflow-onboard",
-);
-const runtimeScriptSha256 =
-  "aea510c50475cfd68d0b79acd5203b9f072ed3d552e348b69723366c6aea797a";
+const { onboardRuntime } = await loadEmbeddedKit();
+if (onboardRuntime === undefined)
+  throw new Error("Embedded Kit is missing the canonical Onboard runtime");
+const { root: runtimeRoot, scriptSha256: runtimeScriptSha256 } = onboardRuntime;
 
 function processFor(
   result: {

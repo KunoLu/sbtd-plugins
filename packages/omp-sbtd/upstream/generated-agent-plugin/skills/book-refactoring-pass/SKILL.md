@@ -10,7 +10,7 @@ allowed-tools: read grep glob bash
 metadata:
   sbtd.category: refactoring
   sbtd.portable: "true"
-  sbtd.source-revision: 170dc77a44b4064defbe1d220d65bec926960d26
+  sbtd.source-revision: 29c001ada4f97d0bdc90dbbc6824543b325efd49
 compatibility: Requires project tests; source inspection, LSP, contracts, and
   optional ast-grep or rg provide structural evidence.
 ---

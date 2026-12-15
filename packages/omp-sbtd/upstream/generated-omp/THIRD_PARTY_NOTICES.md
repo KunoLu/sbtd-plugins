@@ -2,63 +2,40 @@
 
 ## SBTD Workflow Onboard
 
-- Source: https://github.com/KunoLu/640-skills@170dc77a44b4064defbe1d220d65bec926960d26
+- Source: https://github.com/KunoLu/640-skills@29c001ada4f97d0bdc90dbbc6824543b325efd49
 - License: Apache-2.0
 - Retained license: onboard/runtime/LICENSE
 - Retained notice: onboard/runtime/NOTICE
 
-## Stable External Skills (stable set 2026-11-11.1)
+## Home Repo
+
+- License: Apache-2.0
+- Retained license: onboard/runtime/templates/skills/home/LICENSE
+- Retained notice: onboard/runtime/templates/skills/home/NOTICE
+
+## Stable External Skills (stable set 2026-12-11.1)
 
 ### mattpocock-skills
 
-- Source: https://github.com/mattpocock/skills.git@4ae2317ddb22b046e26455e4f9c9b3aaaf62212d
+- Source: https://github.com/mattpocock/skills.git@de544d8daf3a6da0c6e55fee8b0c136bef0b1b8e
 - License: MIT
 - Retained license: onboard/runtime/assets/external-skills/stable/licenses/mattpocock-skills-LICENSE
 
-### ui-ux-pro-max-skill
+### impeccable
 
-- Source: https://github.com/nextlevelbuilder/ui-ux-pro-max-skill.git@6ae86f61f520d6ca229d2f40e070410638c908c5
+- Source: https://github.com/pbakaus/impeccable.git@bc91dceb9443dfa14e8c2f4b1e50cfeb30a8d382
+- License: Apache-2.0
+- Retained license: onboard/runtime/assets/external-skills/stable/licenses/impeccable-LICENSE
+- Retained license: onboard/runtime/assets/external-skills/stable/licenses/impeccable-NOTICE.md
+
+### shadcn-ui
+
+- Source: https://github.com/shadcn-ui/ui.git@c666d3cf934de461faf5ebfb24717cf06ab3bbd5
 - License: MIT
-- Retained license: onboard/runtime/assets/external-skills/stable/licenses/ui-ux-pro-max-skill-LICENSE
+- Retained license: onboard/runtime/assets/external-skills/stable/licenses/shadcn-ui-LICENSE.md
 
 ### ponytail
 
-- Source: https://github.com/DietrichGebert/ponytail.git@96608e078b2d5ea607c5c3b8b5a54d1c1fba6846
+- Source: https://github.com/DietrichGebert/ponytail.git@14f133a35df6c6e629faaec19135c0aa79d05665
 - License: MIT
 - Retained license: onboard/runtime/assets/external-skills/stable/licenses/ponytail-LICENSE
-
-## Retained metadata attribution
-
-### @phosphor-icons/core@2.1.1
-
-- Applies to npm package member (relative to package root): kit/onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/data/phosphor-icons-upstream.json
-- Scope: 1512 metadata records; no SVG assets.
-- Retained notice: onboard/runtime/assets/external-skills/notices/phosphor-core-NOTICE
-- Retained license: onboard/runtime/assets/external-skills/notices/phosphor-core-LICENSE
-
-The metadata in data/phosphor-icons-upstream.json is derived from
-@phosphor-icons/core (https://github.com/phosphor-icons/core).
-Copyright (c) 2023 Phosphor Icons. See phosphor-core-LICENSE.
-This notice applies to that metadata, not to the entire Skill.
-
-MIT License
-
-Copyright (c) 2023 Phosphor Icons
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.

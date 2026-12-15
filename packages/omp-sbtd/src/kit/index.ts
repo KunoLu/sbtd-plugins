@@ -166,11 +166,11 @@ export async function loadEmbeddedKitFromDirectory(
         assets,
         "onboard/runtime/assets/external-skills/stable/skills/tdd/SKILL.md",
       ) !== undefined,
-    ui:
-      assetText(
-        assets,
-        "onboard/runtime/assets/external-skills/stable/skills/ui-ux-pro-max/SKILL.md",
-      ) !== undefined,
+    ui: ["impeccable", "shadcn"].every((name) =>
+      assets.has(
+        `onboard/runtime/assets/external-skills/stable/skills/${name}/SKILL.md`,
+      ),
+    ),
     "web-mobile-e2e":
       assetText(
         assets,

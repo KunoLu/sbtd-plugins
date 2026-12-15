@@ -456,7 +456,7 @@ For a software product page with FAQ:
     {
       "@type": "WebPage",
       "name": "OPC Skills - AI Agent Skills for Solopreneurs",
-      "description": "10+ agent skills for Claude Code, Cursor, Codex. Domain hunting, social media research, logo creation.",
+      "description": "10+ agent skills for Claude Code, Cursor. Domain hunting, social media research, logo creation.",
       "url": "https://opc.dev",
       "dateModified": "2024-12-20",
       "speakable": {
@@ -483,7 +483,7 @@ For a software product page with FAQ:
           "name": "What is OPC Skills?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "OPC Skills is a collection of 10+ AI agent skills for solopreneurs, supporting Claude Code, Cursor, and Codex."
+            "text": "OPC Skills is a collection of 10+ AI agent skills for solopreneurs, supporting Claude Code, Cursor."
           }
         }
       ]

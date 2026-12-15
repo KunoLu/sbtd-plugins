@@ -92,6 +92,7 @@ class CodexDeploymentPlanTests(unittest.TestCase):
             home.mkdir(mode=0o700)
             vault.mkdir(mode=0o700)
             active = home / "active-codex"
+            active.mkdir(mode=0o700)
             environment = {
                 "HOME": str(home),
                 "USERPROFILE": str(home),
@@ -140,6 +141,7 @@ class CodexDeploymentPlanTests(unittest.TestCase):
             home.mkdir(mode=0o700)
             vault.mkdir(mode=0o700)
             active = home / "active-codex"
+            active.mkdir(mode=0o700)
             environment = {
                 "HOME": str(home),
                 "USERPROFILE": str(home),
@@ -156,10 +158,12 @@ class CodexDeploymentPlanTests(unittest.TestCase):
                     deployment_mode="init",
                 )
                 payload = copy.deepcopy(manifest["payload"])
-                operation = legacy_graft_operation(
-                    target=str(home / ".omp/agent/mcp.json"), owner_kind="json",
-                    selector="graft-omp-mcp", kind="configure-graft", dependents=[str(root)],
+                codex_rules = next(
+                    op for op in payload["shared_operations"] if op["target"] == str(active / "AGENTS.md")
                 )
+                operation = {**codex_rules, "target": str(home / ".omp/agent/AGENTS.md")}
+                operation["resource_id"] = resource_id(operation["owner_kind"], operation["target"])
+                operation["operation_id"] = operation_id("deploy", operation["resource_id"], operation["selector"])
                 payload["shared_roots"].append(
                     {
                         "kind": "omp-home",
@@ -171,9 +175,11 @@ class CodexDeploymentPlanTests(unittest.TestCase):
                 payload["projects"][0]["shared_operation_ids"].append(
                     operation["operation_id"]
                 )
+                sealed = seal_document("manifest", payload)
                 before = file_contents(base)
-                with self.assertRaises(ContractError):
-                    validate_legacy_inputs(seal_document("manifest", payload), _reader)
+                with self.assertRaisesRegex(ContractError, "complete canonical installation deployment set") as denied:
+                    validate_legacy_inputs(sealed, _reader)
+                self.assertEqual(denied.exception.code, "semantic-violation")
                 self.assertEqual(file_contents(base), before)
 
 

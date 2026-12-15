@@ -223,6 +223,7 @@ class NewPlanTests(unittest.TestCase):
             root = legacy_project(base, "fresh")
             home, vault = base / "home", base / "vault"
             home.mkdir(mode=0o700)
+            (home / ".codex").mkdir(mode=0o700)
             vault.mkdir(mode=0o700)
             environment = _isolated_home(home, home / ".codex", home / ".agent/skills")
             argv = [
@@ -1019,8 +1020,6 @@ def released_verification(manifest, applied, deployed, deployment_raw, *, verifi
 
 class ArchivedDeclarationTests(unittest.TestCase):
     def test_shared_graft_declarations_match_sealed_rc2_host(self):
-        from onboard import SKILL_SOURCES
-
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory).resolve()
             built = build_completed_historical(base, drift=False, retained_legacy_skills=True)
@@ -1130,14 +1129,14 @@ class ArchivedDeclarationTests(unittest.TestCase):
             }
             def install_skills_at(root):
                 result = []
-                for name in SKILL_SOURCES:
+                for name, checksum in contracts._ARCHIVED_SKILL_TREES.items():
                     skill = configure(root / name, "directory", "whole-resource")
                     source = {
                         "path": str(
                             built["old_package"] if name == "sbtd-workflow-onboard"
                             else built["old_package"] / "templates" / "skills" / name
                         ),
-                        "state": {"type": "directory", "checksum": contracts._ARCHIVED_SKILL_TREES[name]},
+                        "state": {"type": "directory", "checksum": checksum},
                     }
                     skill["change"] = {"kind": "copy-directory", "source_ref": source}
                     skill["ownership"] = {"kind": "template-source", "reference": source}
@@ -1661,6 +1660,9 @@ class HistoricalFollowupTests(unittest.TestCase):
             base = Path(directory).resolve()
             built = build_completed_historical(
                 base, drift=False, codex_registration=codex_registration, self_installation=self_installation,
+                # rc.2 could install an OMP mirror with Codex. A file-to-file
+                # rollback must replace that recorded mirror, not a new file.
+                coalesced_home=bool(drift_during_file_restore),
             )
             manifest = contracts.load_document(built["manifest_path"].read_bytes(), "manifest")
             # The legacy fixture records its own outcomes; today's verification
@@ -1738,6 +1740,11 @@ class HistoricalFollowupTests(unittest.TestCase):
                 mock.patch.dict(contracts._ARCHIVED_SKILL_TREES, built["archive_skill_trees"], clear=True)
                 if codex_registration else nullcontext(),
             ):
+                # OMP followup plan requires the selected native root. Create it
+                # here so version, omission, and retirement checks stay the failures.
+                (Path(built["environment"]["HOME"]) / ".omp" / "agent").mkdir(
+                    parents=True, mode=0o700,
+                )
                 with self.assertRaises(ContractError) as unsigned:
                     plan_followup()
                 self.assertEqual(unsigned.exception.code, "version-conflict")
@@ -2215,7 +2222,9 @@ class HistoricalFollowupTests(unittest.TestCase):
 
         def add_during_stage(source, state, parent):
             staged = _stage_tree(source, state, parent)
-            if source == source_path and parent == target.parent:
+            if parent == target.parent and (
+                source == source_path or source.parent.name.startswith(".sbtd-skill-projection-")
+            ):
                 alternate.write_bytes(registration)
                 settings.write_bytes(enabled)
             return staged
@@ -2373,7 +2382,9 @@ class HistoricalFollowupTests(unittest.TestCase):
 
         def stage_then_drift(source, state, parent):
             staged = _stage_tree(source, state, parent)
-            if source == source_path and parent == target.parent:
+            if parent == target.parent and (
+                source == source_path or source.parent.name.startswith(".sbtd-skill-projection-")
+            ):
                 graph.rename(moved_graph)
             return staged
 
@@ -3147,10 +3158,13 @@ class PublicVerifyTests(unittest.TestCase):
 
     @unittest.skipUnless(os.name == "posix", "requires POSIX permission bits")
     def test_graph_root_mode_match_does_not_prove_nested_permissions(self):
+        # Darwin strips setgid from directories; its sticky bit still exercises
+        # the full mode, including a special bit, without assuming Linux semantics.
+        special = stat.S_ISVTX if sys.platform == "darwin" else stat.S_ISGID
         with tempfile.TemporaryDirectory() as directory:
-            built = build_completed_historical(Path(directory).resolve(), drift=False, graph_mode=0o2750)
+            built = build_completed_historical(Path(directory).resolve(), drift=False, graph_mode=special | 0o750)
             graph = built["roots"][0] / "graft"
-            self.assertEqual(stat.S_IMODE(graph.stat().st_mode), 0o2750)
+            self.assertEqual(stat.S_IMODE(graph.stat().st_mode), special | 0o750)
             nested = graph / "INDEX.md"
             nested.chmod(stat.S_IMODE(nested.stat().st_mode) ^ 0o040)
             envelope, code = _verify(built)
@@ -3163,7 +3177,7 @@ class PublicVerifyTests(unittest.TestCase):
             self.assertIn("nested permissions", observed["reason"])
             self.assertEqual(envelope["status"], "not-verified")
 
-            graph.chmod(0o2700)
+            graph.chmod(special | 0o700)
             drifted, code = _verify(built)
             row = next(
                 item for item in drifted["migration"]["verification"]["payload"]["legacy_resources"]

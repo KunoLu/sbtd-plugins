@@ -1,4 +1,4 @@
-<!-- KPi template: project-omp; sourceId=sbtd-workflow-kit-upstream; revision=170dc77a44b4064defbe1d220d65bec926960d26; transform=p0-v4 -->
+<!-- KPi template: project-omp; sourceId=sbtd-workflow-kit-upstream; revision=29c001ada4f97d0bdc90dbbc6824543b325efd49; transform=p0-v5 -->
 @../AGENTS.md
 
 # OMP Project Adapter

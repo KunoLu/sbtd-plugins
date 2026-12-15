@@ -38,14 +38,22 @@ describe("Feature: SBTD Kit 生命周期", () => {
     expect(
       Object.keys(embedded.provenance.retainedProvenance.skills).sort(),
     ).toEqual(
-      expect.arrayContaining(["codebase-design", "tdd", "ui-ux-pro-max"]),
+      expect.arrayContaining([
+        "codebase-design",
+        "tdd",
+        "impeccable",
+        "shadcn",
+      ]),
     );
     expect(
-      embedded.provenance.retainedProvenance.skills["ui-ux-pro-max"],
+      embedded.provenance.retainedProvenance.skills["impeccable"],
     ).toMatchObject({
-      repository: "ui-ux-pro-max-skill",
-      sourceSubpath: ".claude/skills/ui-ux-pro-max",
-      stablePath: "skills/ui-ux-pro-max",
+      repository: "impeccable",
+      sourceSubpath: "plugin/skills/impeccable",
+      stablePath: "skills/impeccable",
+      overlayId: "impeccable.v1",
+      upstreamTreeSha256:
+        "db8f041fdf37fd521229b386bc43ef217aac5a53db5b8fada5fa1f5cf00b695c",
     });
     expect(
       Object.values(embedded.provenance.retainedProvenance.repositories).map(
@@ -54,7 +62,7 @@ describe("Feature: SBTD Kit 生命周期", () => {
     ).toEqual(
       expect.arrayContaining([
         "https://github.com/mattpocock/skills.git",
-        "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill.git",
+        "https://github.com/pbakaus/impeccable.git",
       ]),
     );
   });

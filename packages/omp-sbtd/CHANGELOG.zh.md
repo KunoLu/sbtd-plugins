@@ -3,6 +3,20 @@
 `@kunolu/omp-sbtd` 所有重要变更的完整中文对照，最新在前。
 完整英文镜像：[CHANGELOG.md](CHANGELOG.md)。
 
+## [0.2.0-rc.5] - 未发布候选
+
+### Changed（变更）
+
+- 内嵌 Kit 与 Agent Plugin 对齐 `640-skills v2.3.0`
+  （`29c001ada4f97d0bdc90dbbc6824543b325efd49`，稳定集 `2026-12-11.1`）。
+  同步刷新分发清单、SBOM 和许可声明。
+- `ui` 能力要求 `impeccable` 与 `shadcn` 同时存在，不再分发退役的
+  `ui-ux-pro-max` 等上游技能。
+- Onboard 将 `home` 作为手动技能交付。通过原生 `/skill:home <args>` 调用；
+  不进入自动提示池，不生成 OMP 命令。
+- 开发宿主、Linux 探针与 §4 门禁统一钉到 OMP `19.6.1`。
+  宿主 peer 范围仍为 `>=19.1.0 <20`；本地探针不等于兼容性认证。
+
 ## [0.2.0-rc.4] - 2026-12-15
 
 ### Breaking（破坏性变更）

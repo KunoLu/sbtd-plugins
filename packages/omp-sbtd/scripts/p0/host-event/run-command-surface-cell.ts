@@ -875,6 +875,8 @@ export async function runCommandSurfaceCell(
         "providers:",
         "  spike:",
         `    baseUrl: http://127.0.0.1:${stubPort}/v1`,
+        // Avoid the Host fingerprinting an untyped custom endpoint on startup.
+        "    type: vllm",
         "    api: openai-completions",
         "    auth: none",
         "    models:",
@@ -1034,7 +1036,7 @@ if (isMain) {
     pluginTarball,
     runDir,
     runId,
-    targetOmpVersion: process.env.COMMAND_SURFACE_TARGET_VERSION ?? "19.1.0",
+    targetOmpVersion: process.env.COMMAND_SURFACE_TARGET_VERSION ?? "19.6.1",
     ...(process.env.INSTALLER_LOCK_FILE === undefined
       ? {}
       : { installerLockFile: process.env.INSTALLER_LOCK_FILE }),

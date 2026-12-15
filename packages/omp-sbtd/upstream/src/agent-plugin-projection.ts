@@ -15,6 +15,10 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { promisify } from "node:util";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { KitError } from "./index.js";
+import {
+  readOmpDistributionMap,
+  readRegularOverlay,
+} from "./omp-projection.js";
 
 const CHECK_NAMES = [
   "portable",
@@ -202,10 +206,22 @@ const SOURCE_FRONTMATTER_FIELDS = new Set([
   "description",
   "license",
   "allowed-tools",
+  "disable-model-invocation",
   "metadata",
   "compatibility",
 ]);
 const SCRIPT_EXTENSIONS = new Set([".py", ".sh", ".ts", ".js", ".mjs", ".cjs"]);
+const PORTABLE_SIBLING_REFERENCES: Readonly<Record<string, readonly string[]>> =
+  {
+    "web-ui-autotest-generator": [
+      "project-validation/references/run-summary.zh-CN.md.template",
+    ],
+    "gherkin-bdd": ["knowledge-base-integration/SKILL.md"],
+    "maestro-mobile-e2e": [
+      "project-validation/references/run-summary.zh-CN.md.template",
+      "project-validation/references/validation-evidence-contract.md",
+    ],
+  };
 const execFileAsync = promisify(execFile);
 const PYTHON_IMPORT_AUDIT = `
 import ast
@@ -605,6 +621,10 @@ async function inspectCandidate(
     ).map(({ reason }) => reason);
 
     const frontmatterReasons: string[] = [];
+    const manualOnly = frontmatter.attributes["disable-model-invocation"];
+    if (manualOnly !== undefined && typeof manualOnly !== "boolean") {
+      frontmatterReasons.push("disable-model-invocation must be a boolean");
+    }
     if (frontmatter.attributes.name !== definition.name) {
       frontmatterReasons.push(
         "frontmatter name does not match the candidate directory",
@@ -627,6 +647,8 @@ async function inspectCandidate(
 
     const containmentReasons: string[] = [];
     const referenceReasons: string[] = [];
+    const siblingReferences =
+      PORTABLE_SIBLING_REFERENCES[definition.name] ?? [];
     const scriptPaths: string[] = [];
     for (const path of files) {
       const absolute = resolve(root, path);
@@ -636,7 +658,12 @@ async function inspectCandidate(
         const markdown = await readFile(absolute, "utf8");
         for (const target of localMarkdownTargets(markdown)) {
           const resolvedTarget = resolve(dirname(absolute), target);
-          if (!isContained(root, resolvedTarget)) {
+          if (
+            !isContained(root, resolvedTarget) &&
+            !siblingReferences.includes(
+              portablePath(relative(sourceRoot, resolvedTarget)),
+            )
+          ) {
             containmentReasons.push(
               `Markdown reference escapes the Skill root: ${path} -> ${target}`,
             );
@@ -776,7 +803,7 @@ async function inspectCandidate(
 
 async function readCanonicalIdentity(
   canonicalDirectory: string,
-): Promise<CanonicalIdentity> {
+): Promise<CanonicalIdentity & { canonicalTransformVersion: unknown }> {
   try {
     const value: unknown = JSON.parse(
       await readFile(join(canonicalDirectory, "manifest.json"), "utf8"),
@@ -798,7 +825,10 @@ async function readCanonicalIdentity(
       !/^[0-9a-f]{64}$/.test(identity.sourceTreeSha256)
     )
       throw new Error("manifest identity is incomplete or invalid");
-    return identity;
+    return {
+      ...identity,
+      canonicalTransformVersion: manifest.transformVersion,
+    };
   } catch (cause) {
     throw new KitError(
       "PROJECTION_CANONICAL_INVALID",
@@ -820,6 +850,13 @@ function renderSkill(
     description: inspection.frontmatter.attributes.description,
     license: "Apache-2.0",
     "allowed-tools": inspection.definition.allowedTools,
+    ...(inspection.frontmatter.attributes["disable-model-invocation"] ===
+    undefined
+      ? {}
+      : {
+          "disable-model-invocation":
+            inspection.frontmatter.attributes["disable-model-invocation"],
+        }),
     metadata: {
       "sbtd.category": inspection.definition.category,
       "sbtd.portable": "true",
@@ -833,8 +870,17 @@ function renderSkill(
 async function writeSnapshot(
   stage: string,
   canonicalDirectory: string,
+  packageRoot: string,
 ): Promise<GeneratedAgentPluginProjection> {
-  const identity = await readCanonicalIdentity(canonicalDirectory);
+  const { canonicalTransformVersion, ...identity } =
+    await readCanonicalIdentity(canonicalDirectory);
+  const policy = new Map(
+    canonicalTransformVersion === "p0-v5"
+      ? (await readOmpDistributionMap(packageRoot)).map.decisions.map(
+          (decision) => [decision.path, decision] as const,
+        )
+      : [],
+  );
   const sourceRoot = join(
     canonicalDirectory,
     "onboard",
@@ -880,18 +926,76 @@ async function writeSnapshot(
       );
     }
     const destination = join(stage, "skills", inspection.definition.name);
-    await cp(inspection.root, destination, { recursive: true });
+    const sourcePrefix = `onboard/runtime/templates/skills/${inspection.definition.name}/`;
+    await cp(inspection.root, destination, {
+      recursive: true,
+      filter: (source) => {
+        const path = portablePath(relative(inspection.root, source));
+        return (
+          !/(?:^|\/)agents\/openai\.ya?ml$/.test(path) &&
+          policy.get(sourcePrefix + path)?.policy !== "omit"
+        );
+      },
+    });
+    for (const path of inspection.files) {
+      const decision = policy.get(sourcePrefix + path);
+      if (decision?.policy === "replace-with-overlay") {
+        if (decision.owner !== "kpi")
+          throw new KitError(
+            "PROJECTION_OWNERSHIP_VIOLATION",
+            "Agent Plugin overlays require first-party ownership",
+          );
+        await writeFile(
+          join(destination, path),
+          await readRegularOverlay(packageRoot, decision.overlay),
+        );
+      }
+    }
     await writeFile(
       join(destination, "SKILL.md"),
       renderSkill(inspection, identity.resolvedRevision),
       "utf8",
     );
     const files = await collectFiles(destination);
+    if (canonicalTransformVersion === "p0-v5") {
+      for (const path of files) {
+        const content = await readFile(join(destination, path));
+        if (/codex/i.test(path) || /codex/i.test(content.toString("latin1")))
+          throw new KitError(
+            "PROJECTION_FORBIDDEN_TOKEN",
+            "Agent Plugin Skill contains a forbidden non-OMP Runtime token",
+            { skill: inspection.definition.name, path },
+          );
+      }
+    }
     skills[inspection.definition.name] = {
       sourceSha256: inspection.sourceSha256,
       projectionSha256: await digestFiles(destination, files),
       files: await fileDigests(destination, files),
     };
+  }
+
+  if (canonicalTransformVersion === "p0-v5") {
+    for (const [name, references] of Object.entries(
+      PORTABLE_SIBLING_REFERENCES,
+    )) {
+      if (skills[name] === undefined) continue;
+      for (const reference of references) {
+        const slash = reference.indexOf("/");
+        if (
+          !Object.hasOwn(
+            skills[reference.slice(0, slash)]?.files ?? {},
+            reference.slice(slash + 1),
+          )
+        ) {
+          throw new KitError(
+            "PROJECTION_POLICY_INVALID",
+            "Certified Skill requires a missing packaged reference",
+            { skill: name, reference },
+          );
+        }
+      }
+    }
   }
 
   const auditText = `${JSON.stringify(audit, null, 2)}\n`;
@@ -986,7 +1090,7 @@ export async function generateAgentPluginProjection(
   const stage = join(outputParent, `.${randomUUID()}.agent-plugin-stage`);
   const backup = join(outputParent, `.${randomUUID()}.agent-plugin-previous`);
   try {
-    const result = await writeSnapshot(stage, canonicalDirectory);
+    const result = await writeSnapshot(stage, canonicalDirectory, packageRoot);
     const outputExists = await stat(outputDirectory)
       .then(() => true)
       .catch(() => false);

@@ -35,6 +35,10 @@ same-location installed copy — are supported and classified by content.
   (missing/current/known-old/unknown-drift/identity-conflict), ``decision``
   (install/keep/replace/preserve/blocked) and ``details`` with relative
   POSIX names and digests only — never file content.
+* Optional ``manualOnly`` and ``installScope`` are copied into the baseline
+  catalog summary only when present. Absence leaves that summary and the
+  baseline identity unchanged. ``omp-command`` entries are file declarations
+  and never become install resources.
 * ``domains[]`` explain every selected skills root, AGENTS target, host and
   shell profile, including shared-root attribution and duplicate Onboard
   copies.
@@ -62,9 +66,20 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, NoReturn
 
-from onboard_contracts import ContractError, canonical_json_bytes
+from apply_external_overlays import manifest_overlays, parse_lock_json
+from onboard_contracts import (
+    ContractError,
+    canonical_json_bytes,
+    catalog_entry_error,
+)
 from sbtd_external_notices import notice_overlay
 from sbtd_project import TaskDataError, open_regular_file
+from sbtd_skill_layout import (
+    layout_path,
+    projected_paths,
+    skill_layout,
+    source_skill_entry,
+)
 from sbtd_upgrade_paths import path_contains, relative_to_directory, same_file_entry
 
 __all__ = [
@@ -82,7 +97,7 @@ _CACHE_DIRS = frozenset({"__pycache__", ".pytest_cache", ".ruff_cache", ".mypy_c
 _CACHE_SUFFIXES = frozenset({".pyc", ".pyo"})
 _CHUNK = 1024 * 1024
 _HEX64 = re.compile(r"[0-9a-f]{64}")
-_ENTRY_ID = re.compile(r"(agent|project|skill):[a-z0-9][a-z0-9-]*")
+
 _ABS_PREFIX = re.compile(r"^(?:[A-Za-z]:[\\/]|[\\/])")
 _PARENT_SEGMENT = re.compile(r"(^|[\\/])\.\.([\\/]|$)")
 _ABSENT: dict[str, Any] = {"type": "absent", "checksum": None}
@@ -100,7 +115,7 @@ _SHELL_KEYS = frozenset({"path", "shell", "bin"})
 _SHELL_NAMES = frozenset({"bash", "zsh", "powershell"})
 _DECISION_VALUES = frozenset({"replace", "preserve"})
 
-_HOST_PLATFORM_ALIASES = {"oh-my-pi": "omp"}
+_HOST_PLATFORM_ALIASES = {"oh-my-pi": "omp", "agy": "antigravity"}
 
 _AGENT_TEMPLATE_ID = "agent:codex-global"
 _SELF_ENTRY_ID = "skill:sbtd-workflow-onboard"
@@ -268,7 +283,10 @@ def _collect_payload_files(root: Path) -> list[str]:
     return files
 
 
-def _payload_scan(root: Path, overlay: Mapping[str, Path] | None = None) -> tuple[str, dict[str, str]]:
+def _payload_scan(
+    root: Path, overlay: Mapping[str, Path] | None = None, *, layout: str = "physical",
+    observed_paths: list[str] | None = None,
+) -> tuple[str, dict[str, str]]:
     """(tree digest, per-file digests) for one payload root.
 
     The tree digest matches ``onboard.external_tree_sha256`` on POSIX:
@@ -281,16 +299,19 @@ def _payload_scan(root: Path, overlay: Mapping[str, Path] | None = None) -> tupl
     digest = hashlib.sha256()
     hashes: dict[str, str] = {}
     overlay = overlay or {}
-    paths = _collect_payload_files(root)
-    if overlay:
-        paths = sorted([*paths, *overlay])
+    relative_paths = _collect_payload_files(root) if observed_paths is None else observed_paths
+    files = projected_paths(relative_paths, layout)
+    if files.keys() & overlay.keys():
+        _fail("source-untrusted", "a notice destination conflicts with the Skill payload")
+    paths = sorted(files.keys() | overlay.keys())
     for relative in paths:
         encoded = relative.encode("utf-8")
         per_file = hashlib.sha256()
         digest.update(len(encoded).to_bytes(8, "big"))
         digest.update(encoded)
         try:
-            with open_regular_file(overlay.get(relative, root / relative), "payload file") as handle:
+            path = overlay[relative] if relative in overlay else root / files[relative]
+            with open_regular_file(path, "payload file") as handle:
                 before_info = os.fstat(handle.fileno())
                 size = before_info.st_size
                 digest.update(size.to_bytes(8, "big"))
@@ -320,15 +341,22 @@ class _PayloadCache:
     """One inventory run's scans; a shared root or same-location source is read once."""
 
     def __init__(self) -> None:
-        self._scans: dict[str, tuple[str, dict[str, str]]] = {}
+        self._scans: dict[tuple[str, str], tuple[str, dict[str, str]]] = {}
 
-    def scan(self, root: Path) -> tuple[str, dict[str, str]]:
-        key = _norm(root)
+    def scan(self, root: Path, layout: str = "physical") -> tuple[str, dict[str, str]]:
+        key = (_norm(root), layout)
         if key not in self._scans:
             info = _lstat(root)
             if info is None or not stat.S_ISDIR(info.st_mode):
                 _fail("invalid-argument", "a payload root is not a regular directory")
-            self._scans[key] = _payload_scan(root)
+            relative_paths = _collect_payload_files(root)
+            if layout != "physical" and all(layout_path(path, layout) == path for path in relative_paths):
+                physical = (_norm(root), "physical")
+                if physical not in self._scans:
+                    self._scans[physical] = _payload_scan(root, observed_paths=relative_paths)
+                self._scans[key] = self._scans[physical]
+            else:
+                self._scans[key] = _payload_scan(root, layout=layout, observed_paths=relative_paths)
         return self._scans[key]
 
     def state(self, root: Path) -> dict[str, Any]:
@@ -338,7 +366,7 @@ class _PayloadCache:
         return self.scan(root)[1]
 
 
-def payload_directory_state(path: Path) -> dict[str, Any]:
+def payload_directory_state(path: Path, *, layout: str = "physical") -> dict[str, Any]:
     """Payload state for one present regular directory (engine re-verification)."""
     target = _canonical(Path(path))
     info = _lstat(target)
@@ -346,7 +374,7 @@ def payload_directory_state(path: Path) -> dict[str, Any]:
         _fail("invalid-argument", "payload directory is absent")
     if stat.S_ISLNK(info.st_mode) or _is_reparse(info) or not stat.S_ISDIR(info.st_mode):
         _fail("unsafe-path", "payload directory is a link or not a directory")
-    return {"type": "directory", "checksum": _payload_scan(target)[0]}
+    return {"type": "directory", "checksum": _payload_scan(target, layout=layout)[0]}
 
 
 def payload_file_state(path: Path) -> dict[str, Any]:
@@ -402,15 +430,14 @@ def _frontmatter_name(path: Path) -> str | None:
     return name if isinstance(name, str) and name else None
 
 
-def _catalog_contracts() -> dict[str, tuple[str, frozenset[str]]]:
-    from onboard import CATALOG_KIND_CONTRACTS
-
-    return CATALOG_KIND_CONTRACTS
-
 def _valid_repository_url(value: object) -> bool:
-    from onboard import valid_https_repository_url
-
-    return valid_https_repository_url(value)
+    # Same HTTPS shape as onboard.valid_https_repository_url. Kept local so
+    # inventory of an old package does not import onboard's live catalog.
+    return (
+        isinstance(value, str)
+        and re.fullmatch(r"https://[^/?#\s]+/(?:[^/?#\s]+/)*[^/?#\s]+/?", value)
+        is not None
+    )
 
 
 def _json_document(raw: bytes, label: str) -> Any:
@@ -426,6 +453,15 @@ def _validate_relative(value: object, field: str) -> str:
     if _ABS_PREFIX.match(value) or _PARENT_SEGMENT.search(value) or Path(value).is_absolute():
         _fail("source-untrusted", f"{field} must stay inside its declared root")
     return value
+
+
+def _catalog_metadata(entry: Mapping[str, Any]) -> dict[str, Any]:
+    """Copy optional fields only when present. Absence must not invent keys."""
+    return {
+        key: entry[key]
+        for key in ("manualOnly", "installScope")
+        if key in entry
+    }
 
 
 def _resolve_local_source(package_root: Path, value: object, entry_id: str) -> Path:
@@ -450,40 +486,21 @@ def _load_catalog(package_root: Path) -> list[dict[str, Any]]:
     entries = catalog.get("entries")
     if not isinstance(entries, list) or not entries:
         _fail("source-untrusted", "the Onboard catalog must contain entries")
-    contracts = _catalog_contracts()
     seen: set[str] = set()
     normalized: list[dict[str, Any]] = []
     for entry in entries:
-        if not isinstance(entry, dict) or set(entry) != {"id", "kind", "source", "targetRole"}:
+        if not isinstance(entry, dict):
             _fail("source-untrusted", "a catalog entry has invalid fields")
+        detail = catalog_entry_error(entry)
+        if detail is not None:
+            _fail("source-untrusted", detail)
         entry_id = entry["id"]
         kind = entry["kind"]
-        if not isinstance(entry_id, str) or _ENTRY_ID.fullmatch(entry_id) is None or entry_id in seen:
+        if entry_id in seen:
             _fail("source-untrusted", "a catalog entry id is invalid or duplicated")
-        contract = contracts.get(str(kind))
-        if contract is None:
-            _fail("source-untrusted", f"a catalog entry kind is invalid for {entry_id}")
-        prefix, roles = contract
-        target_role = entry["targetRole"]
-        if not entry_id.startswith(prefix) or not isinstance(target_role, str) or target_role not in roles:
-            _fail("source-untrusted", f"a catalog entry role is invalid for {entry_id}")
         source = entry["source"]
-        if kind == "external-skill":
-            if not isinstance(source, dict) or set(source) != {"repo", "subpath", "aliases"}:
-                _fail("source-untrusted", f"an external catalog source is invalid for {entry_id}")
-            repo = source["repo"]
-            if not _valid_repository_url(repo):
-                _fail("source-untrusted", f"an external catalog repo is invalid for {entry_id}")
-            _validate_relative(source.get("subpath"), f"external subpath for {entry_id}")
-            aliases = source["aliases"]
-            if (
-                not isinstance(aliases, list)
-                or not aliases
-                or any(not isinstance(alias, str) or not alias for alias in aliases)
-                or len(aliases) != len(set(aliases))
-            ):
-                _fail("source-untrusted", f"external catalog aliases are invalid for {entry_id}")
-        else:
+        target_role = entry["targetRole"]
+        if kind != "external-skill":
             resolved = _resolve_local_source(package_root, source, entry_id)
             if entry_id == _SELF_ENTRY_ID and _norm(resolved) != _norm(package_root):
                 _fail("source-untrusted", "the Onboard self source must be the complete package root")
@@ -491,16 +508,22 @@ def _load_catalog(package_root: Path) -> list[dict[str, Any]]:
             assert info is not None  # _resolve_local_source rejects absence
             if stat.S_ISLNK(info.st_mode) or _is_reparse(info):
                 _fail("unsafe-path", f"catalog source is a link for {entry_id}")
-            if kind in {"agent-template", "project-template"}:
+            if kind == "omp-command":
+                if not stat.S_ISREG(info.st_mode):
+                    _fail(
+                        "source-untrusted",
+                        f"catalog omp-command source must be a regular file for {entry_id}",
+                    )
+            elif kind in {"agent-template", "project-template"}:
                 if not stat.S_ISREG(info.st_mode):
                     _fail("source-untrusted", f"catalog template source must be a file for {entry_id}")
-            else:
+            elif kind == "bundled-skill":
                 if not stat.S_ISDIR(info.st_mode):
                     _fail("source-untrusted", f"catalog skill source must be a directory for {entry_id}")
                 expected_name = entry_id.removeprefix("skill:")
-                skill_md = resolved / "SKILL.md"
+                skill_md = resolved / "SKILL.md" if resolved == package_root else source_skill_entry(resolved)
                 md_info = _lstat(skill_md)
-                if md_info is None or not stat.S_ISREG(md_info.st_mode):
+                if md_info is None or _is_reparse(md_info) or not stat.S_ISREG(md_info.st_mode):
                     _fail("source-untrusted", f"bundled skill source lacks SKILL.md for {entry_id}")
                 actual_name = _frontmatter_name(skill_md)
                 if actual_name != expected_name:
@@ -508,9 +531,17 @@ def _load_catalog(package_root: Path) -> list[dict[str, Any]]:
                         "source-untrusted",
                         f"bundled skill frontmatter does not match {entry_id}",
                     )
+            else:
+                _fail("source-untrusted", f"a catalog entry kind is invalid for {entry_id}")
         seen.add(entry_id)
         normalized.append(
-            {"id": entry_id, "kind": str(kind), "source": source, "targetRole": target_role}
+            {
+                "id": entry_id,
+                "kind": str(kind),
+                "source": source,
+                "targetRole": target_role,
+                **_catalog_metadata(entry),
+            }
         )
     # A damaged catalog that drops these entries would leave installed managed
     # content unexamined while everything else reports aligned.
@@ -541,13 +572,12 @@ def _load_stable_manifest(
         _canonical_child(package_root, _STABLE_MANIFEST),
         "the stable External Skills manifest",
     )
-    manifest = _json_document(raw, "the stable External Skills manifest")
-    if (
-        not isinstance(manifest, dict)
-        or type(manifest.get("schemaVersion")) is not int
-        or manifest.get("schemaVersion") != 1
-    ):
-        _fail("source-untrusted", "the stable manifest schema is invalid")
+    try:
+        manifest = parse_lock_json(raw)
+        manifest_overlays(manifest, stable_root)
+    except (OSError, ValueError, TypeError, RuntimeError) as exc:
+        _fail("source-untrusted", f"invalid stable manifest: {exc}")
+    overlay_manifest = manifest["schemaVersion"] == 2
     stable_set = manifest.get("stableSet")
     promoted_at = manifest.get("promotedAt")
     if not isinstance(stable_set, str) or not stable_set or not isinstance(promoted_at, str) or not promoted_at:
@@ -558,6 +588,10 @@ def _load_stable_manifest(
         _fail("source-untrusted", "the stable manifest must hold repositories and skills")
     if set(skills) != set(external):
         _fail("source-untrusted", "the stable manifest does not match the catalog external set")
+    if overlay_manifest and set(repositories) != {
+        skill["repository"] for skill in skills.values()
+    }:
+        _fail("source-untrusted", "the stable repository set does not match its Skill entries")
 
     repo_summaries: dict[str, Any] = {}
     for repository_id, repository in repositories.items():
@@ -595,6 +629,9 @@ def _load_stable_manifest(
             "license": license_name,
             "license_files": license_summary,
         }
+        if overlay_manifest:
+            repo_summaries[repository_id]["upstream_base_tag"] = repository["upstreamBaseTag"]
+            repo_summaries[repository_id]["synced_at"] = repository["syncedAt"]
 
     skills_root = stable_root / "skills"
     skill_summaries: dict[str, Any] = {}
@@ -625,15 +662,15 @@ def _load_stable_manifest(
             _fail("source-untrusted", f"a stable Skill source is not a regular directory for {name}")
         if not isinstance(tree_sha, str) or _HEX64.fullmatch(tree_sha) is None:
             _fail("source-untrusted", f"the stable tree digest is invalid for {name}")
-        actual = cache.state(source)["checksum"]
+        actual, _ = cache.scan(source, "skill")
         if actual != tree_sha:
             _fail(
                 "source-untrusted",
                 f"the stable Skill payload does not match its pinned digest for {name}",
             )
-        skill_md = source / "SKILL.md"
+        skill_md = source_skill_entry(source)
         md_info = _lstat(skill_md)
-        if md_info is None or not stat.S_ISREG(md_info.st_mode):
+        if md_info is None or _is_reparse(md_info) or not stat.S_ISREG(md_info.st_mode):
             _fail("source-untrusted", f"a stable Skill lacks a regular SKILL.md for {name}")
         if _frontmatter_name(skill_md) != name:
             _fail("source-untrusted", f"a stable Skill frontmatter does not match {name}")
@@ -645,6 +682,34 @@ def _load_stable_manifest(
             "repo": repository["url"],
             "source_subpath": source_subpath,
         }
+        if overlay_manifest:
+            skill_summaries[name]["upstream_tree_sha256"] = skill["upstreamTreeSha256"]
+            skill_summaries[name]["overlay_id"] = skill["overlayId"]
+
+    declared = set(skills)
+    mirror_names: set[str] = set()
+    mirror_info = _lstat(skills_root)
+    if mirror_info is not None:
+        if (
+            stat.S_ISLNK(mirror_info.st_mode)
+            or _is_reparse(mirror_info)
+            or not stat.S_ISDIR(mirror_info.st_mode)
+        ):
+            _fail("source-untrusted", "the stable skills mirror is not a regular directory")
+        for child in _list_children(skills_root):
+            try:
+                child_info = child.stat(follow_symlinks=False)
+            except OSError:
+                _fail("read-failed", "a stable mirror entry cannot be inspected")
+            if stat.S_ISLNK(child_info.st_mode) or _is_reparse(child_info):
+                _fail("unsafe-path", "a stable mirror entry is a link")
+            if stat.S_ISDIR(child_info.st_mode):
+                mirror_names.add(child.name)
+    if mirror_names != declared:
+        _fail(
+            "source-untrusted",
+            "the stable mirror directories do not match the catalog external set",
+        )
 
     return {
         "stable_set": stable_set,
@@ -744,7 +809,7 @@ def _build_baseline(
             if stat.S_ISREG(info.st_mode):
                 source_summary = {"path": relative, "sha256": _file_sha256(resolved)}
             else:
-                digest, files = cache.scan(resolved)
+                digest, files = cache.scan(resolved, "skill")
                 source_summary = {
                     "path": relative,
                     "tree_sha256": digest,
@@ -756,6 +821,7 @@ def _build_baseline(
                 "kind": kind,
                 "targetRole": entry["targetRole"],
                 "source": source_summary,
+                **_catalog_metadata(entry),
             }
         )
 
@@ -1371,15 +1437,17 @@ def _skill_resources(
                         overlay = notice_overlay(name, source, licenses, package_root / "assets/external-skills/notices")
                     except (OSError, RuntimeError) as exc:
                         _fail("source-untrusted", str(exc))
-                    checksum, files = _payload_scan(source, overlay)
+                    checksum, files = (
+                        _payload_scan(source, overlay, layout="skill") if overlay else cache.scan(source, "skill")
+                    )
                     sources = {key: path.relative_to(package_root).as_posix() for key, path in overlay.items()}
                     projected[name] = checksum, files, sources
                 checksum, desired_files, details["notice_sources"] = projected[name]
                 desired = {"type": "directory", "checksum": checksum}
             else:
                 source = _resolve_local_source(package_root, entry["source"], entry["id"])
-                desired = cache.state(source)
-                desired_files = cache.file_map(source)
+                checksum, desired_files = cache.scan(source, skill_layout(source, package_root))
+                desired = {"type": "directory", "checksum": checksum}
             source_state = cache.state(source)
 
             info = _lstat(target)
@@ -1639,7 +1707,9 @@ def build_inventory(
         # A completed retirement can leave both proved config spellings absent.
         # Keep its canonical decision in scope without inferring a new alias.
         observed = _scope_hosts(scope, completed_targets=completed_targets)
-        for host, declared in zip(validated["hosts"], observed, strict=True):
+        if len(validated["hosts"]) != len(observed):
+            _fail("invalid-scope", "observed hosts do not match the selected hosts")
+        for host, declared in zip(validated["hosts"], observed):
             target = declared["config"]
             if target in completed_targets:
                 selected_targets.add(target)

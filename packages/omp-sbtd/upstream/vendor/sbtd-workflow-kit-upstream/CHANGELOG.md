@@ -6,8 +6,78 @@ English · [简体中文](CHANGELOG.zh.md)
 
 The Chinese and English changelogs are kept consistent version by version and entry by entry, differing only in language; version numbers, dates, links, commit SHAs, and code identifiers stay identical. Unreleased content is maintained in sync in both files, and historical facts are not rewritten through translation.
 
+## v2.3.0 (Unreleased)
 
-## v2.2.0 (Unreleased)
+### Changed
+
+- Promote [v2.3.0-rc.3](https://github.com/KunoLu/640-skills/releases/tag/v2.3.0-rc.3) to stable and point the installation guides at `v2.3.0`. Relative to rc.3, only release documentation changes; the installer, runtime, and runtime contract release markers are unchanged. The runtime contract release remains `v2.3.0-rc.3`.
+- **Upgrading from v2.2.0:** the 15 retained external Skills are pinned to the `2026-12-11` baseline. The catalog contains 15 bundled and 15 external Skills, of which 9 bundled and 6 external (15 total) can route automatically. [Preview managed retirement](sbtd-workflow-onboard/REFERENCE.md#retired-skills) for `ui-ux-pro-max`, `ponytail`, `ponytail-review`, `ponytail-debt`, and the exact 14 `caveman`/`cavecrew` directories. `cleanup-legacy` removes only verified copies after explicit confirmation and private backup; the matching receipt enables rollback. `ponytail-audit` and `rtk` stay.
+- Antigravity App and the `agy` CLI are first-class Onboard targets. D6-A adds safe global rules placement for five hosts. Home Repo is manual-only: OMP `/skill:home <args>`, Codex `$home`, and Antigravity `/home`.
+- Runtime acceptance pins are `codex@0.177.4` and `omp@19.6.1`. OMP `19.6.1`, Codex `0.177.4`, and Antigravity CLI `agy 1.5.30` passed real-host checks within their recorded scope; no separate Antigravity App UI run. Claude Code and Kimi Code passed CI contracts and remain `pending-real-host-smoke`.
+
+### Fixed
+
+- Close the downstream tracking of [impeccable#1408](https://github.com/pbakaus/impeccable/issues/1408). The synced baseline includes upstream fixes for live-poll guidance, stale comments, and Svelte session reset scope. Upstream deliberately left the Windows `IMPECCABLE_DOWNLOAD_BASE` override unchanged; downloads remain checksum-verified.
+
+Under D4-A, adaptation and release of [KunoLu/sbtd-plugins](https://github.com/KunoLu/sbtd-plugins) proceed separately and do not block this GA. Source publication does not install, sync, upgrade, migrate, or clean up existing hosts. The rc.1–rc.3 sections below record cumulative changes.
+
+## v2.3.0-rc.3 (2026-12-15)
+
+This prerelease updated the two runtime acceptance pins and recorded multi-repository acceptance evidence. At publication, rc.3 was not marked Latest; `v2.2.0` remained the latest stable release. Claude Code and Kimi Code remained `pending-real-host-smoke` after passing CI contracts. Under D4-A, `sbtd-plugins` migration did not block `640-skills` GA. See the [candidate acceptance record](ai/tasks/v2.3.0-rc.3-stress-and-downstream/task.md) for host boundaries and release gates.
+
+The annotated tag object `ca337e76db0a4dbdc534fafb142bbacd22b4298c` points to `8dc83349cc8ec8004e6b9c6bbaf422d569e9570f`, which landed via [PR #249](https://github.com/KunoLu/640-skills/pull/249). Its [main push CI #49513899088](https://github.com/KunoLu/640-skills/actions/runs/49513899088) passed all 13/13 unaffected jobs. GitHub cancelled hosted [`macos-shards (1)` #152435419097](https://github.com/KunoLu/640-skills/actions/runs/49513899088/job/152435419097) after 15 minutes in the runner queue (`steps=0`), causing the dependent `macos-bash-installer` job to fail. On the same exact SHA, the isolated local macOS fallback ran `compileall`, `/bin/bash -n install.sh`, macOS shards 1 and 2, and `--verify-reports`; every step exited `0`, with 1,225 distinct tests and 0 failures.
+
+### Added
+
+- Record the T3.1 downstream preflight and migration checklist: four `omp-sbtd` projection or schema blockers and a comparison of 19 `dsh-sbtd` manuals (10 changed, 9 unchanged). No downstream migration ran.
+- Record T3.2 acceptance for the multi-repository golden path, visual inspection of real desktop and mobile PNGs, and multi-worktree lock contention. Disclose OMP, Codex, and AGY access limits and Orca's read-only inspection boundary.
+
+### Changed
+
+- Set the runtime acceptance gate to require both `codex@0.177.4` and `omp@19.6.1`. Both passed isolated read-only smoke and version replay; approval denial, MCP, failure, and interruption are outside that evidence. Prior smoke records remain in history.
+- Accept `--host-version` in the OMP import CLI. Verify the requested version against the session before opening the event store; imports without the flag retain their previous behavior.
+- Align the four top-level runtime contracts with `v2.3.0-rc.3` and rebuild the Dashboard for panel manifest `1.1.1`. Event and API schemas and the export operation release marker are unchanged.
+
+## v2.3.0-rc.2 (2026-12-15)
+
+This prerelease added Antigravity onboarding, five-host global rules, and the manual Home Repo Skill. It did not change runtime acceptance pins or automatically update existing hosts. Claude Code and Kimi Code passed CI contracts and remained `pending-real-host-smoke`. See the [candidate acceptance record](ai/tasks/v2.3.0-rc.2-release-acceptance/task.md) for verified host boundaries. The annotated tag object `b3cfd61cb0499be96d49b019a834b022401b3cd6` points to `b88ed3831ed199ff9fe1cf0cd495f92eb5e39e26`.
+
+### Added
+
+- Support Antigravity (`agy`) setup with an existing native configuration root, including App-only installs. Keep Skills in a single destination and report possible shadowing without writing MCP settings or installing the CLI through npm.
+- Preview global rule destinations for five hosts. Require a pre-existing native root, preserve unapproved custom rules, and support rollback from private multi-file receipts. Exempt explicitly managed `/home` workspaces from the single-repository federation ban without bypassing authorization.
+- Bundle `home` as a manual-only global Skill with read-only Git discovery, bound plan approval, and private team paths and handoffs. It is the fifteenth bundled Skill; the automatic pool remains 9 bundled plus 6 external.
+- Apply Option 1A + reserved `omp-command` to PRD v1.3 (SHA-256 `d1840859da731b6bc4a473c1839ad5a7785c6aa47d4818f706eccd3bc076df79`): OMP uses native `/skill:home <args>` to preserve quoting. Ship and write no Markdown wrapper; register no `omp-command`, and keep the reserved schema type.
+
+### Fixed
+
+- Under `--yes`, do not prompt for or implicitly approve cross-host sync. When prompting interactively, include missing rules on other hosts. Honor Skill directory overrides ahead of the selected platform's default. Reject unsafe paths or unreplayable rule permissions before writing.
+- In Home Repo, resume verified interrupted checkouts even after `.git` is in place. Do not enroll them by path or recreate their links before approved recovery. Recheck approval and Git ignore protection before publishing clones. Validate the original team origin against the manifest schema's locator rules without rewriting it.
+- Keep verified checkout recovery available through the final cleanup step. Remove read-only Git files from abandoned private staging on Windows, and accept `remote: null` for repositories without an origin in both Home scopes.
+- Keep explicit `--global-agents-path` checks within the selected rules scope without opening protected Gemini destinations.
+- Hide nested Skill entries in deployed Onboard packages, restore normal entry names for standalone installs, and remove stale nested entries on approved upgrades.
+- Run the shell installer's bootstrap on macOS system Python 3.9. Accept `antigravity` as a read-only Home `launch` alias for `agy`. Document the verified Codex and OMP access boundaries. On `agy 1.5.30`, `--sandbox` blocks terminal reads and writes to unregistered external paths, not access through built-in file tools in default or `--mode auto` sessions.
+
+## v2.3.0-rc.1 (2026-12-12)
+
+The prerelease's annotated tag object `bb4a1f01c3ccf24f37a2e2292cd13daa3a70a09f` points to `cf80e3a3e6ff13d33606922b89577c8c794a78c9`.
+
+### Changed
+
+- Pin 15 retained external Skills to upstream commits as of `2026-12-11`. Verify their pristine and distributed trees with replayable overlays, lock nine Skills to manual invocation, and add rendered evidence requirements to Impeccable.
+- Stop monitoring Caveman in ENTRYPOINT and the version-check automation. Keep RTK and `ponytail-audit`. Report retired `ponytail`, `ponytail-review`, `ponytail-debt`, `ui-ux-pro-max`, and the exact Caveman family as `retiredSkills`. Only confirmed `cleanup-legacy` removes a verified copy after backing it up in a private vault. The receipt supports rollback.
+- Allow Python bytecode in verified retired Skills without dropping it from backups or rollback. Preserve empty or user-populated cache directories and same-named custom Skills by blocking the batch; show how to relocate a custom copy and plan again.
+- Slim both Chinese AGENTS templates without changing their headings or safety gates. Remove retired skill routing and require a real PNG or screenshot for UI visual acceptance.
+- Keep all 14 bundled Skills and shorten six entry files by moving detail into references. Make Onboard, knowledge integration, Web UI generation, Maestro mobile E2E, and SEO/GEO manual-only; automatic routing remains 9 bundled plus 6 external Skills.
+- Require real PNG or captured frames for visual acceptance on critical Web and Mobile paths. Record the image path or why capture was blocked; DOM and source checks cannot replace image review.
+- Add a bounded `project-validation` runner: one short line on success; failure excerpts and a private full UTF-8/LF log on error. Keep native reports separate.
+
+### Fixed
+
+- Fix Onboard and upgrade probes for OMP `19.4.11+`: missing native extension switches inherit; non-empty `disabledExtensions` add to prior disables; explicit `disabledExtensions: []` resets them; `enabledExtensions` can re-enable selected extensions. Each native switch must be a flat list of non-blank strings. Static discovery refuses dynamic or unsupported extension settings rather than guessing which providers are active. ([#241](https://github.com/KunoLu/640-skills/pull/241), `T1.5b`)
+
+
+## v2.2.0 (2026-12-11)
 
 ### Changed
 

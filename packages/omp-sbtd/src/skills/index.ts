@@ -13,6 +13,7 @@ export const packagedSkillsRoot = join(pluginRoot, "skills");
 const retainedBundledSkillNames = [
   "sbtd-workflow-onboard",
   "sbtd-task",
+  "home",
 ] as const;
 
 const bookGateBySkill: Readonly<Record<string, BookGateId>> = {

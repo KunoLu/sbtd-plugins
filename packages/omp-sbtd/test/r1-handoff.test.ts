@@ -29,15 +29,15 @@ afterEach(async () => {
 });
 
 // These are delivery-input checks, not a simulated Agent dialogue or tracker run.
-describe("Feature: v2.2.0 技能交接输入经既有 Kit / Onboard 消费接口交付", () => {
-  it("Scenario: v2.2.0 的来源、reference 和目标 role 保持一致", async () => {
+describe("Feature: v2.3.0 技能交接输入经既有 Kit / Onboard 消费接口交付", () => {
+  it("Scenario: v2.3.0 的来源、reference 和目标 role 保持一致", async () => {
     const profile = {
       vocabularyReference: "GLOSSARY-FORMAT.md",
       absentReference: "CONTEXT-FORMAT.md",
       grillingSha256:
-        "a146842ed93ca43d833550fa9adf02e58cb63c83fea9d4b4522995b82242d4e2",
+        "f0596f6b01bf15857a2f237f1243cb70e38663d6bf44f13955c83fb0263ca5bb",
       ticketsSha256:
-        "56ec23c5b2782785d4e65bff9e315b6d3aeb4ef977c174a219e99489fada1995",
+        "6cd757365d618c2aa1bf7196cf64da359522b7de2f54ac43574d73745ab02f95",
     };
     const root = await mkdtemp(join(tmpdir(), "kpi-r1-handoff-"));
     temporaryRoots.push(root);
@@ -53,7 +53,7 @@ describe("Feature: v2.2.0 技能交接输入经既有 Kit / Onboard 消费接口
       generated.manifest.projection.generatedSha256,
     );
     expect(loaded.provenance.resolvedRevision).toBe(
-      "170dc77a44b4064defbe1d220d65bec926960d26",
+      "29c001ada4f97d0bdc90dbbc6824543b325efd49",
     );
     expect(loaded.kit.templates.global).toBe(
       await readFile(

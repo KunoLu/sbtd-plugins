@@ -1,12 +1,14 @@
 {
   "schemaVersion": 1,
-  "stableSet": "2026-11-11.1",
-  "promotedAt": "2026-11-12",
+  "stableSet": "2026-12-11.1",
+  "promotedAt": "2026-12-11",
   "repositories": {
     "mattpocock-skills": {
       "url": "https://github.com/mattpocock/skills.git",
-      "revision": "4ae2317ddb22b046e26455e4f9c9b3aaaf62212d",
+      "revision": "de544d8daf3a6da0c6e55fee8b0c136bef0b1b8e",
       "license": "MIT",
+      "upstreamBaseTag": "v1.3.2",
+      "syncedAt": "2026-12-11",
       "licenseFiles": [
         {
           "source": "LICENSE",
@@ -14,21 +16,42 @@
         }
       ]
     },
-    "ui-ux-pro-max-skill": {
-      "url": "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill.git",
-      "revision": "6ae86f61f520d6ca229d2f40e070410638c908c5",
-      "license": "MIT",
+    "impeccable": {
+      "url": "https://github.com/pbakaus/impeccable.git",
+      "revision": "bc91dceb9443dfa14e8c2f4b1e50cfeb30a8d382",
+      "license": "Apache-2.0",
+      "upstreamBaseTag": "skill-v4.13.8",
+      "syncedAt": "2026-12-11",
       "licenseFiles": [
         {
           "source": "LICENSE",
-          "stablePath": "licenses/ui-ux-pro-max-skill-LICENSE"
+          "stablePath": "licenses/impeccable-LICENSE"
+        },
+        {
+          "source": "NOTICE.md",
+          "stablePath": "licenses/impeccable-NOTICE.md"
+        }
+      ]
+    },
+    "shadcn-ui": {
+      "url": "https://github.com/shadcn-ui/ui.git",
+      "revision": "c666d3cf934de461faf5ebfb24717cf06ab3bbd5",
+      "license": "MIT",
+      "upstreamBaseTag": "shadcn@4.24.1",
+      "syncedAt": "2026-12-11",
+      "licenseFiles": [
+        {
+          "source": "LICENSE.md",
+          "stablePath": "licenses/shadcn-ui-LICENSE.md"
         }
       ]
     },
     "ponytail": {
       "url": "https://github.com/DietrichGebert/ponytail.git",
-      "revision": "96608e078b2d5ea607c5c3b8b5a54d1c1fba6846",
+      "revision": "14f133a35df6c6e629faaec19135c0aa79d05665",
       "license": "MIT",
+      "upstreamBaseTag": "v5.3.3",
+      "syncedAt": "2026-12-11",
       "licenseFiles": [
         {
           "source": "LICENSE",
@@ -42,97 +65,113 @@
       "repository": "mattpocock-skills",
       "sourceSubpath": "skills/engineering/diagnosing-bugs",
       "stablePath": "skills/diagnosing-bugs",
-      "treeSha256": "d4e28933e6a142aebfb6923e97a38988dde07e43fc32c679398f1af4ca0fc3c7"
+      "treeSha256": "c6aad93451994c956dc4faca593b5ad4852e350e05c94e792c5c1f33d1d15972",
+      "upstreamTreeSha256": "d4e28933e6a142aebfb6923e97a38988dde07e43fc32c679398f1af4ca0fc3c7",
+      "overlayId": "diagnosing-bugs.v1"
     },
     "tdd": {
       "repository": "mattpocock-skills",
       "sourceSubpath": "skills/engineering/tdd",
       "stablePath": "skills/tdd",
-      "treeSha256": "bb489703746482dfa35d42352e71c582a600cc1d263bd912c8cd3f3bbaf95358"
+      "treeSha256": "965fe6c1d497acf7c5bdfbf295750911e8b76d35cb940177d067de905d572fba",
+      "upstreamTreeSha256": "bb489703746482dfa35d42352e71c582a600cc1d263bd912c8cd3f3bbaf95358",
+      "overlayId": "tdd.v1"
     },
     "grill-me": {
       "repository": "mattpocock-skills",
       "sourceSubpath": "skills/productivity/grill-me",
       "stablePath": "skills/grill-me",
-      "treeSha256": "1d7b1f48eb68647a94058d75d80902c351adb013a93bdb98c1218fffb2896bc3"
+      "treeSha256": "4e7ecff1168bbfea9224fe8e5d5c8eef0436362075a8a27cf064b70f0440f6e5",
+      "upstreamTreeSha256": "1d7b1f48eb68647a94058d75d80902c351adb013a93bdb98c1218fffb2896bc3",
+      "overlayId": "grill-me.v1"
     },
     "grill-with-docs": {
       "repository": "mattpocock-skills",
       "sourceSubpath": "skills/engineering/grill-with-docs",
       "stablePath": "skills/grill-with-docs",
-      "treeSha256": "04ba6a6139df57e6a011eb79311212fa5f3dc47ec6177845d1defea19c68bb60"
+      "treeSha256": "679f0691b760a97f6bd369bf3f6676199b78c2c2d2dbe9c7e26c1324be74a1fb",
+      "upstreamTreeSha256": "04ba6a6139df57e6a011eb79311212fa5f3dc47ec6177845d1defea19c68bb60",
+      "overlayId": "grill-with-docs.v1"
     },
     "grilling": {
       "repository": "mattpocock-skills",
       "sourceSubpath": "skills/productivity/grilling",
       "stablePath": "skills/grilling",
-      "treeSha256": "3a7559839f45dfa4491f045d56647148c2b90f0e5ce0b5355301ef0e6d1bc428"
+      "treeSha256": "3b0a2e8299606f028283f3a701854ebf0d925b9d58984aa7dab5a1d40458af56",
+      "upstreamTreeSha256": "693e30fe438876c09a3fbba09701b3b6dc62aed6a0c8b65661ef6aef60c0a3ef",
+      "overlayId": "grilling.v1"
     },
     "domain-modeling": {
       "repository": "mattpocock-skills",
       "sourceSubpath": "skills/engineering/domain-modeling",
       "stablePath": "skills/domain-modeling",
-      "treeSha256": "c0bd13ce078a3c8eb5507fc9067165dad89b10f11b33b26e29a5c62f9c840bd2"
+      "treeSha256": "b753bd7880c6dc68a9e67577fdb4d90b88d88df08b2ce915b0171fb9e4d1daf9",
+      "upstreamTreeSha256": "bd0b035f3da9ef89e36a69ccf8e6421b8aab7d5c55b8a2aec37805c6161a27aa",
+      "overlayId": "domain-modeling.v1"
     },
     "codebase-design": {
       "repository": "mattpocock-skills",
       "sourceSubpath": "skills/engineering/codebase-design",
       "stablePath": "skills/codebase-design",
-      "treeSha256": "5c0afe7f4a973e359b43b3b0fe56ec5bc64d7e09e3b709f9c539324c66a51760"
+      "treeSha256": "b9703215f35f6132582764f0114a569af9aeaee439e17be5966dc18a35e75693",
+      "upstreamTreeSha256": "5c0afe7f4a973e359b43b3b0fe56ec5bc64d7e09e3b709f9c539324c66a51760",
+      "overlayId": "codebase-design.v1"
     },
     "handoff": {
       "repository": "mattpocock-skills",
       "sourceSubpath": "skills/productivity/handoff",
       "stablePath": "skills/handoff",
-      "treeSha256": "e944968db81fc9b7c7baa3757431e7d54289bf5661150a962591e23916f5c60d"
+      "treeSha256": "4afbfc883da8fd0ac2092c2e4e7bc111b0f7f893f2b06c7eb9886b859e9b5cac",
+      "upstreamTreeSha256": "f4393e32d056af72b0f93d0ba37168617a99df2109430f87abfb60c68b1f9ef8",
+      "overlayId": "handoff.v1"
     },
     "writing-for-agents": {
       "repository": "mattpocock-skills",
       "sourceSubpath": "skills/productivity/writing-for-agents",
       "stablePath": "skills/writing-for-agents",
-      "treeSha256": "4ea87a30fea2e91ac4a24fb3f0aa2a2ba3bc5273634fb573cfdb254781f34713"
+      "treeSha256": "d8b16f721bacbab3f94b0c9dc8cc946cb40541bb5910215602e856f5d8d98fce",
+      "upstreamTreeSha256": "4ea87a30fea2e91ac4a24fb3f0aa2a2ba3bc5273634fb573cfdb254781f34713",
+      "overlayId": "writing-for-agents.v1"
     },
     "to-spec": {
       "repository": "mattpocock-skills",
       "sourceSubpath": "skills/engineering/to-spec",
       "stablePath": "skills/to-spec",
-      "treeSha256": "b913e4b0bdffff43ea38fc6874d238663039eb8ab73755fc300a541df877d1a9"
+      "treeSha256": "8f5e333a6d2a5ccb3e1001a57eb32d23b65bd2d422903ad7a10942cc21d43d91",
+      "upstreamTreeSha256": "b913e4b0bdffff43ea38fc6874d238663039eb8ab73755fc300a541df877d1a9",
+      "overlayId": "to-spec.v1"
     },
     "to-tickets": {
       "repository": "mattpocock-skills",
       "sourceSubpath": "skills/engineering/to-tickets",
       "stablePath": "skills/to-tickets",
-      "treeSha256": "98422855972ffb35bf33ce3eee1c1255f58e81cf801d6d3fc0185bb8e0351839"
+      "treeSha256": "19fc429117ea3a13c6c97024ff7b7fc961828ed714d9b0fea66daac7ef3c471c",
+      "upstreamTreeSha256": "51b47f12355703718b01d40f0c9ffa04d2dc471a967f8da8056bcd5cbae79ee4",
+      "overlayId": "to-tickets.v1"
     },
-    "ui-ux-pro-max": {
-      "repository": "ui-ux-pro-max-skill",
-      "sourceSubpath": ".claude/skills/ui-ux-pro-max",
-      "stablePath": "skills/ui-ux-pro-max",
-      "treeSha256": "061d8392057f534c54cca2544e6d0274340db578d727d0f940f0f7d28555895b"
+    "impeccable": {
+      "repository": "impeccable",
+      "sourceSubpath": "plugin/skills/impeccable",
+      "stablePath": "skills/impeccable",
+      "treeSha256": "fd17e97b3be89640c6ec9775ba7d9d8aa326d5b5f84f9797c687eeefa07a012d",
+      "upstreamTreeSha256": "db8f041fdf37fd521229b386bc43ef217aac5a53db5b8fada5fa1f5cf00b695c",
+      "overlayId": "impeccable.v1"
     },
-    "ponytail": {
-      "repository": "ponytail",
-      "sourceSubpath": "skills/ponytail",
-      "stablePath": "skills/ponytail",
-      "treeSha256": "0bad474975ff44dbcafb3b3f078c48186722ae19d587b05bca3096ca83b8d062"
-    },
-    "ponytail-review": {
-      "repository": "ponytail",
-      "sourceSubpath": "skills/ponytail-review",
-      "stablePath": "skills/ponytail-review",
-      "treeSha256": "1b908dce7bf348c77530462ad51d75d0d2761b10b4de910dc0d8743e6e8ae5c5"
+    "shadcn": {
+      "repository": "shadcn-ui",
+      "sourceSubpath": "skills/shadcn",
+      "stablePath": "skills/shadcn",
+      "treeSha256": "b90d9c714f9ae04fafb3f62dbfb5698491185b0a27b1aba8410984e424a07df1",
+      "upstreamTreeSha256": "fa2948b57a56cca2931df21d0b3d3498bb42e68afa1b3d55d6df8e7710f99023",
+      "overlayId": "shadcn.v1"
     },
     "ponytail-audit": {
       "repository": "ponytail",
       "sourceSubpath": "skills/ponytail-audit",
       "stablePath": "skills/ponytail-audit",
-      "treeSha256": "a01e898a4683081ffd344fbdf012a079600ca6e55abc6ab57f4b0fff355e9cd3"
-    },
-    "ponytail-debt": {
-      "repository": "ponytail",
-      "sourceSubpath": "skills/ponytail-debt",
-      "stablePath": "skills/ponytail-debt",
-      "treeSha256": "cf0269d6176c3591c5fa5d39b38e5ebfac88b8ed1a3a449cf33c190772f24ae8"
+      "treeSha256": "841124c996bada9982fe01e116f9c9283ac16713304ac85093b343e6d2e4b223",
+      "upstreamTreeSha256": "a01e898a4683081ffd344fbdf012a079600ca6e55abc6ab57f4b0fff355e9cd3",
+      "overlayId": "ponytail-audit.v1"
     }
   }
 }

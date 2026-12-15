@@ -22,6 +22,143 @@ from sbtd_migration_files import require_private_directory
 
 
 class UpgradeCliTests(unittest.TestCase):
+    def test_home_upgrade_backs_up_and_restores_an_approved_existing_skill(self):
+        import sbtd_upgrade
+
+        from tests.retirement_fixture import retirement_fixture_root
+
+        with tempfile.TemporaryDirectory() as temporary:
+            base = retirement_fixture_root(temporary)
+            skills = base / "skills"
+            target = skills / "home"
+            target.mkdir(parents=True)
+            original = b"---\nname: home\n---\nOperator Home skill\n"
+            (target / "SKILL.md").write_bytes(original)
+            (target / "notes.txt").write_bytes(b"original notes")
+            vault = require_private_directory(base / "vault", create=True)
+            scope = {"schema_version": 1, "skills_roots": [str(skills)]}
+            preview = sbtd_upgrade.plan_upgrade(scope, vault)
+            resources = preview["payload"]["resources"]
+            self.assertIn(str(target), {row["target"] for row in resources})
+            self.assertEqual((target / "SKILL.md").read_bytes(), original)
+            scope["decisions"] = {
+                row["target"]: "replace" if row["target"] == str(target) else "preserve"
+                for row in resources
+            }
+            plan = sbtd_upgrade.plan_upgrade(scope, vault)
+            receipt = sbtd_upgrade.apply_upgrade(plan, confirmed=plan["plan_id"])
+            self.assertEqual(receipt["status"], "complete")
+            self.assertTrue(Path(receipt["receipt_path"]).is_file())
+            row = next(row for row in receipt["payload"]["resources"] if row["target"] == str(target))
+            self.assertTrue(row["backup_ref"])
+            source = CLI.parents[1] / "templates/skills/home"
+            for path in ("SKILL.md", "agents/openai.yaml", "references/manifest.schema.json"):
+                self.assertEqual((target / path).read_bytes(), (source / path).read_bytes())
+            recovery = sbtd_upgrade.plan_recovery(plan, receipt)
+            restored = sbtd_upgrade.apply_recovery(recovery, confirmed=recovery["recovery_id"])
+            self.assertEqual(restored["status"], "complete")
+            self.assertEqual({p.name: p.read_bytes() for p in target.iterdir()}, {
+                "SKILL.md": original, "notes.txt": b"original notes",
+            })
+
+    def test_package_upgrade_removes_every_legacy_nested_entry_and_recovers_original(self):
+        import sbtd_upgrade
+
+        from tests.retirement_fixture import retirement_fixture_root
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = retirement_fixture_root(temporary)
+            package = CLI.parents[1]
+            target = root / "skills/sbtd-workflow-onboard"
+            shutil.copytree(package, target)
+            orphan = target / "retired/removed/SKILL.md"
+            orphan.parent.mkdir(parents=True)
+            orphan.write_bytes(b"old nested entry")
+            vault = require_private_directory(root / "vault", create=True)
+            scope = {"schema_version": 1, "skills_roots": [str(target.parent)]}
+            preview = sbtd_upgrade.plan_upgrade(scope, vault)
+            scope["decisions"] = {
+                row["target"]: "replace" if row["target"] == str(target) else "preserve"
+                for row in preview["payload"]["resources"]
+            }
+            plan = sbtd_upgrade.plan_upgrade(scope, vault)
+            receipt = sbtd_upgrade.apply_upgrade(plan, confirmed=plan["plan_id"])
+            self.assertEqual(receipt["status"], "complete", receipt)
+            self.assertEqual(list(target.rglob("SKILL.md")), [target / "SKILL.md"])
+            self.assertEqual(
+                (target / "templates/skills/home/SKILL.md.sbtd-template").read_bytes(),
+                (package / "templates/skills/home/SKILL.md").read_bytes(),
+            )
+            self.assertFalse(orphan.parent.exists())
+            recovery = sbtd_upgrade.plan_recovery(plan, receipt)
+            restored = sbtd_upgrade.apply_recovery(recovery, confirmed=recovery["recovery_id"])
+            self.assertEqual(restored["status"], "complete", restored)
+            self.assertEqual(orphan.read_bytes(), b"old nested entry")
+
+    def test_upgrade_reports_retired_skills_without_selecting_them_for_writes(self):
+        import jsonschema
+
+        from tests.retirement_fixture import retirement_fixture_root
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = retirement_fixture_root(directory)
+            skills = root / "skills"
+            fixture = (
+                ROOT / "tests/fixtures/retired-skill-trees/caveman-evidence-review"
+            )
+            retired = skills / fixture.name
+            shutil.copytree(fixture, retired)
+            scope = root / "scope.json"
+            scope.write_text(
+                json.dumps({"schema_version": 1, "skills_roots": [str(skills)]}),
+                encoding="utf-8",
+            )
+            vault = require_private_directory(root / "vault", create=True)
+            plan_path = vault / "plan.json"
+            command = [sys.executable, "-B", str(CLI), "upgrade", "--json"]
+            planned = subprocess.run(
+                command
+                + [
+                    "--phase",
+                    "plan",
+                    "--scope",
+                    str(scope),
+                    "--backup-root",
+                    str(vault),
+                    "--output",
+                    str(plan_path),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(planned.returncode, 0, planned.stdout + planned.stderr)
+            preview = json.loads(planned.stdout)
+            self.assertEqual(
+                [row["path"] for row in preview["retiredSkills"]["candidates"]],
+                [str(retired)],
+            )
+            self.assertNotIn(
+                str(retired),
+                {row["target"] for row in preview["plan"]["payload"]["resources"]},
+            )
+            verified = subprocess.run(
+                command + ["--phase", "verify", "--plan", str(plan_path)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(verified.returncode, 2, verified.stdout + verified.stderr)
+            reporting = json.loads(verified.stdout)
+            schema = json.loads(
+                (CLI.parent.parent / "upgrade.schema.json").read_bytes()
+            )
+            jsonschema.validate(reporting, schema)
+            self.assertEqual(reporting["retiredSkills"], preview["retiredSkills"])
+            self.assertEqual(
+                (retired / "SKILL.md").read_bytes(), (fixture / "SKILL.md").read_bytes()
+            )
+
     @unittest.skipUnless(os.name == "posix", "isolated POSIX user-site fixture")
     def test_plan_rejects_dependencies_unavailable_to_isolated_executor(self):
         """U32: parent-only imports cannot authorize plan or apply."""
@@ -647,6 +784,8 @@ class UpgradeCliTests(unittest.TestCase):
             for payload_file in source.rglob("*"):
                 if payload_file.is_file():
                     relative = payload_file.relative_to(source)
+                    if source == package and relative.name == "SKILL.md" and len(relative.parts) > 1:
+                        relative = relative.with_name("SKILL.md.sbtd-template")
                     self.assertEqual(
                         (target_path / relative).read_bytes(),
                         payload_file.read_bytes(),

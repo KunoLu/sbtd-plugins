@@ -2,7 +2,8 @@
   "schemaVersion": 1,
   "sourceId": "sbtd-workflow-kit-upstream",
   "canonicalSourceUri": "https://github.com/KunoLu/640-skills",
-  "resolvedRevision": "170dc77a44b4064defbe1d220d65bec926960d26",
-  "sourceTreeSha256": "22b578ab39e0e72b07460e86c70f2ce948e573ee61f0621f8b58fd9d1016b932",
-  "transformVersion": "p0-v4"
+  "resolvedRevision": "29c001ada4f97d0bdc90dbbc6824543b325efd49",
+  "sourceTag": "v2.3.0",
+  "sourceTreeSha256": "52fabe77f3b82ecc4c343f5958de4b8aa887b79292397aab05f92c826cd0820a",
+  "transformVersion": "p0-v5"
 }

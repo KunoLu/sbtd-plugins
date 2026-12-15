@@ -546,7 +546,7 @@ describe("Feature: SBTD 控制引导", () => {
         "Kit Source: sbtd-workflow-kit-upstream",
       );
       expect(notices.at(-1)).toContain(
-        "Kit Revision: 170dc77a44b4064defbe1d220d65bec926960d26",
+        "Kit Revision: 29c001ada4f97d0bdc90dbbc6824543b325efd49",
       );
       expect(notices.at(-1)).toMatch(/Kit Manifest Digest: [0-9a-f]{64}/);
       expect(notices.at(-1)).toMatch(
@@ -2013,7 +2013,7 @@ describe("Feature: SBTD 控制引导", () => {
       expect(payload.pythonOnboard).toBeUndefined();
       expect(payload.sourceId).toBe("sbtd-workflow-kit-upstream");
       expect(payload.canonicalRevision).toBe(
-        "170dc77a44b4064defbe1d220d65bec926960d26",
+        "29c001ada4f97d0bdc90dbbc6824543b325efd49",
       );
       expect(payload.canonicalManifestSha256).toMatch(/^[0-9a-f]{64}$/);
       expect(payload.projectionSha256).toMatch(/^[0-9a-f]{64}$/);
@@ -2227,6 +2227,51 @@ describe("Feature: SBTD 控制引导", () => {
       else process.env.PI_CODING_AGENT_DIR = previousAgentDirectory;
       await rm(root, { force: true, recursive: true });
       await rm(agentDirectory, { force: true, recursive: true });
+    }
+  });
+
+  it.each([
+    { skills: ["impeccable", "shadcn"], status: "installed" },
+    { skills: ["shadcn"], status: "missing" },
+    { skills: ["impeccable"], status: "missing" },
+  ])("Scenario: UI 能力需要两项已安装技能 ($skills)", async ({
+    skills,
+    status,
+  }) => {
+    const root = await mkdtemp(resolve(tmpdir(), "kpi-doctor-ui-"));
+    const skillsDirectory = resolve(root, "skills");
+    const notices: string[] = [];
+    let command: (args: string, ctx: unknown) => Promise<void>;
+    try {
+      vi.stubEnv("PI_CODING_AGENT_DIR", resolve(root, "agent"));
+      vi.stubEnv("AGENT_SKILLS_DIR", skillsDirectory);
+      for (const name of skills) {
+        const directory = resolve(skillsDirectory, name);
+        await mkdir(directory, { recursive: true });
+        await writeFile(
+          resolve(directory, "SKILL.md"),
+          `---\nname: ${name}\n---\n`,
+        );
+      }
+      extension({
+        ...hostContract,
+        registerCommand(_name: string, options: { handler: typeof command }) {
+          command = options.handler;
+        },
+        on() {},
+        appendEntry() {},
+      } as never);
+      await command("doctor", {
+        cwd: root,
+        ui: { notify: (message: string) => notices.push(message) },
+        sessionManager: { getBranch: () => [] },
+      });
+      expect(notices.join("\n")).toContain(
+        `Tool Evidence ui: installation=${status} `,
+      );
+    } finally {
+      vi.unstubAllEnvs();
+      await rm(root, { recursive: true, force: true });
     }
   });
 

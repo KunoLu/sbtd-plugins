@@ -29,6 +29,7 @@ from onboard_contracts import (
     ContractError,
     canonical_json_bytes,
     load_document,
+    published_copy_state,
     seal_document,
     validate_declared_bindings,
 )
@@ -81,13 +82,19 @@ class _Batch:
         self.vault = base / "vault"
         self.evidence = self.codex if evidence_in_codex else base / "evidence"
         private_dirs = (self.home, self.vault, self.evidence)
+        if self.codex != self.evidence:
+            private_dirs = (*private_dirs, self.codex)
+        self.omp_agent = self.home / ".omp" / "agent"
         if os.name == "nt":
             with _windows_private_creation() as (attributes, _):
                 for path in private_dirs:
                     _windows_create_private_directory(path, attributes)
+                _windows_create_private_directory(self.home / ".omp", attributes)
+                _windows_create_private_directory(self.omp_agent, attributes)
         else:
             for path in private_dirs:
                 path.mkdir(mode=0o700)
+            self.omp_agent.mkdir(parents=True, mode=0o700)
         self.environment = _isolated_home(
             self.home, self.codex, self.home / ".agent/skills"
         )
@@ -743,18 +750,26 @@ class Rc3DeployCutoverTests(unittest.TestCase):
             self._assert_smoke_preflight_refusal(base, python, "version-conflict")
 
     def test_current_runtime_fingerprint_binds_smoke_and_observer_inputs(self):
-        from shutil import copytree, ignore_patterns
+        from sbtd_migration import (
+            _CURRENT_RUNTIME_FILES,
+            _HISTORICAL_RUNTIME_FILES,
+            _PACKAGE,
+            _runtime_versions_at,
+        )
 
-        from sbtd_migration import _PACKAGE, _runtime_versions_at
+        self.assertIn("scripts/sbtd_skill_layout.py", _CURRENT_RUNTIME_FILES)
+        self.assertNotIn("scripts/sbtd_skill_layout.py", _HISTORICAL_RUNTIME_FILES)
+        self.assertIn("scripts/sbtd_graft_deployment.py", _HISTORICAL_RUNTIME_FILES)
 
         with tempfile.TemporaryDirectory() as directory:
             package = Path(directory).resolve() / "package"
-            copytree(_PACKAGE, package, ignore=ignore_patterns("__pycache__", "*.pyc", ".DS_Store"))
+            shutil.copytree(_PACKAGE, package, ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".DS_Store"))
             original = _runtime_versions_at(package, cleanup_upgrade=True)
             for relative in (
                 "templates/project/.gitignore",
                 "scripts/sbtd_language_tooling.py",
                 "scripts/sbtd_upgrade_hosts.py",
+                "scripts/sbtd_skill_layout.py",
             ):
                 with self.subTest(relative=relative):
                     source = package / relative
@@ -1419,19 +1434,23 @@ class Rc3DeployCutoverTests(unittest.TestCase):
             self.assertEqual({path: snapshot(path) for path in before}, before)
 
     def test_all_failed_smokes_keep_deployment_ledger_unless_inputs_changed(self):
-        from onboard import GLOBAL_AGENTS_TEMPLATE, PROJECT_AGENTS_TEMPLATE
+        from onboard import PROJECT_AGENTS_TEMPLATE, SKILL_SOURCES
+
         from tests.test_sbtd_followup_batch import _focused_installation_templates
 
         _focused_installation_templates(self)
+        skill_name = "sbtd-task"
         for change in ("retained-tree", "ignore", "missing-rules", "no-touch", "manifest", "apply"):
             with self.subTest(change=change), tempfile.TemporaryDirectory() as directory:
                 batch = _Batch(Path(directory).resolve())
                 if change == "no-touch":
                     _align_existing_agents(batch.root, PROJECT_AGENTS_TEMPLATE.read_bytes())
-                shared = batch.codex / "AGENTS.md"
-                shared.parent.mkdir(exist_ok=True)
-                shared.write_bytes(GLOBAL_AGENTS_TEMPLATE.read_bytes())
-                original = snapshot(shared)
+                # Matching global rules are a no-write and keep no backup.
+                # An existing canonical skill directory is still replaced behind one.
+                skill = batch.home / ".agent" / "skills" / skill_name
+                skill.parent.mkdir(parents=True, mode=0o700)
+                shutil.copytree(SKILL_SOURCES[skill_name], skill)
+                original = snapshot(skill)
                 output = batch.evidence / "deployment.json"
                 with mock.patch.dict(os.environ, batch.environment):
                     manifest = batch.plan(deployment_mode="init", deployment_platform="codex")
@@ -1471,9 +1490,9 @@ class Rc3DeployCutoverTests(unittest.TestCase):
                 self.assertEqual((project["status"], project["report_refs"]), ("failed", []))
                 ledger = _result_index(saved)
                 self.assertEqual(ledger, {row["resource_id"]: row for row in deployed["operationResults"]})
-                operation, = [op for op in manifest["payload"]["shared_operations"] if op["target"] == str(shared)]
+                operation, = [op for op in manifest["payload"]["shared_operations"] if op["target"] == str(skill)]
                 row = ledger[operation["resource_id"]]
-                self.assertEqual((row["before"], row["after"]), (original, snapshot(shared)))
+                self.assertEqual((row["before"], row["after"]), (original, snapshot(skill)))
                 self.assertEqual(snapshot(Path(row["backup_ref"]["path"])), original)
 
     def test_partial_deployment_keeps_independent_success_without_waiving_shared_checks(self):
@@ -1658,7 +1677,6 @@ class Rc3DeployCutoverTests(unittest.TestCase):
                 }
                 if successor:
                     shared = batch.codex / "AGENTS.md"
-                    shared.parent.mkdir()
                     shared.write_bytes(b"# Synthetic shared routing\n")
                     targets["shared"] = ("codex-global", shared)
                 approval = batch.vault / "routing-approvals.json"
@@ -2029,9 +2047,15 @@ class Rc3DeployCutoverTests(unittest.TestCase):
                     changed = predecessor.read_bytes() + b"\n"
                     self.assertFalse(target.exists())
 
-                    def drift_after_stage(source, *args):
+                    def drift_after_stage(
+                        source, *args, stage=stage, target_parent=target.parent, source_path=source_path,
+                        predecessor=predecessor, changed=changed,
+                    ):
                         staged = stage(source, *args)
-                        if source == source_path and args[-1] == target.parent:
+                        if args[-1] == target_parent and (
+                            source == source_path
+                            or source.parent.name.startswith(".sbtd-skill-projection-")
+                        ):
                             predecessor.write_bytes(changed)
                         return staged
 
@@ -2273,10 +2297,10 @@ class Rc3DeployCutoverTests(unittest.TestCase):
             (older / relative).parent.mkdir(parents=True)
             (older / relative).write_bytes(b"# inert historical launcher fixture\n")
 
-            def earlier_catalog(roots, *, omp_agents_target=None):
+            def earlier_catalog(roots, *, platform="codex", omp_agents_target=None):
                 return [
                     replace(item, source=older) if item.target.name == "sbtd-workflow-onboard" else item
-                    for item in _installation_templates(roots, omp_agents_target=omp_agents_target)
+                    for item in _installation_templates(roots, platform=platform)
                 ]
 
             with mock.patch("sbtd_deployment._installation_templates", side_effect=earlier_catalog):
@@ -2363,7 +2387,10 @@ class Rc3DeployCutoverTests(unittest.TestCase):
 
             def register_during_staging(source, state, parent):
                 stage = _stage_tree(source, state, parent)
-                if source == Path(replacement["change"]["source_ref"]["path"]) and parent == launcher.parents[2]:
+                if parent == launcher.parents[2] and (
+                    source == Path(replacement["change"]["source_ref"]["path"])
+                    or source.parent.name.startswith(".sbtd-skill-projection-")
+                ):
                     config.write_bytes(registration)
                 return stage
 
@@ -2429,10 +2456,10 @@ class Rc3DeployCutoverTests(unittest.TestCase):
                 old_entry.parent.mkdir(parents=True)
                 old_entry.write_bytes(b"# inert historical fixture\n")
 
-                def earlier_catalog(roots, *, omp_agents_target=None):
+                def earlier_catalog(roots, *, platform="codex", omp_agents_target=None):
                     return [
                         replace(item, source=earlier) if item.target.name == "sbtd-workflow-onboard" else item
-                        for item in catalog(roots, omp_agents_target=omp_agents_target)
+                        for item in catalog(roots, platform=platform)
                     ]
 
                 with mock.patch("sbtd_deployment._installation_templates", side_effect=earlier_catalog):
@@ -2472,7 +2499,7 @@ class Rc3DeployCutoverTests(unittest.TestCase):
                 row = next(row for row in result["operationResults"] if row["resource_id"] == replacement["resource_id"])
                 if label == "disjoint":
                     self.assertEqual((code, result["status"]), (0, "succeeded"), result)
-                    self.assertEqual(snapshot(target), replacement["change"]["source_ref"]["state"])
+                    self.assertEqual(snapshot(target), published_copy_state(replacement["change"]))
                     self.assertFalse(launcher.exists())
                     self.assertTrue(output.is_file())
                     assert_proof_intact(self, proof)
@@ -2533,10 +2560,10 @@ class Rc3DeployCutoverTests(unittest.TestCase):
                 (candidate / "candidate.txt").write_bytes(b"fixture replacement\n")
                 package = earlier
 
-                def select_fixture_package(roots, *, omp_agents_target=None):
+                def select_fixture_package(roots, *, platform="codex", omp_agents_target=None):
                     return [
                         replace(item, source=package) if item.target == target else item
-                        for item in catalog(roots, omp_agents_target=omp_agents_target)
+                        for item in catalog(roots, platform=platform)
                     ]
 
                 with mock.patch.object(deployment, "_installation_templates", new=select_fixture_package):
