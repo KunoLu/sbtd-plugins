@@ -95,6 +95,16 @@ Feature: P0 一致性研究与不可变证据
       When RPC 结束时宿主访问隔离 Provider 或子进程继续占用 RPC 管道
       Then 兼容性结果阻断，不把宿主退出码 0 当成 RPC 清理完成
 
+    Scenario: 自然退出不能掩盖 RPC 管道错误
+      Given 宿主已经完成所有 "/sbtd" 命令，但关闭 RPC 管道时发生 I/O 错误
+      When 宿主随后以状态码 0 自然退出
+      Then 检查以 "OMP_HARNESS_RPC_FRAME_INVALID" 阻断
+
+    Scenario: 主进程在 TERM 后退出但 RPC 管道仍占用时有界阻断
+      Given 宿主已经完成所有 "/sbtd" 命令，但收到终止请求后才退出
+      When 后代在宿主退出后仍持续占用 RPC 管道
+      Then 检查在有限时间内以 "OMP_HARNESS_OMP_UNAVAILABLE" 阻断
+
     Scenario: OMP 本地命令在扩展启用时仍不开放工具
       Given 受控 OMP 已加载精确的已打包 Plugin
       When 发布负责人运行四个只读 "/sbtd" 命令

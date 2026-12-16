@@ -1,5 +1,9 @@
 #!/usr/bin/env -S node --import tsx
-import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
+import {
+  type ChildProcess,
+  type ChildProcessWithoutNullStreams,
+  spawn,
+} from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   access,
@@ -877,37 +881,59 @@ function childEnvironment(
   };
 }
 
-function processTreeSignal(
-  child: ChildProcessWithoutNullStreams,
-  signal: NodeJS.Signals,
-): void {
-  try {
-    if (process.platform !== "win32" && child.pid !== undefined)
+function processTreeSignal(child: ChildProcess, signal: NodeJS.Signals): void {
+  // Both launch sites create a separate process group on POSIX.
+  if (process.platform !== "win32" && child.pid !== undefined) {
+    try {
       process.kill(-child.pid, signal);
-  } catch {
-    // A process-group race is safe; signal the direct child below.
+      return;
+    } catch {
+      // Fall back to signalling the direct child if it is still running.
+    }
   }
   if (child.exitCode === null && child.signalCode === null) child.kill(signal);
 }
 
-function waitForClose(child: ChildProcessWithoutNullStreams): Promise<void> {
-  if (child.exitCode !== null || child.signalCode !== null)
-    return Promise.resolve();
+function trackClose(child: ChildProcess) {
   const { promise, resolve } = Promise.withResolvers<void>();
-  child.once("close", resolve);
-  return promise;
+  const close: { code?: number | null; promise: Promise<void> } = { promise };
+  child.once("close", (code) => {
+    close.code = code;
+    resolve();
+  });
+  return close;
 }
 
-async function terminate(child: ChildProcessWithoutNullStreams): Promise<void> {
-  if (child.exitCode !== null || child.signalCode !== null) return;
-  const closed = waitForClose(child);
-  processTreeSignal(child, "SIGTERM");
-  const { promise: grace, resolve } = Promise.withResolvers<void>();
-  setTimeout(resolve, TERMINATION_GRACE_MS);
-  await Promise.race([closed, grace]);
-  if (child.exitCode === null && child.signalCode === null)
-    processTreeSignal(child, "SIGKILL");
-  await closed;
+async function waitForClose(
+  close: ReturnType<typeof trackClose>,
+  timeoutMs: number,
+): Promise<void> {
+  if (close.code !== undefined) return;
+  const { promise, resolve } = Promise.withResolvers<void>();
+  const timeout = setTimeout(resolve, timeoutMs);
+  await Promise.race([close.promise, promise]);
+  clearTimeout(timeout);
+}
+
+async function terminate(
+  child: ChildProcess,
+  close: ReturnType<typeof trackClose>,
+): Promise<void> {
+  if (close.code !== undefined) return;
+  if (child.exitCode === null && child.signalCode === null) {
+    processTreeSignal(child, "SIGTERM");
+    await waitForClose(close, TERMINATION_GRACE_MS);
+    if (close.code !== undefined) return;
+  }
+  // The leader can exit without closing pipes inherited by the group.
+  processTreeSignal(child, "SIGKILL");
+  await waitForClose(close, TERMINATION_GRACE_MS);
+  if (close.code !== undefined) return;
+  // A descendant outside the group (or on Windows) can still hold a pipe.
+  child.stdin?.destroy();
+  child.stdout?.destroy();
+  child.stderr?.destroy();
+  child.unref();
 }
 
 async function verifyRuntime(config: HarnessConfig): Promise<void> {
@@ -932,10 +958,10 @@ async function verifyRuntime(config: HarnessConfig): Promise<void> {
         "Repair the selected Runtime installation and rerun the authorized harness.",
       );
     }
+    const close = trackClose(child);
     let stdout = "";
     let bytes = 0;
     const timeout = setTimeout(() => {
-      void terminate(child);
       reject(
         new HarnessFailure(
           "OMP_HARNESS_TIMEOUT",
@@ -948,7 +974,6 @@ async function verifyRuntime(config: HarnessConfig): Promise<void> {
     child.stdout.on("data", (chunk: string) => {
       bytes += Buffer.byteLength(chunk);
       if (bytes > 4_096) {
-        void terminate(child);
         reject(
           new HarnessFailure(
             "OMP_HARNESS_OMP_UNAVAILABLE",
@@ -958,7 +983,7 @@ async function verifyRuntime(config: HarnessConfig): Promise<void> {
         );
       } else stdout += chunk;
     });
-    child.once("error", () =>
+    child.on("error", () =>
       reject(
         new HarnessFailure(
           "OMP_HARNESS_OMP_UNAVAILABLE",
@@ -973,7 +998,7 @@ async function verifyRuntime(config: HarnessConfig): Promise<void> {
       result = await promise;
     } finally {
       clearTimeout(timeout);
-      await terminate(child);
+      await terminate(child, close);
     }
     const versions = result.stdout.match(/\b\d+\.\d+\.\d+\b/g) ?? [];
     if (
@@ -1015,7 +1040,8 @@ class RpcSession {
   private ready = false;
   private terminalReached = false;
   private closed = false;
-  private closeCode: number | null | undefined;
+  private readonly close: ReturnType<typeof trackClose>;
+  private termination: Promise<void> | undefined;
   private onboardingPlanObservationPending = false;
   private onboardingInitConfirmationPending = false;
   private onboardingInitConfirmed = false;
@@ -1031,6 +1057,7 @@ class RpcSession {
     private readonly child: ChildProcessWithoutNullStreams,
     private agentTurnsAllowed: boolean,
   ) {
+    this.close = trackClose(child);
     child.stdout.setEncoding("utf8");
     child.stdout.on("data", (chunk: string) => this.consume(chunk));
     child.stderr.on("data", () => {
@@ -1048,14 +1075,13 @@ class RpcSession {
         "The OMP public RPC input stream failed.",
       ),
     );
-    child.once("error", () =>
+    child.on("error", () =>
       this.fail(
         "OMP_HARNESS_OMP_UNAVAILABLE",
         "The OMP public RPC process could not be started.",
       ),
     );
-    child.once("close", (code) => {
-      this.closeCode = code;
+    child.once("close", () => {
       if (!this.closed && this.fatal === undefined)
         this.fail(
           "OMP_HARNESS_OMP_UNAVAILABLE",
@@ -1247,33 +1273,25 @@ class RpcSession {
       // A broken pipe cannot be trusted as a clean EOF.
     }
     if (awaitCompatibilityEof) {
-      if (this.closeCode === undefined) {
-        const { promise, resolve } = Promise.withResolvers<void>();
-        const onClose = () => resolve();
-        this.child.once("close", onClose);
-        const timeout = setTimeout(resolve, COMPATIBILITY_EOF_GRACE_MS);
-        await promise;
-        clearTimeout(timeout);
-        this.child.off("close", onClose);
-      }
-      if (this.closeCode === 0) return;
-      if (
-        this.closeCode === undefined &&
-        (this.child.exitCode !== null || this.child.signalCode !== null)
-      ) {
-        // The leader already exited, but a descendant still owns a pipe.
-        processTreeSignal(this.child, "SIGKILL");
-        this.child.stdout.destroy();
-        this.child.stderr.destroy();
-      }
+      await waitForClose(this.close, COMPATIBILITY_EOF_GRACE_MS);
+      if (this.fatal === undefined && this.close.code === 0) return;
     }
-    await terminate(this.child);
-    if (awaitCompatibilityEof)
-      failure(
-        "OMP_HARNESS_OMP_UNAVAILABLE",
-        "The read-only compatibility host did not exit cleanly after RPC input closed.",
-        "Use an OMP Runtime that can finish the bounded public RPC exchange.",
-      );
+    await this.terminate();
+    if (!awaitCompatibilityEof) return;
+    if (this.fatal !== undefined) throw this.fatal;
+    failure(
+      "OMP_HARNESS_OMP_UNAVAILABLE",
+      "The read-only compatibility host did not exit cleanly after RPC input closed.",
+      "Use an OMP Runtime that can finish the bounded public RPC exchange.",
+    );
+  }
+
+  private terminate(): Promise<void> {
+    // Cache before signalling: child.kill() can emit an error synchronously.
+    this.termination ??= Promise.resolve().then(() =>
+      terminate(this.child, this.close),
+    );
+    return this.termination;
   }
 
   async beginExecution(workspace: Workspace): Promise<void> {
@@ -2048,7 +2066,7 @@ class RpcSession {
     for (const waiter of this.textWaiters.splice(0)) waiter.reject(this.fatal);
     for (const waiter of this.terminalWaiters.splice(0))
       waiter.reject(this.fatal);
-    void terminate(this.child);
+    void this.terminate();
   }
 }
 

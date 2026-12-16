@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
+import { once } from "node:events";
 import {
   access,
   chmod,
@@ -12,6 +13,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { createRequire } from "node:module";
+import { createServer, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -78,6 +80,8 @@ type FakeBehavior =
   | "compatibility-late-provider"
   | "compatibility-eof-provider"
   | "compatibility-eof-open-pipe"
+  | "compatibility-eof-nonzero"
+  | "compatibility-eof-term-holder"
   | "compatibility-discovery"
   | "installed-plugin-required"
   | "compatibility-no-plan"
@@ -603,7 +607,21 @@ if (behavior === "compatibility-startup-provider" ||
     (behavior === "compatibility-discovery" &&
      (!disabledProviders.includes("openai") || process.env.PI_AI_CODEX_CLIENT_VERSION !== "0.172.0")))
   callLoopback(ready);
-else
+else if (behavior === "compatibility-eof-term-holder") {
+  const { port, detached } = JSON.parse(readFileSync(capturePath + ".holder", "utf8"));
+  process.once("SIGTERM", () => {
+    writeFileSync(capturePath + ".term", "TERM: exit 0\\n");
+    process.exit(0);
+  });
+  const holder = require("node:child_process").spawn(process.execPath, ["-e", ${JSON.stringify(`
+    process.on("SIGTERM", () => {});
+    const socket = require("node:net").connect(Number(process.argv[1]), "127.0.0.1");
+    socket.once("connect", () => process.send("holding stderr"));
+    socket.once("error", () => process.exit(1));
+    socket.once("close", () => process.exit(0));
+  `)}, String(port)], { detached, stdio: ["ignore", "ignore", process.stderr, "ipc"] });
+  holder.once("message", ready);
+} else
   ready();
 if (behavior === "status-update")
   output({
@@ -869,6 +887,7 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
 }).on("close", () => {
   if (behavior === "compatibility-eof-provider")
     return callLoopback(() => process.exit(0));
+  if (behavior === "compatibility-eof-nonzero") process.exit(7);
   if (behavior === "compatibility-eof-open-pipe") {
     // This separate process outlives the real EOF grace; the cap bounds the red case.
     const holder = require("node:child_process").spawn(
@@ -928,6 +947,7 @@ async function runHarness(
   root: string,
   request: unknown,
   overrides: Readonly<Record<string, string | undefined>> = {},
+  launch: Readonly<{ preload?: string; timeout?: number }> = {},
 ): Promise<HarnessResult> {
   const childEnvironment = environment(root);
   for (const [key, value] of Object.entries(overrides)) {
@@ -935,9 +955,13 @@ async function runHarness(
     else childEnvironment[key] = value;
   }
   const { promise, resolve } = Promise.withResolvers<HarnessResult>();
-  const child = spawn("node", ["--import", "tsx", harnessPath], {
+  const args = ["--import", "tsx", harnessPath];
+  if (launch.preload !== undefined) args.unshift("--require", launch.preload);
+  const child = spawn("node", args, {
     cwd: pluginRoot,
     env: childEnvironment,
+    timeout: launch.timeout,
+    killSignal: "SIGKILL",
     shell: false,
     stdio: ["pipe", "pipe", "pipe"],
   });
@@ -1364,6 +1388,7 @@ describe("authorized OMP public-RPC harness", () => {
   it.each([
     ["compatibility-eof-provider", "OMP_HARNESS_PROVIDER_CALL"],
     ["compatibility-eof-open-pipe", "OMP_HARNESS_OMP_UNAVAILABLE"],
+    ["compatibility-eof-nonzero", "OMP_HARNESS_OMP_UNAVAILABLE"],
   ] as const)("Scenario: 兼容性检查对退出阶段失败关闭 (%s)", async (behavior, code) => {
     const root = await temporaryRoot();
     await createFakeRuntime(root, behavior);
@@ -1373,6 +1398,104 @@ describe("authorized OMP public-RPC harness", () => {
       blocker: { code },
     });
   });
+
+  it("Scenario: 自然退出不能掩盖 RPC 管道错误", async () => {
+    const root = await temporaryRoot();
+    await createFakeRuntime(root, "safe");
+    const preload = join(root, "rpc-output-error.cjs");
+    const trace = join(root, "exit-events.txt");
+    // Inject an I/O error at Node's transport boundary, not an invalid RPC frame.
+    await writeFile(
+      preload,
+      `const childProcess = require("node:child_process");
+const { appendFileSync } = require("node:fs");
+const { syncBuiltinESMExports } = require("node:module");
+const spawn = childProcess.spawn;
+const mark = (event) => appendFileSync(${JSON.stringify(trace)}, event + "\\n");
+childProcess.spawn = (command, args, options) => {
+  const child = spawn(command, args, options);
+  if (args[0] === "--mode" && args[1] === "rpc") {
+    child.once("exit", (code) => {
+      mark("exit:" + code);
+      child.stdout.emit("error", new Error("fixture RPC read failed"));
+      mark("io-error");
+    });
+    child.once("close", (code) => mark("close:" + code));
+  }
+  return child;
+};
+syncBuiltinESMExports();
+`,
+    );
+    const result = await runHarness(
+      root,
+      compatibilityRequest(root),
+      {},
+      { preload, timeout: 6_000 },
+    );
+    expect(await readFile(trace, "utf8")).toBe("exit:0\nio-error\nclose:0\n");
+    expect(parsed(result).result).toMatchObject({
+      status: "blocked",
+      blocker: { code: "OMP_HARNESS_RPC_FRAME_INVALID" },
+    });
+  });
+
+  const posixIt = it.skipIf(process.platform === "win32");
+  posixIt.each([false, true])(
+    "Scenario: 主进程在 TERM 后退出但 RPC 管道仍占用时有界阻断 (另组=%s)",
+    async (detached) => {
+      const root = await temporaryRoot();
+      const capture = await createFakeRuntime(
+        root,
+        "compatibility-eof-term-holder",
+      );
+      let holder: Socket | undefined;
+      // Hold a cleanup channel for only this fixture, even if the CLI times out.
+      const control = createServer((socket) => {
+        holder = socket;
+      });
+      control.listen(0, "127.0.0.1");
+      try {
+        await once(control, "listening", {
+          signal: AbortSignal.timeout(3_000),
+        });
+        const address = control.address();
+        if (address === null || typeof address === "string")
+          throw new Error("Expected fixture TCP listener");
+        await writeFile(
+          `${capture}.holder`,
+          JSON.stringify({ port: address.port, detached }),
+        );
+        const result = await runHarness(
+          root,
+          compatibilityRequest(root),
+          {},
+          { timeout: 6_000 },
+        );
+        expect(await readFile(`${capture}.term`, "utf8")).toBe(
+          "TERM: exit 0\n",
+        );
+        expect(
+          result.code,
+          "CLI did not exit before the independent test deadline",
+        ).toBe(0);
+        expect(parsed(result).result).toMatchObject({
+          status: "blocked",
+          blocker: { code: "OMP_HARNESS_OMP_UNAVAILABLE" },
+        });
+        if (holder === undefined)
+          throw new Error("Expected connected pipe holder");
+        if (detached) expect(holder.destroyed).toBe(false);
+        else if (!holder.destroyed)
+          await once(holder, "close", { signal: AbortSignal.timeout(1_000) });
+      } finally {
+        holder?.destroy();
+        const closed = Promise.withResolvers<void>();
+        control.close(() => closed.resolve());
+        await closed.promise;
+      }
+    },
+  );
 
   it("Scenario: 冷缓存目录发现与隐式本地 Provider 均不连接", async () => {
     const root = await temporaryRoot();
