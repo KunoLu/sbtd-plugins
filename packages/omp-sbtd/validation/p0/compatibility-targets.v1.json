@@ -15,6 +15,13 @@
       "packageIntegrity": "sha512-YeHQly8ONkZvNczhPBRd+1re3zX1ZAQ2xPUqfzZHhLVHyX90G3Pyk6ypY+knfBK6jZ5No599YaQZxsITvr232w==",
       "pluginManifestSha256": "d979833bb20f73737f0eedd66e23d05d8428acbe66f1c2d8fb195e410b222efc",
       "pluginPeerRange": ">=17.3.5 <18"
+    },
+    {
+      "pluginVersion": "0.2.0-rc.5",
+      "pluginTarballSha256": "fc7b8e7bec0fa2d1a27feedd881ffdf74019f15c428bc74534cf057583bd3fcd",
+      "packageIntegrity": "sha512-dCCTpmBWwQvXh53p5LM/Fkr80B7G6LBryB6OAe42DDlbDdaDgcjrO5amXnn33NP8oRYDUyp085wUFgXQ8+BkoA==",
+      "pluginManifestSha256": "5db90f692a0e5387fce42f84039357d1386f4e966be7d62447d804b2186bd666",
+      "pluginPeerRange": ">=19.1.0 <20"
     }
   ]
 }

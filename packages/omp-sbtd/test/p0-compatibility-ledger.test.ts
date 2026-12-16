@@ -417,6 +417,7 @@ describe("compatibility target catalog", () => {
     expect(catalog.targets.map((target) => target.pluginVersion)).toEqual([
       "0.1.0-rc.12",
       "0.1.0-rc.13",
+      "0.2.0-rc.5",
     ]);
     // After KunoLu/KPi → KunoLu/sbtd-plugins cutover, historical KPi
     // attestations live only in the legacy archive. The active ledger may

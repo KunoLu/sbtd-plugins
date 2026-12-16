@@ -257,6 +257,65 @@ describe("empty or unavailable matrix", () => {
 // Registry admission (byte verification)
 // ---------------------------------------------------------------------------
 describe("Registry admission", () => {
+  it("Scenario: 已发布 rc.5 的独立认证规划覆盖精确 19.6.1", async () => {
+    const catalog = JSON.parse(
+      await readFile(join(dataRoot, "compatibility-targets.v1.json"), "utf8"),
+    ) as CompatibilityTargetsDocument;
+    const plan = planCertificationRun(catalog, {
+      minimumRuntime: "19.1.0",
+      latestInRangeRuntime: "19.7.0",
+      newRuntime: "19.6.1",
+    });
+
+    expect(
+      plan.cellsToRun.map((cell) => [
+        cell.pluginVersion,
+        cell.ompVersion,
+        cell.selectedAs,
+        cell.profilesToRun,
+      ]),
+    ).toEqual([
+      [
+        "0.2.0-rc.5",
+        "19.1.0",
+        ["minimum"],
+        [
+          "omp-runtime-capabilities-v1",
+          "omp-command-surface-v1",
+          "omp-host-events-v2",
+        ],
+      ],
+      [
+        "0.2.0-rc.5",
+        "19.6.1",
+        ["new-runtime"],
+        [
+          "omp-runtime-capabilities-v1",
+          "omp-command-surface-v1",
+          "omp-host-events-v2",
+        ],
+      ],
+      [
+        "0.2.0-rc.5",
+        "19.7.0",
+        ["latest"],
+        [
+          "omp-runtime-capabilities-v1",
+          "omp-command-surface-v1",
+          "omp-host-events-v2",
+        ],
+      ],
+    ]);
+    const target = catalog.targets.find(
+      (entry) => entry.pluginVersion === "0.2.0-rc.5",
+    );
+    expect(recordedPublishedTargetIdentity("0.2.0-rc.5")).toMatchObject({
+      pluginTarballSha256: target?.pluginTarballSha256,
+      packageIntegrity: target?.packageIntegrity,
+      pluginPeerRange: ">=19.1.0 <20",
+    });
+  });
+
   it("records rc.12 and rc.13 identities and rejects unknown versions", async () => {
     expect(RECORDED_RC12_TARGET_IDENTITY.pluginVersion).toBe("0.1.0-rc.12");
     expect(RECORDED_RC12_TARGET_IDENTITY.pluginPeerRange).toBe("17.3.5");

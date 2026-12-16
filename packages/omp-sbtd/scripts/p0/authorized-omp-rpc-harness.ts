@@ -15,12 +15,23 @@ import {
   stat,
   writeFile,
 } from "node:fs/promises";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import {
+  basename,
+  dirname,
+  isAbsolute,
+  join,
+  relative,
+  resolve,
+  sep,
+} from "node:path";
+import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import {
   MAX_RENDERED_SBTD_REPORT_BYTES,
   parseRenderedSbtdReport,
+  type SbtdReport,
 } from "../../src/report/index.ts";
 import {
   acceptanceArtifactSha256,
@@ -47,6 +58,10 @@ const MAX_TOTAL_CAPTURED_TEXT_BYTES = 4 * MAX_CAPTURED_TEXT_BYTES;
 const START_TIMEOUT_MS = 15_000;
 const JUDGE_TIMEOUT_MS = 60_000;
 const TERMINATION_GRACE_MS = 250;
+const HARNESS_TOOL_POLICY = fileURLToPath(
+  new URL("./authorized-omp-tool-policy.mjs", import.meta.url),
+);
+const LOCAL_MODEL = "sbtd-local/commands-only";
 
 // Zod string .max() counts UTF-16 code units; the public RPC byte limits are
 // UTF-8 budgets, so multibyte text must not bypass them.
@@ -253,6 +268,7 @@ const readyFrameSchema = z
     supportedProtocolVersions: z.tuple([z.literal(1), z.literal(2)]),
     maxFrameBytes: z.number().int().positive(),
     maxReassembledFrameBytes: z.number().int().positive(),
+    supportsBashExcludeFromContext: z.boolean().optional(),
   })
   .strict();
 const responseFrameSchema = z
@@ -271,8 +287,14 @@ const promptResultFrameSchema = z
     type: z.literal("prompt_result"),
     id: z.string().min(1).max(128),
     agentInvoked: z.boolean(),
+    status: z.literal("completed").optional(),
+    sessionSettled: z.boolean().optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    (frame) =>
+      (frame.status === undefined) === (frame.sessionSettled === undefined),
+  );
 const commandOutputFrameSchema = z
   .object({
     type: z.literal("command_output"),
@@ -342,6 +364,7 @@ const usageFrameSchema = z
   .passthrough();
 const harmlessFrameTypes = new Set([
   "message_start",
+  "message_update",
   "message_delta",
   "thinking_delta",
   "turn_start",
@@ -361,10 +384,6 @@ type HarnessConfig = Readonly<{
   runtimeVersion: string;
   runtimeRoot: string;
   runtimeExecutable: string;
-  executionModelId: string;
-  judgeModelId: string;
-  executionProcessId: string;
-  judgeProcessId: string;
   pluginDirectory?: string;
   extensionPath?: string;
 }>;
@@ -378,8 +397,8 @@ type Workspace = Readonly<{
 }>;
 type Blocker = z.infer<typeof blockerSchema>;
 type PromptOutcomeWaiter = {
-  awaiting: boolean;
-  settled: boolean;
+  received: boolean;
+  waitsForSession: boolean;
   promise: Promise<Readonly<{ agentInvoked: boolean }>>;
   resolve: (outcome: Readonly<{ agentInvoked: boolean }>) => void;
   reject: (error: HarnessFailure) => void;
@@ -548,21 +567,13 @@ async function regularFile(
   }
 }
 
-async function harnessConfig(needsPlugin: boolean): Promise<HarnessConfig> {
-  const runtimeVersion = requiredEnvironment("KPI_OMP_RUNTIME_VERSION");
+function valueStudyIdentities() {
   const executionModelId = requiredEnvironment("KPI_OMP_EXECUTION_MODEL_ID");
   const judgeModelId = requiredEnvironment("KPI_OMP_JUDGE_MODEL_ID");
   const executionProcessId = requiredEnvironment(
     "KPI_OMP_EXECUTION_PROCESS_ID",
   );
   const judgeProcessId = requiredEnvironment("KPI_OMP_JUDGE_PROCESS_ID");
-  const runtimeRootInput = requiredEnvironment("KPI_OMP_RUNTIME_ROOT");
-  if (!/^\d+\.\d+\.\d+$/.test(runtimeVersion))
-    failure(
-      "OMP_HARNESS_IDENTITY_REQUIRED",
-      "The explicit Runtime version is not an exact semantic version.",
-      "Set KPI_OMP_RUNTIME_VERSION to the exact selected OMP Runtime version.",
-    );
   for (const model of [executionModelId, judgeModelId]) {
     if (
       !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}\/[A-Za-z0-9][A-Za-z0-9_.:-]{0,255}$/.test(
@@ -584,6 +595,18 @@ async function harnessConfig(needsPlugin: boolean): Promise<HarnessConfig> {
       "OMP_HARNESS_JUDGE_NOT_INDEPENDENT",
       "Execution and Judge must use different fixed model and logical process identities.",
       "Configure distinct execution and Judge model/process identifiers.",
+    );
+  return { executionModelId, judgeModelId, executionProcessId, judgeProcessId };
+}
+
+async function harnessConfig(needsPlugin: boolean): Promise<HarnessConfig> {
+  const runtimeVersion = requiredEnvironment("KPI_OMP_RUNTIME_VERSION");
+  const runtimeRootInput = requiredEnvironment("KPI_OMP_RUNTIME_ROOT");
+  if (!/^\d+\.\d+\.\d+$/.test(runtimeVersion))
+    failure(
+      "OMP_HARNESS_IDENTITY_REQUIRED",
+      "The explicit Runtime version is not an exact semantic version.",
+      "Set KPI_OMP_RUNTIME_VERSION to the exact selected OMP Runtime version.",
     );
   if (!isAbsolute(runtimeRootInput))
     failure(
@@ -612,16 +635,7 @@ async function harnessConfig(needsPlugin: boolean): Promise<HarnessConfig> {
     );
   await regularFile(runtimeExecutable, "OMP_HARNESS_RUNTIME_UNAVAILABLE", true);
 
-  if (!needsPlugin)
-    return {
-      runtimeVersion,
-      runtimeRoot,
-      runtimeExecutable,
-      executionModelId,
-      judgeModelId,
-      executionProcessId,
-      judgeProcessId,
-    };
+  if (!needsPlugin) return { runtimeVersion, runtimeRoot, runtimeExecutable };
   const pluginInput = requiredEnvironment("KPI_OMP_PLUGIN_DIR");
   if (!isAbsolute(pluginInput))
     failure(
@@ -647,38 +661,9 @@ async function harnessConfig(needsPlugin: boolean): Promise<HarnessConfig> {
     runtimeVersion,
     runtimeRoot,
     runtimeExecutable,
-    executionModelId,
-    judgeModelId,
-    executionProcessId,
-    judgeProcessId,
     pluginDirectory,
     extensionPath,
   };
-}
-
-async function resolveCompatibilityAgentDirectory(): Promise<
-  string | undefined
-> {
-  const input = process.env.KPI_OMP_COMPAT_AGENT_DIR;
-  if (input === undefined) return undefined;
-  if (!isAbsolute(input))
-    failure(
-      "OMP_HARNESS_COMPAT_AGENT_DIR_INVALID",
-      "The explicit compatibility agent directory is not an absolute path.",
-      "Configure KPI_OMP_COMPAT_AGENT_DIR as a regular absolute directory.",
-    );
-  try {
-    const details = await lstat(input);
-    if (!details.isDirectory() || details.isSymbolicLink())
-      throw new Error("not a regular directory");
-    return await realpath(input);
-  } catch {
-    failure(
-      "OMP_HARNESS_COMPAT_AGENT_DIR_INVALID",
-      "The explicit compatibility agent directory is unavailable.",
-      "Configure KPI_OMP_COMPAT_AGENT_DIR as a regular absolute directory.",
-    );
-  }
 }
 
 async function makeWorkspace(): Promise<Workspace> {
@@ -722,16 +707,75 @@ async function inWorkspace<T>(
   }
 }
 
-async function writeCompatibilityProviderConfig(
+async function runCompatibilityCommands(
+  config: HarnessConfig,
   workspace: Workspace,
+  installedExtensionPath: string,
+  commands: readonly ObservableCommand[],
 ): Promise<void> {
-  const configDirectory = join(workspace.project, ".omp");
-  await mkdir(configDirectory, { recursive: true, mode: 0o700 });
-  await writeFile(
-    join(configDirectory, "config.yml"),
-    "disabledProviders:\n  - ollama\n  - llama.cpp\n  - lm-studio\n",
-    { encoding: "utf8", mode: 0o600 },
-  );
+  let providerCalled = false;
+  const endpoint = createServer((_request, response) => {
+    providerCalled = true;
+    response.writeHead(503).end();
+  });
+  const started = Promise.withResolvers<void>();
+  endpoint.once("error", started.reject);
+  endpoint.listen(0, "127.0.0.1", started.resolve);
+  const assertNoProviderCall = () => {
+    if (providerCalled)
+      failure(
+        "OMP_HARNESS_PROVIDER_CALL",
+        "The read-only compatibility host attempted a Provider request.",
+        "Keep compatibility commands local and rerun with the isolated static model.",
+      );
+  };
+  try {
+    await started.promise;
+    const address = endpoint.address();
+    if (address === null || typeof address === "string")
+      throw new Error("The isolated loopback listener has no TCP address.");
+    // A typed static provider satisfies startup without model discovery. Its
+    // only endpoint is a refusal listener, never a real Provider.
+    await writeFile(
+      join(workspace.agent, "models.yml"),
+      [
+        "providers:",
+        "  sbtd-local:",
+        `    baseUrl: http://127.0.0.1:${address.port}/v1`,
+        "    type: vllm",
+        "    api: openai-completions",
+        "    auth: none",
+        "    models:",
+        "      - id: commands-only",
+        "        name: Local commands only",
+        "        contextWindow: 128000",
+        "        maxTokens: 4096",
+        "        input: [text]",
+        "",
+      ].join("\n"),
+      { mode: 0o600 },
+    );
+    const session = await RpcSession.start(config, workspace, {
+      plugin: "installed",
+      installedExtensionPath,
+      modelId: LOCAL_MODEL,
+    });
+    try {
+      assertNoProviderCall();
+      for (const command of commands) {
+        await promptCommand(session, command);
+        assertNoProviderCall();
+      }
+    } finally {
+      await session.stop();
+    }
+  } finally {
+    const closed = Promise.withResolvers<void>();
+    endpoint.close(() => closed.resolve());
+    endpoint.closeAllConnections();
+    await closed.promise;
+    assertNoProviderCall();
+  }
 }
 
 async function resolveCandidateTarball(input: string): Promise<string> {
@@ -752,12 +796,8 @@ async function resolveCandidateTarball(input: string): Promise<string> {
 async function installCandidatePlugin(
   workspace: Workspace,
   candidateTarballPath: string,
-  compatibilityAgentDirectory: string | undefined,
 ): Promise<string> {
-  const pluginRoot = join(
-    compatibilityAgentDirectory ?? workspace.agent,
-    "plugins",
-  );
+  const pluginRoot = join(workspace.agent, "plugins");
   await mkdir(pluginRoot, { recursive: true, mode: 0o700 });
   await writeFile(
     join(pluginRoot, "package.json"),
@@ -775,7 +815,7 @@ async function installCandidatePlugin(
   const exitCode = await new Promise<number | null>((complete) => {
     const installer = spawn("bun", ["install", "--ignore-scripts"], {
       cwd: pluginRoot,
-      env: childEnvironment(workspace, compatibilityAgentDirectory),
+      env: childEnvironment(workspace),
       shell: false,
       stdio: "ignore",
     });
@@ -802,7 +842,6 @@ async function installCandidatePlugin(
 
 function childEnvironment(
   workspace: Workspace,
-  compatibilityAgentDirectory?: string,
 ): Readonly<Record<string, string>> {
   return {
     PATH: process.env.PATH ?? "",
@@ -810,9 +849,10 @@ function childEnvironment(
     XDG_CACHE_HOME: workspace.cache,
     XDG_CONFIG_HOME: join(workspace.home, ".config"),
     XDG_DATA_HOME: workspace.data,
-    PI_CODING_AGENT_DIR: compatibilityAgentDirectory ?? workspace.agent,
+    PI_CODING_AGENT_DIR: workspace.agent,
     CI: "1",
     NO_COLOR: "1",
+    PI_AUTO_QA: "0",
     npm_config_offline: "true",
     pnpm_config_offline: "true",
     PIP_NO_INDEX: "1",
@@ -966,13 +1006,12 @@ class RpcSession {
   private fatal: HarnessFailure | undefined;
   private outputQueue: Promise<void> = Promise.resolve();
   private usage = { turns: 0, tokens: 0 };
-  private readonly toolExecutor: ToolExecutor | undefined;
+  private toolExecutor: ToolExecutor | undefined;
 
   private constructor(
     private readonly child: ChildProcessWithoutNullStreams,
-    toolExecutor: ToolExecutor | undefined,
+    private agentTurnsAllowed: boolean,
   ) {
-    this.toolExecutor = toolExecutor;
     child.stdout.setEncoding("utf8");
     child.stdout.on("data", (chunk: string) => this.consume(chunk));
     child.stderr.on("data", () => {
@@ -1012,17 +1051,32 @@ class RpcSession {
       modelId?: string;
       plugin: false | "direct" | "installed";
       installedExtensionPath?: string;
-      toolExecutor?: ToolExecutor;
-      compatibilityAgentDirectory?: string;
+      allowAgentTurns?: true;
     }>,
   ): Promise<RpcSession> {
+    const policyPath = join(workspace.root, "host-policy.yml");
+    // The CLI overlay lives outside the fixture and wins over project config.
+    // Fresh HOME/agent roots leave no user MCP; the nonempty allowlist also
+    // excludes discovered names on hosts that support mcp.allowedServers.
+    const policy = [
+      "mcp:",
+      "  enableProjectConfig: false",
+      `  allowedServers: [${JSON.stringify(basename(workspace.root))}]`,
+      ...(options.plugin === "installed"
+        ? ["disabledProviders: [ollama, llama.cpp, lm-studio]"]
+        : []),
+    ];
+    await writeFile(policyPath, `${policy.join("\n")}\n`, { mode: 0o600 });
     const args = [
       "--mode",
       "rpc",
+      "--config",
+      policyPath,
       "--cwd",
       workspace.project,
       "--no-session",
-      "--no-tools",
+      "--no-extensions",
+      "--no-lsp",
       "--no-skills",
       "--no-rules",
       "--no-pty",
@@ -1047,12 +1101,20 @@ class RpcSession {
         );
       args.push("--extension", options.installedExtensionPath);
     }
+    // OMP 19.6.1 rejects --no-tools with an explicit extension. Narrow
+    // built-ins at launch, then remove extension tools before the first prompt.
+    if (options.plugin === false) args.push("--no-tools");
+    else args.push("--tools", "", "--extension", HARNESS_TOOL_POLICY);
     let child: ChildProcessWithoutNullStreams;
     try {
       child = spawn(config.runtimeExecutable, args, {
         cwd: workspace.project,
         detached: process.platform !== "win32",
-        env: childEnvironment(workspace, options.compatibilityAgentDirectory),
+        env: {
+          ...childEnvironment(workspace),
+          OMP_HARNESS_MODEL_GATE: join(workspace.root, "allow-agent-turns"),
+          OMP_HARNESS_TOOL_NAMES: JSON.stringify(EXECUTION_TOOL_NAMES),
+        },
         shell: false,
         stdio: ["pipe", "pipe", "pipe"],
       });
@@ -1063,11 +1125,43 @@ class RpcSession {
         "Repair the selected OMP Runtime and rerun the authorized harness.",
       );
     }
-    const session = new RpcSession(child, options.toolExecutor);
+    const session = new RpcSession(child, options.allowAgentTurns === true);
     try {
       await session.waitReady();
-      if (options.modelId !== undefined)
-        await session.assertExactModel(options.modelId);
+      await session.assertActiveTools([], options.modelId);
+      if (options.plugin !== false) {
+        const commands = z
+          .object({
+            commands: z.array(
+              z.object({
+                name: z.string(),
+                aliases: z.array(z.string()).optional(),
+                source: z.string(),
+              }),
+            ),
+          })
+          .safeParse(
+            await session.command("get_available_commands", {}, 10_000),
+          );
+        // Discovery is disabled; only the target and the tool policy (which
+        // registers no commands) load. Reject shadowing in the host catalog.
+        const bindings = commands.success
+          ? commands.data.commands.filter(
+              ({ name, aliases }) =>
+                name === "sbtd" || aliases?.includes("sbtd"),
+            )
+          : [];
+        if (
+          bindings.length !== 1 ||
+          bindings[0]?.name !== "sbtd" ||
+          bindings[0]?.source !== "extension"
+        )
+          failure(
+            "OMP_HARNESS_PLUGIN_UNAVAILABLE",
+            "OMP did not register the required /sbtd command.",
+            "Load the authorized packed Plugin before sending local commands.",
+          );
+      }
       return session;
     } catch (error) {
       await session.stop();
@@ -1126,14 +1220,10 @@ class RpcSession {
     await terminate(this.child);
   }
 
-  async setHostTools(): Promise<void> {
-    if (this.toolExecutor === undefined)
-      failure(
-        "OMP_HARNESS_TOOL_POLICY_VIOLATION",
-        "The execution process attempted to register host tools outside the approved policy.",
-        "Use only the bounded execution host-tool allowlist.",
-      );
-    const tools = this.toolExecutor.definitions;
+  async beginExecution(workspace: Workspace): Promise<void> {
+    const executor = new ToolExecutor(workspace);
+    const tools = EXECUTION_TOOL_DEFINITIONS;
+    const names = tools.map((tool) => tool.name);
     const data = await this.command("set_host_tools", { tools }, 10_000);
     const parsed = z
       .object({ toolNames: z.array(z.string()) })
@@ -1149,6 +1239,40 @@ class RpcSession {
         "OMP did not acknowledge the exact bounded host-tool allowlist.",
         "Use a compatible OMP public RPC Runtime with host-tool registration support.",
       );
+    await this.assertActiveTools(names);
+    // The extension denies turns until this harness-owned path exists.
+    await writeFile(join(workspace.root, "allow-agent-turns"), "", {
+      flag: "wx",
+      mode: 0o600,
+    });
+    if (this.fatal !== undefined) throw this.fatal;
+    this.toolExecutor = executor;
+    this.agentTurnsAllowed = true;
+  }
+
+  async finishExecution(workspace: Workspace) {
+    this.agentTurnsAllowed = false;
+    const outcomes = this.toolExecutor?.commandOutcomes ?? [];
+    this.toolExecutor = undefined;
+    await rm(join(workspace.root, "allow-agent-turns"));
+    const response = await this.command(
+      "set_host_tools",
+      { tools: [] },
+      10_000,
+    );
+    if (
+      !z
+        .object({ toolNames: z.tuple([]) })
+        .strict()
+        .safeParse(response).success
+    )
+      failure(
+        "OMP_HARNESS_TOOL_POLICY_VIOLATION",
+        "OMP did not release the authorized execution tools.",
+        "Stop the execution session before observing the local study report.",
+      );
+    await this.assertActiveTools([]);
+    return outcomes;
   }
 
   async disableAutoRetry(): Promise<void> {
@@ -1283,21 +1407,38 @@ class RpcSession {
     return parsed.data.text ?? undefined;
   }
 
-  private async assertExactModel(expected: string): Promise<void> {
+  private async assertActiveTools(
+    expectedTools: readonly string[],
+    expectedModel?: string,
+  ): Promise<void> {
     const data = await this.command("get_state", {}, 10_000);
+    const tools = z
+      .object({ dumpTools: z.array(z.object({ name: z.string() })) })
+      .safeParse(data);
+    if (
+      !tools.success ||
+      tools.data.dumpTools.length !== expectedTools.length ||
+      !expectedTools.every((name) =>
+        tools.data.dumpTools.some((tool) => tool.name === name),
+      )
+    )
+      failure(
+        "OMP_HARNESS_TOOL_POLICY_VIOLATION",
+        "OMP did not prove the exact authorized active tool set.",
+        "Use a compatible OMP Runtime with no tools outside the harness policy.",
+      );
+    if (expectedModel === undefined) return;
     const parsed = z
       .object({
-        model: z
-          .object({ provider: z.string().min(1), id: z.string().min(1) })
-          .passthrough()
-          .optional(),
+        model: z.object({ provider: z.string().min(1), id: z.string().min(1) }),
       })
-      .passthrough()
       .safeParse(data);
     const model = parsed.success ? parsed.data.model : undefined;
-    const identities =
-      model === undefined ? [] : [model.id, `${model.provider}/${model.id}`];
-    if (!identities.includes(expected))
+    if (
+      model === undefined ||
+      (model.id !== expectedModel &&
+        `${model.provider}/${model.id}` !== expectedModel)
+    )
       failure(
         "OMP_HARNESS_MODEL_UNAVAILABLE",
         "OMP could not prove the exact caller-selected model identity.",
@@ -1482,7 +1623,34 @@ class RpcSession {
       return;
     }
     if (type === "agent_start") {
-      this.handleAgentStart();
+      if (!this.agentTurnsAllowed) {
+        this.fail(
+          "OMP_HARNESS_RPC_FRAME_INVALID",
+          "OMP started an agent turn in a local-only command session.",
+        );
+        return;
+      }
+      return;
+    }
+    if (type === "session_settled") {
+      for (const { promptOutcome } of this.pending.values()) {
+        if (promptOutcome?.waitsForSession) {
+          promptOutcome.waitsForSession = false;
+          promptOutcome.resolve({ agentInvoked: true });
+        }
+      }
+      return;
+    }
+    if (
+      !this.agentTurnsAllowed &&
+      (type.startsWith("message_") ||
+        type.startsWith("turn_") ||
+        type === "agent_end")
+    ) {
+      this.fail(
+        "OMP_HARNESS_RPC_FRAME_INVALID",
+        "OMP emitted model activity in a local-only command session.",
+      );
       return;
     }
     if (type === "extension_ui_request") {
@@ -1520,6 +1688,13 @@ class RpcSession {
       }
       return;
     }
+    if (type.startsWith("tool_execution_") && this.toolExecutor === undefined) {
+      this.fail(
+        "OMP_HARNESS_TOOL_POLICY_VIOLATION",
+        "OMP executed a tool outside the approved operation policy.",
+      );
+      return;
+    }
     if (harmlessFrameTypes.has(type)) return;
     this.fail(
       "OMP_HARNESS_RPC_FRAME_INVALID",
@@ -1541,8 +1716,7 @@ class RpcSession {
     if (
       pending?.command !== "prompt" ||
       outcome === undefined ||
-      !outcome.awaiting ||
-      outcome.settled
+      outcome.received
     ) {
       this.fail(
         "OMP_HARNESS_RPC_FRAME_INVALID",
@@ -1550,31 +1724,22 @@ class RpcSession {
       );
       return;
     }
-    if (parsed.data.agentInvoked) {
+    if (
+      (parsed.data.agentInvoked &&
+        (!this.agentTurnsAllowed || parsed.data.status !== "completed")) ||
+      (!parsed.data.agentInvoked && parsed.data.sessionSettled === false)
+    ) {
       this.fail(
         "OMP_HARNESS_RPC_FRAME_INVALID",
-        "OMP reported a model invocation for a deferred local-only prompt result.",
+        "OMP reported an unexpected model invocation or an unsettled local command.",
       );
       return;
     }
-    outcome.settled = true;
-    outcome.resolve({ agentInvoked: false });
-  }
-
-  private handleAgentStart(): void {
-    for (const pending of this.pending.values()) {
-      const outcome = pending.promptOutcome;
-      if (
-        pending.command !== "prompt" ||
-        outcome === undefined ||
-        !outcome.awaiting ||
-        outcome.settled
-      )
-        continue;
-      outcome.settled = true;
-      outcome.resolve({ agentInvoked: true });
-      return;
-    }
+    // Keep the request bound through its terminal RPC result. For a model
+    // turn that still has queued work, wait for the subsequent idle barrier.
+    outcome.received = true;
+    if (parsed.data.sessionSettled === false) outcome.waitsForSession = true;
+    else outcome.resolve({ agentInvoked: parsed.data.agentInvoked });
   }
 
   private handleResponse(frame: unknown): void {
@@ -1612,8 +1777,8 @@ class RpcSession {
         Promise.withResolvers<Readonly<{ agentInvoked: boolean }>>();
       void promptOutcome.promise.catch(() => undefined);
       pending.promptOutcome = {
-        awaiting: true,
-        settled: false,
+        received: false,
+        waitsForSession: false,
         promise: promptOutcome.promise,
         resolve: promptOutcome.resolve,
         reject: promptOutcome.reject,
@@ -1831,55 +1996,57 @@ class RpcSession {
   }
 }
 
+const EXECUTION_TOOL_DEFINITIONS = [
+  {
+    name: "kpi_list",
+    description:
+      "List one workspace-confined directory without following symlinks.",
+    parameters: {
+      type: "object",
+      properties: { path: { type: "string" } },
+      required: ["path"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "kpi_read",
+    description: "Read one bounded workspace-confined regular text file.",
+    parameters: {
+      type: "object",
+      properties: { path: { type: "string" } },
+      required: ["path"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "kpi_write",
+    description: "Write one bounded workspace-confined text file.",
+    parameters: {
+      type: "object",
+      properties: { path: { type: "string" }, content: { type: "string" } },
+      required: ["path", "content"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "kpi_exact_replace",
+    description:
+      "Replace one exact bounded text span in one workspace-confined file.",
+    parameters: {
+      type: "object",
+      properties: {
+        path: { type: "string" },
+        expected: { type: "string" },
+        replacement: { type: "string" },
+      },
+      required: ["path", "expected", "replacement"],
+      additionalProperties: false,
+    },
+  },
+] as const;
+const EXECUTION_TOOL_NAMES = EXECUTION_TOOL_DEFINITIONS.map(({ name }) => name);
+
 class ToolExecutor {
-  readonly definitions = [
-    {
-      name: "kpi_list",
-      description:
-        "List one workspace-confined directory without following symlinks.",
-      parameters: {
-        type: "object",
-        properties: { path: { type: "string" } },
-        required: ["path"],
-        additionalProperties: false,
-      },
-    },
-    {
-      name: "kpi_read",
-      description: "Read one bounded workspace-confined regular text file.",
-      parameters: {
-        type: "object",
-        properties: { path: { type: "string" } },
-        required: ["path"],
-        additionalProperties: false,
-      },
-    },
-    {
-      name: "kpi_write",
-      description: "Write one bounded workspace-confined text file.",
-      parameters: {
-        type: "object",
-        properties: { path: { type: "string" }, content: { type: "string" } },
-        required: ["path", "content"],
-        additionalProperties: false,
-      },
-    },
-    {
-      name: "kpi_exact_replace",
-      description:
-        "Replace one exact bounded text span in one workspace-confined file.",
-      parameters: {
-        type: "object",
-        properties: {
-          path: { type: "string" },
-          expected: { type: "string" },
-          replacement: { type: "string" },
-        },
-        required: ["path", "expected", "replacement"],
-        additionalProperties: false,
-      },
-    },
-  ] as const;
   readonly commandOutcomes: Array<
     Readonly<{ command: string; status: "passed" | "failed" | "blocked" }>
   > = [];
@@ -2148,17 +2315,13 @@ function patchSummary(
   return changes.length === 0 ? undefined : changes.join("\n");
 }
 
-function parseReport(texts: readonly string[]): Readonly<{
+function parseReport(
+  report: SbtdReport,
+  route: string | undefined,
+): Readonly<{
   requiredGates: readonly (typeof REQUIRED_GATE_IDS)[number][];
   routeCost?: "light" | "standard" | "heavy";
 }> {
-  const report = parseRenderedSbtdReport(texts.join("\n"));
-  if (report === undefined)
-    failure(
-      "OMP_HARNESS_REPORT_INVALID",
-      "The public /sbtd report did not contain one valid bounded JSON document.",
-      "Use a compatible packed Plugin that renders the current sanitized /sbtd report.",
-    );
   const gates = z
     .array(
       z
@@ -2172,11 +2335,10 @@ function parseReport(texts: readonly string[]): Readonly<{
       "The public /sbtd report contained incompatible Book Gate facts.",
       "Use a compatible packed Plugin report format.",
     );
-  const route =
-    report.workflow.route === "auto"
-      ? report.workflow.automaticRoute
-      : report.workflow.route;
-  const routeCost = route === undefined ? undefined : ROUTE_COST_BY_ID[route];
+  const routeCost =
+    route !== undefined && Object.hasOwn(ROUTE_COST_BY_ID, route)
+      ? ROUTE_COST_BY_ID[route]
+      : undefined;
   if (route !== undefined && routeCost === undefined)
     failure(
       "OMP_HARNESS_REPORT_INVALID",
@@ -2248,48 +2410,70 @@ async function prepareMode(
   config: HarnessConfig,
   workspace: Workspace,
   mode: "advisory" | "enforced",
-  tools: ToolExecutor | undefined,
-): Promise<
-  Readonly<{
-    session: RpcSession;
-    report: Readonly<{
-      requiredGates: readonly (typeof REQUIRED_GATE_IDS)[number][];
-      routeCost?: "light" | "standard" | "heavy";
-    }>;
-  }>
-> {
+  executionModelId: string,
+): Promise<RpcSession> {
   const session = await RpcSession.start(config, workspace, {
-    modelId: config.executionModelId,
+    modelId: executionModelId,
     plugin: "direct",
-    toolExecutor: tools,
   });
   try {
-    if (tools !== undefined) await session.setHostTools();
     await session.disableAutoRetry();
     await promptCommand(session, "onboard plan");
     await promptAcknowledgment(session, "onboard init");
     await session.waitForOnboardInitConfirmation(15_000);
     await promptAcknowledgment(session, mode === "advisory" ? "off" : "on");
-    const textIndex = session.textCount();
-    await promptCommand(session, "report");
-    const renderedReport = parseRenderedSbtdReport(
-      session.textSince(textIndex).join("\n"),
-    );
-    if (renderedReport?.workflow.runtimeMode !== mode)
-      failure(
-        "OMP_HARNESS_REPORT_INVALID",
-        "The public /sbtd report did not prove the requested runtime mode.",
-        "Use a compatible packed Plugin that reports its active runtime mode.",
-      );
-    const reportTexts = session.textSince(textIndex);
-    return { session, report: parseReport(reportTexts) };
+    await observeModeReport(session, mode);
+    return session;
   } catch (error) {
     await session.stop();
     throw error;
   }
 }
 
-async function digestDirectory(path: string): Promise<string> {
+async function observeModeReport(
+  session: RpcSession,
+  mode: "advisory" | "enforced",
+  afterFixtureTurn = false,
+) {
+  const textIndex = session.textCount();
+  await promptCommand(session, "report");
+  const report = parseRenderedSbtdReport(
+    session.textSince(textIndex).join("\n"),
+  );
+  if (report?.workflow.runtimeMode !== mode)
+    failure(
+      "OMP_HARNESS_REPORT_INVALID",
+      "The public /sbtd report did not prove the requested runtime mode.",
+      "Use a compatible packed Plugin that reports its active runtime mode.",
+    );
+  let route =
+    report.workflow.route === "auto"
+      ? report.workflow.automaticRoute
+      : report.workflow.route;
+  if (afterFixtureTurn && route === undefined) {
+    // /sbtd report drops the transient automatic route at turn_end.
+    // /sbtd route is the local readout of the persisted classification.
+    const routeIndex = session.textCount();
+    const observation =
+      /^Route: auto\nAutomatic Route: ([a-z0-9-]+)\nClassification Reasons: [^\n]+$/m;
+    await promptAcknowledgment(session, "route");
+    await session.waitForTextSince(
+      routeIndex,
+      (text) => observation.test(text),
+      15_000,
+    );
+    const persisted = observation.exec(
+      session.textSince(routeIndex).join("\n"),
+    )?.[1];
+    if (persisted !== "not-classified") route = persisted;
+  }
+  return parseReport(report, route);
+}
+
+async function digestDirectory(
+  path: string,
+  installedByBun = false,
+): Promise<string> {
   const entries: string[] = [];
   const visit = async (directory: string): Promise<void> => {
     for (const entry of (
@@ -2303,10 +2487,20 @@ async function digestDirectory(path: string): Promise<string> {
           "Use an extracted regular-file Plugin package for compatibility validation.",
         );
       if (entry.isDirectory()) await visit(target);
-      else if (entry.isFile())
+      else if (entry.isFile()) {
+        // Bun adds this install marker; it is not a tarball member.
+        if (installedByBun && directory === path && entry.name === ".bun-tag")
+          continue;
         entries.push(
           `${relative(path, target)}\0${digest(await readFile(target))}`,
         );
+      } else {
+        failure(
+          "OMP_HARNESS_PLUGIN_UNAVAILABLE",
+          "The requested packed Plugin contains a non-regular member.",
+          "Use the extracted package files from the authorized tarball.",
+        );
+      }
     }
   };
   await visit(path);
@@ -2317,8 +2511,6 @@ async function compatibility(
   request: Extract<HarnessRequest, { operation: "compatibility" }>,
 ): Promise<unknown> {
   try {
-    const compatibilityAgentDirectory =
-      await resolveCompatibilityAgentDirectory();
     const config = await harnessConfig(true);
     if (config.runtimeVersion !== request.input.testedRuntimeVersion)
       failure(
@@ -2361,23 +2553,23 @@ async function compatibility(
       );
     const packageSha256 = await digestDirectory(pluginDirectory);
     await inWorkspace(async (workspace) => {
-      await writeCompatibilityProviderConfig(workspace);
       const installedExtensionPath = await installCandidatePlugin(
         workspace,
         configuredTarball,
-        compatibilityAgentDirectory,
       );
-      const session = await RpcSession.start(config, workspace, {
-        plugin: "installed",
+      const installedPackage = dirname(dirname(installedExtensionPath));
+      if ((await digestDirectory(installedPackage, true)) !== packageSha256)
+        failure(
+          "OMP_HARNESS_IDENTITY_MISMATCH",
+          "The installed Plugin bytes do not match the authorized extracted package.",
+          "Use an extracted package directory from the same exact tarball.",
+        );
+      await runCompatibilityCommands(
+        config,
+        workspace,
         installedExtensionPath,
-        compatibilityAgentDirectory,
-      });
-      try {
-        for (const command of request.input.commands)
-          await promptCommand(session, command);
-      } finally {
-        await session.stop();
-      }
+        request.input.commands,
+      );
     });
     const after = await snapshotState(request.input.sandboxRoot);
     if (before !== after)
@@ -2396,12 +2588,6 @@ async function compatibility(
         filesystemBeforeSha256: before,
         filesystemAfterSha256: after,
         packageSha256,
-        ...(compatibilityAgentDirectory === undefined
-          ? {}
-          : {
-              acceptanceMode: "profile-isolated" as const,
-              supportDecision: "requires-separate-support-review" as const,
-            }),
         commandResults: {
           help: "passed",
           status: "passed",
@@ -2456,11 +2642,12 @@ async function preflight(
   request: Extract<HarnessRequest, { operation: "preflight" }>,
 ): Promise<unknown> {
   try {
+    const identities = valueStudyIdentities();
     const config = await harnessConfig(false);
     if (
       request.input.runtimeVersion !== config.runtimeVersion ||
-      request.input.executionModelId !== config.executionModelId ||
-      request.input.judgeModelId !== config.judgeModelId
+      request.input.executionModelId !== identities.executionModelId ||
+      request.input.judgeModelId !== identities.judgeModelId
     )
       failure(
         "OMP_HARNESS_IDENTITY_MISMATCH",
@@ -2468,7 +2655,10 @@ async function preflight(
         "Pass the exact parent-approved Runtime, execution-model, and Judge-model identifiers.",
       );
     await verifyRuntime(config);
-    for (const modelId of [config.executionModelId, config.judgeModelId])
+    for (const modelId of [
+      identities.executionModelId,
+      identities.judgeModelId,
+    ])
       await inWorkspace(async (workspace) => {
         const session = await RpcSession.start(config, workspace, {
           modelId,
@@ -2486,10 +2676,7 @@ async function preflight(
       result: {
         status: "ready",
         runtimeVersion: config.runtimeVersion,
-        executionModelId: config.executionModelId,
-        judgeModelId: config.judgeModelId,
-        executionProcessId: config.executionProcessId,
-        judgeProcessId: config.judgeProcessId,
+        ...identities,
         supportsUsageEvents: true,
       },
     };
@@ -2511,19 +2698,16 @@ async function runtimeMode(
 ): Promise<unknown> {
   try {
     const config = await harnessConfig(true);
+    const { executionModelId } = valueStudyIdentities();
     await verifyRuntime(config);
     await inWorkspace(async (workspace) => {
-      const prepared = await prepareMode(
+      const session = await prepareMode(
         config,
         workspace,
         request.input.mode,
-        undefined,
+        executionModelId,
       );
-      try {
-        // `runtime-mode` is a stateless readiness proof. `execute` repeats it in a fresh process.
-      } finally {
-        await prepared.session.stop();
-      }
+      await session.stop();
     });
     return {
       schemaVersion: 1,
@@ -2544,6 +2728,7 @@ async function execute(
 ): Promise<unknown> {
   try {
     const config = await harnessConfig(true);
+    const { executionModelId, executionProcessId } = valueStudyIdentities();
     if (
       request.input.fixtureSha256 !==
         valueStudyFixtureSha256(request.input.fixture) ||
@@ -2556,20 +2741,40 @@ async function execute(
         "The execution request does not bind one frozen fixture, arm, and matching mode.",
         "Use the release validator's immutable fixture digest and control/treatment mode mapping.",
       );
+    const { prompt } = request.input.fixture;
+    if (/^[/!]/.test(prompt.trimStart()))
+      failure(
+        "OMP_HARNESS_REQUEST_INVALID",
+        "A Value Study fixture must start with model input, not a host command.",
+        "Use a plain model prompt in the authorized fixture.",
+      );
+    for (const path of Object.keys(request.input.fixture.startingFiles)) {
+      // Fixture data cannot supply startup configuration to the Host.
+      if (
+        path
+          .split(/[\\/]/)
+          .some((part) => /^(?:\.|mcp\.json$|opencode\.jsonc?$)/i.test(part))
+      )
+        failure(
+          "OMP_HARNESS_WORKSPACE_CONFINEMENT_VIOLATION",
+          "The frozen fixture contains a host configuration path.",
+          "Use ordinary project files in the authorized Value Study fixture.",
+        );
+    }
     await verifyRuntime(config);
     const result = await inWorkspace(async (workspace) => {
       await materializeFixture(workspace, request.input.fixture);
       const before = await snapshotProject(workspace.project);
-      const tools = new ToolExecutor(workspace);
-      const prepared = await prepareMode(
+      const session = await prepareMode(
         config,
         workspace,
         request.input.mode,
-        tools,
+        executionModelId,
       );
       try {
-        const promptResult = await prepared.session.prompt(
-          request.input.fixture.prompt,
+        await session.beginExecution(workspace);
+        const promptResult = await session.prompt(
+          prompt,
           request.input.limits.wallClockMs,
         );
         if (!promptResult.agentInvoked)
@@ -2578,10 +2783,9 @@ async function execute(
             "The fixture prompt did not invoke the explicitly selected execution model.",
             "Use a compatible OMP Runtime with the exact selected execution model.",
           );
-        await prepared.session.waitForTerminal(
-          request.input.limits.wallClockMs,
-        );
-        const usage = prepared.session.usageTotals;
+        await session.waitForTerminal(request.input.limits.wallClockMs);
+        const commandOutcomes = await session.finishExecution(workspace);
+        const usage = session.usageTotals;
         if (usage.turns === 0)
           failure(
             "OMP_HARNESS_USAGE_UNAVAILABLE",
@@ -2594,25 +2798,25 @@ async function execute(
             : usage.tokens > request.input.limits.maxTokens
               ? "token-limit"
               : "completed";
-        const finalResponse = await prepared.session.lastAssistantText();
+        const finalResponse = await session.lastAssistantText();
         if (finalResponse !== undefined) assertSafeText(finalResponse);
         const after = await snapshotProject(workspace.project);
         const patch = patchSummary(before, after);
         const acceptanceArtifact = acceptanceArtifactSchema.parse({
           ...(finalResponse === undefined ? {} : { finalResponse }),
           ...(patch === undefined ? {} : { patch }),
-          commandOutcomes: tools.commandOutcomes,
+          commandOutcomes,
         });
         assertSafeArtifact(acceptanceArtifact);
         return {
-          report: prepared.report,
+          report: await observeModeReport(session, request.input.mode, true),
           usage,
           outcome,
           finalResponse,
           acceptanceArtifact,
         };
       } finally {
-        await prepared.session.stop();
+        await session.stop();
       }
     });
     return {
@@ -2625,7 +2829,7 @@ async function execute(
         arm: request.input.arm,
         attempt: request.input.attempt,
         fixtureSha256: request.input.fixtureSha256,
-        executionProcessId: config.executionProcessId,
+        executionProcessId,
         events: [
           {
             kind: "usage",
@@ -2669,6 +2873,7 @@ async function judge(
 ): Promise<unknown> {
   try {
     const config = await harnessConfig(false);
+    const { judgeModelId, judgeProcessId } = valueStudyIdentities();
     for (const arm of [request.input.first, request.input.second]) {
       assertSafeArtifact(arm.artifact);
       if (acceptanceArtifactSha256(arm.artifact) !== arm.artifactSha256)
@@ -2681,8 +2886,9 @@ async function judge(
     await verifyRuntime(config);
     const result = await inWorkspace(async (workspace) => {
       const session = await RpcSession.start(config, workspace, {
-        modelId: config.judgeModelId,
+        modelId: judgeModelId,
         plugin: false,
+        allowAgentTurns: true,
       });
       try {
         await session.disableAutoRetry();
@@ -2760,7 +2966,7 @@ async function judge(
         runId: request.input.runId,
         fixtureId: request.input.fixtureId,
         fixtureSha256: request.input.fixtureSha256,
-        judgeProcessId: config.judgeProcessId,
+        judgeProcessId,
         ...binding,
         judgeResultSha256: blindJudgeResultSha256(binding),
       },

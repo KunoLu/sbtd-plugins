@@ -15,7 +15,8 @@
 # - Every cell runs the three profiles (runtime capability probe, four-command
 #   surface, Host Event suite) inside isolated real OMP Hosts spawned as the
 #   package dist/cli.js (never the .bin/omp shim); only digests, booleans and
-#   stable reason codes become evidence.
+#   stable reason codes become evidence. All jobs use the dispatched main SHA,
+#   so later changes to main cannot change the run's checked-out inputs.
 # - Each unique subject tarball digest first passes through the lock-and-cache
 #   job, which lets NPM generate the diagnostic package-lock.json (npm-written
 #   SRI, never a hand-written content SHA-256) and materializes a
@@ -89,10 +90,10 @@ jobs:
       hasCells: ${{ steps.plan.outputs.hasCells }}
       digests: ${{ steps.plan.outputs.digests }}
     steps:
-      - name: Checkout trusted main
+      - name: Checkout the dispatched main commit
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: refs/heads/main
+          ref: ${{ github.sha }}
           persist-credentials: false
 
       - name: Install pnpm
@@ -179,10 +180,10 @@ jobs:
       matrix:
         digest: ${{ fromJSON(needs.prepare.outputs.digests) }}
     steps:
-      - name: Checkout trusted main
+      - name: Checkout the dispatched main commit
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: refs/heads/main
+          ref: ${{ github.sha }}
           persist-credentials: false
 
       - name: Install pnpm
@@ -265,10 +266,10 @@ jobs:
             exit 1
           fi
 
-      - name: Checkout trusted main
+      - name: Checkout the dispatched main commit
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: refs/heads/main
+          ref: ${{ github.sha }}
           persist-credentials: false
 
       - name: Install pnpm
@@ -367,10 +368,10 @@ jobs:
     outputs:
       ledgerChanged: ${{ steps.collect.outputs.ledgerChanged }}
     steps:
-      - name: Checkout trusted main
+      - name: Checkout the dispatched main commit
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: refs/heads/main
+          ref: ${{ github.sha }}
           persist-credentials: false
 
       - name: Install pnpm
@@ -438,10 +439,10 @@ jobs:
             exit 1
           fi
 
-      - name: Checkout trusted main
+      - name: Checkout the dispatched main commit
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: refs/heads/main
+          ref: ${{ github.sha }}
 
       - name: Download the attested ledger update artifact
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4

@@ -1860,8 +1860,6 @@ export interface TestedRuntimeCompatibilityResult {
   readonly testedRuntimeVersion: string;
   readonly status: "passed" | "failed" | "blocked";
   readonly agentInvoked: false;
-  readonly acceptanceMode?: "profile-isolated";
-  readonly supportDecision?: "requires-separate-support-review";
   readonly filesystemBeforeSha256?: string;
   readonly filesystemAfterSha256?: string;
   readonly packageSha256?: string;

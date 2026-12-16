@@ -126,8 +126,22 @@ export const RECORDED_RC13_TARGET_IDENTITY: RecordedPublishedTargetIdentity = {
   pluginPeerRange: ">=17.3.5 <18",
 };
 
+// npm Registry 0.2.0-rc.5 bytes, published after §4 run 49674727213.
+const recordedRc5TargetIdentity: RecordedPublishedTargetIdentity = {
+  pluginVersion: "0.2.0-rc.5",
+  pluginTarballSha256:
+    "fc7b8e7bec0fa2d1a27feedd881ffdf74019f15c428bc74534cf057583bd3fcd",
+  packageIntegrity:
+    "sha512-dCCTpmBWwQvXh53p5LM/Fkr80B7G6LBryB6OAe42DDlbDdaDgcjrO5amXnn33NP8oRYDUyp085wUFgXQ8+BkoA==",
+  pluginPeerRange: ">=19.1.0 <20",
+};
+
 const RECORDED_PUBLISHED_TARGET_IDENTITIES: readonly RecordedPublishedTargetIdentity[] =
-  [RECORDED_RC12_TARGET_IDENTITY, RECORDED_RC13_TARGET_IDENTITY];
+  [
+    RECORDED_RC12_TARGET_IDENTITY,
+    RECORDED_RC13_TARGET_IDENTITY,
+    recordedRc5TargetIdentity,
+  ];
 
 /**
  * Returns the recorded immutable identity for one published Plugin version,
