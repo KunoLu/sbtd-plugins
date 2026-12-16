@@ -397,6 +397,207 @@
       },
       "overallOutcome": "incompatible",
       "entrySha256": "400afb1ffedbb81065db3bdbf3495346746ef8ce1249dc83a1a55f370654d404"
+    },
+    {
+      "schemaVersion": 1,
+      "entryType": "assessment",
+      "attemptId": "gha:49748504608:1",
+      "pluginPackage": "@kunolu/omp-sbtd",
+      "pluginVersion": "0.2.0-rc.5",
+      "pluginTarballSha256": "fc7b8e7bec0fa2d1a27feedd881ffdf74019f15c428bc74534cf057583bd3fcd",
+      "pluginPackageIntegrity": "sha512-dCCTpmBWwQvXh53p5LM/Fkr80B7G6LBryB6OAe42DDlbDdaDgcjrO5amXnn33NP8oRYDUyp085wUFgXQ8+BkoA==",
+      "pluginManifestSha256": "5db90f692a0e5387fce42f84039357d1386f4e966be7d62447d804b2186bd666",
+      "pluginPeerRange": ">=19.1.0 <20",
+      "assessmentTargetSource": "published-catalog",
+      "ompVersion": "19.1.0",
+      "ompRegistryIntegrity": "sha512-HQb+ucNYUuNJDYWKkSXj+yFQ4ao/LlQcTDUSUb0/g9/F5PKToHlVDLbiKnYmdQawtBSv1vT7x4F418Lwd7iLNA==",
+      "loadedRuntimeVersion": "19.1.0",
+      "loadedRuntimeArtifactSha256": "4d0fbf4b67e1afb7e4db7726c92bda73d087ce6028ee0c1369c08115ff4ca70f",
+      "contractProfile": "omp-extension-v2",
+      "commandSetSha256": "d571ed08cc016960ec97afaf280b64c11ec770ed09dcb5349bd271f75e1f0c61",
+      "hostEventScenarioSetSha256": "0bb1b3b3e0a095c8233b66cc9f7a0ce9429048ae70915ae8501c2b94e924ea2c",
+      "previousEntrySha256": null,
+      "profiles": {
+        "runtimeCapabilityProbe": {
+          "profile": "omp-runtime-capabilities-v1",
+          "outcome": "passed",
+          "evidenceTrust": "verified",
+          "evidenceSha256": "0a0a626490aaa43e0f2e9973e9c1b91500a38dcb82b225f32701b7dfac9a76cb",
+          "evidenceLocator": "validation/p0/evidence/0a0a626490aaa43e0f2e9973e9c1b91500a38dcb82b225f32701b7dfac9a76cb.json"
+        },
+        "commandSurface": {
+          "profile": "omp-command-surface-v1",
+          "outcome": "passed",
+          "evidenceTrust": "verified",
+          "evidenceSha256": "b4f5722b635230ae509f04d702e1f256176d33188fa30504bdf413d9e5b2d0fd",
+          "evidenceLocator": "validation/p0/evidence/b4f5722b635230ae509f04d702e1f256176d33188fa30504bdf413d9e5b2d0fd.json"
+        },
+        "hostEventSurface": {
+          "profile": "omp-host-events-v2",
+          "outcome": "passed-with-diagnostics",
+          "evidenceTrust": "verified",
+          "evidenceSha256": "17b7550dcb395f3baf15f9ec98bf9358fe2e98ffa899c94ff900bce8321aca75",
+          "evidenceLocator": "validation/p0/evidence/17b7550dcb395f3baf15f9ec98bf9358fe2e98ffa899c94ff900bce8321aca75.json"
+        }
+      },
+      "provenance": {
+        "format": "github-artifact-attestation-v1",
+        "issuer": "https://token.actions.githubusercontent.com",
+        "repository": "KunoLu/sbtd-plugins",
+        "workflowRef": ".github/workflows/omp-compatibility-certification.yml@refs/heads/main",
+        "eventName": "workflow_dispatch",
+        "runId": "49748504608",
+        "sourceRef": "refs/heads/main",
+        "sourceRevision": "d2fbb4fb79104f64276cb73525cd5d55eb902a96",
+        "attestationBundleSha256": "a928238fbf07b6ac119419a0fb346fe5175c091635cb8cecc885977935fe5a59",
+        "attestationBundleLocator": "validation/p0/evidence/a928238fbf07b6ac119419a0fb346fe5175c091635cb8cecc885977935fe5a59.json",
+        "subjectDigests": {
+          "pluginTarball": "fc7b8e7bec0fa2d1a27feedd881ffdf74019f15c428bc74534cf057583bd3fcd",
+          "pluginManifest": "5db90f692a0e5387fce42f84039357d1386f4e966be7d62447d804b2186bd666",
+          "ompArtifact": "4d0fbf4b67e1afb7e4db7726c92bda73d087ce6028ee0c1369c08115ff4ca70f",
+          "commandSet": "d571ed08cc016960ec97afaf280b64c11ec770ed09dcb5349bd271f75e1f0c61",
+          "hostEventScenarioSet": "0bb1b3b3e0a095c8233b66cc9f7a0ce9429048ae70915ae8501c2b94e924ea2c",
+          "runtimeCapabilityProbe": "0a0a626490aaa43e0f2e9973e9c1b91500a38dcb82b225f32701b7dfac9a76cb",
+          "commandSurface": "b4f5722b635230ae509f04d702e1f256176d33188fa30504bdf413d9e5b2d0fd",
+          "hostEventSurface": "17b7550dcb395f3baf15f9ec98bf9358fe2e98ffa899c94ff900bce8321aca75"
+        }
+      },
+      "overallOutcome": "certified",
+      "entrySha256": "9ee73759b6a69fccce690deff6d5203debb167660d1e4036dc33d862522cb1a9"
+    },
+    {
+      "schemaVersion": 1,
+      "entryType": "assessment",
+      "attemptId": "gha:49748504608:1",
+      "pluginPackage": "@kunolu/omp-sbtd",
+      "pluginVersion": "0.2.0-rc.5",
+      "pluginTarballSha256": "fc7b8e7bec0fa2d1a27feedd881ffdf74019f15c428bc74534cf057583bd3fcd",
+      "pluginPackageIntegrity": "sha512-dCCTpmBWwQvXh53p5LM/Fkr80B7G6LBryB6OAe42DDlbDdaDgcjrO5amXnn33NP8oRYDUyp085wUFgXQ8+BkoA==",
+      "pluginManifestSha256": "5db90f692a0e5387fce42f84039357d1386f4e966be7d62447d804b2186bd666",
+      "pluginPeerRange": ">=19.1.0 <20",
+      "assessmentTargetSource": "published-catalog",
+      "ompVersion": "19.6.1",
+      "ompRegistryIntegrity": "sha512-V1Rt54wIFQGTuUFptZcKeOS/8uHLVDoUSEpl4MFX2ULFAgiB5xJn/B2i47a2FeIB9/YJd3LVRTc9cyBfqr3hTw==",
+      "loadedRuntimeVersion": "19.6.1",
+      "loadedRuntimeArtifactSha256": "9ed49c296f2a796a85382f8d51f21243f1a788e365d1c4fd1e67a0db82be9af7",
+      "contractProfile": "omp-extension-v2",
+      "commandSetSha256": "d571ed08cc016960ec97afaf280b64c11ec770ed09dcb5349bd271f75e1f0c61",
+      "hostEventScenarioSetSha256": "0bb1b3b3e0a095c8233b66cc9f7a0ce9429048ae70915ae8501c2b94e924ea2c",
+      "previousEntrySha256": null,
+      "profiles": {
+        "runtimeCapabilityProbe": {
+          "profile": "omp-runtime-capabilities-v1",
+          "outcome": "passed",
+          "evidenceTrust": "verified",
+          "evidenceSha256": "2028df4bda11c5bf64dba9f0bec80435c677fec4ce02e7362c5c4d00daad8b94",
+          "evidenceLocator": "validation/p0/evidence/2028df4bda11c5bf64dba9f0bec80435c677fec4ce02e7362c5c4d00daad8b94.json"
+        },
+        "commandSurface": {
+          "profile": "omp-command-surface-v1",
+          "outcome": "passed",
+          "evidenceTrust": "verified",
+          "evidenceSha256": "5605072e31089136eae6fc27a396838f864c83a1bb1684a47fd2c481f9fd2634",
+          "evidenceLocator": "validation/p0/evidence/5605072e31089136eae6fc27a396838f864c83a1bb1684a47fd2c481f9fd2634.json"
+        },
+        "hostEventSurface": {
+          "profile": "omp-host-events-v2",
+          "outcome": "passed-with-diagnostics",
+          "evidenceTrust": "verified",
+          "evidenceSha256": "2c820f0379a9e42d3c534282f1bd08c669e1eacb71bae71e2c82f76b719a1864",
+          "evidenceLocator": "validation/p0/evidence/2c820f0379a9e42d3c534282f1bd08c669e1eacb71bae71e2c82f76b719a1864.json"
+        }
+      },
+      "provenance": {
+        "format": "github-artifact-attestation-v1",
+        "issuer": "https://token.actions.githubusercontent.com",
+        "repository": "KunoLu/sbtd-plugins",
+        "workflowRef": ".github/workflows/omp-compatibility-certification.yml@refs/heads/main",
+        "eventName": "workflow_dispatch",
+        "runId": "49748504608",
+        "sourceRef": "refs/heads/main",
+        "sourceRevision": "d2fbb4fb79104f64276cb73525cd5d55eb902a96",
+        "attestationBundleSha256": "78e5bc213e202d514f7fc547bcb07e5a8e05a999ab1cb49cc5c5eaa74132038e",
+        "attestationBundleLocator": "validation/p0/evidence/78e5bc213e202d514f7fc547bcb07e5a8e05a999ab1cb49cc5c5eaa74132038e.json",
+        "subjectDigests": {
+          "pluginTarball": "fc7b8e7bec0fa2d1a27feedd881ffdf74019f15c428bc74534cf057583bd3fcd",
+          "pluginManifest": "5db90f692a0e5387fce42f84039357d1386f4e966be7d62447d804b2186bd666",
+          "ompArtifact": "9ed49c296f2a796a85382f8d51f21243f1a788e365d1c4fd1e67a0db82be9af7",
+          "commandSet": "d571ed08cc016960ec97afaf280b64c11ec770ed09dcb5349bd271f75e1f0c61",
+          "hostEventScenarioSet": "0bb1b3b3e0a095c8233b66cc9f7a0ce9429048ae70915ae8501c2b94e924ea2c",
+          "runtimeCapabilityProbe": "2028df4bda11c5bf64dba9f0bec80435c677fec4ce02e7362c5c4d00daad8b94",
+          "commandSurface": "5605072e31089136eae6fc27a396838f864c83a1bb1684a47fd2c481f9fd2634",
+          "hostEventSurface": "2c820f0379a9e42d3c534282f1bd08c669e1eacb71bae71e2c82f76b719a1864"
+        }
+      },
+      "overallOutcome": "certified",
+      "entrySha256": "9551b1950c10da8bd54c072c1c3d5d8fe6ad0fc665bc924ef67bdf0586ceb65b"
+    },
+    {
+      "schemaVersion": 1,
+      "entryType": "assessment",
+      "attemptId": "gha:49748504608:1",
+      "pluginPackage": "@kunolu/omp-sbtd",
+      "pluginVersion": "0.2.0-rc.5",
+      "pluginTarballSha256": "fc7b8e7bec0fa2d1a27feedd881ffdf74019f15c428bc74534cf057583bd3fcd",
+      "pluginPackageIntegrity": "sha512-dCCTpmBWwQvXh53p5LM/Fkr80B7G6LBryB6OAe42DDlbDdaDgcjrO5amXnn33NP8oRYDUyp085wUFgXQ8+BkoA==",
+      "pluginManifestSha256": "5db90f692a0e5387fce42f84039357d1386f4e966be7d62447d804b2186bd666",
+      "pluginPeerRange": ">=19.1.0 <20",
+      "assessmentTargetSource": "published-catalog",
+      "ompVersion": "19.7.0",
+      "ompRegistryIntegrity": "sha512-51HYmodIXoG8zUrlrkLPoAsKpjXtU7JcZYrv3Xb3ctEMisWU2RRW4LiZOteIHG6n8bRWk1yPpsXx7xBW6lXbdw==",
+      "loadedRuntimeVersion": "19.7.0",
+      "loadedRuntimeArtifactSha256": "ad1c102c297984578743b3fd8bb64f451b246c8b1e4fd168e91bc42d531c59a4",
+      "contractProfile": "omp-extension-v2",
+      "commandSetSha256": "d571ed08cc016960ec97afaf280b64c11ec770ed09dcb5349bd271f75e1f0c61",
+      "hostEventScenarioSetSha256": "0bb1b3b3e0a095c8233b66cc9f7a0ce9429048ae70915ae8501c2b94e924ea2c",
+      "previousEntrySha256": null,
+      "profiles": {
+        "runtimeCapabilityProbe": {
+          "profile": "omp-runtime-capabilities-v1",
+          "outcome": "passed",
+          "evidenceTrust": "verified",
+          "evidenceSha256": "9c0bfd9d9a7161bc1a2f7f59792dbff4249e1eeb87cb23064cd3d427d52bd665",
+          "evidenceLocator": "validation/p0/evidence/9c0bfd9d9a7161bc1a2f7f59792dbff4249e1eeb87cb23064cd3d427d52bd665.json"
+        },
+        "commandSurface": {
+          "profile": "omp-command-surface-v1",
+          "outcome": "passed",
+          "evidenceTrust": "verified",
+          "evidenceSha256": "d2a3ac2520116c58e349bd4b65aa4d8b2c4b3836f682dcf9d505e6ef78f110c8",
+          "evidenceLocator": "validation/p0/evidence/d2a3ac2520116c58e349bd4b65aa4d8b2c4b3836f682dcf9d505e6ef78f110c8.json"
+        },
+        "hostEventSurface": {
+          "profile": "omp-host-events-v2",
+          "outcome": "passed-with-diagnostics",
+          "evidenceTrust": "verified",
+          "evidenceSha256": "128c0f43af7ceff61f6524c757897975a5145d34d6e358cf1217c8a5c94f8a65",
+          "evidenceLocator": "validation/p0/evidence/128c0f43af7ceff61f6524c757897975a5145d34d6e358cf1217c8a5c94f8a65.json"
+        }
+      },
+      "provenance": {
+        "format": "github-artifact-attestation-v1",
+        "issuer": "https://token.actions.githubusercontent.com",
+        "repository": "KunoLu/sbtd-plugins",
+        "workflowRef": ".github/workflows/omp-compatibility-certification.yml@refs/heads/main",
+        "eventName": "workflow_dispatch",
+        "runId": "49748504608",
+        "sourceRef": "refs/heads/main",
+        "sourceRevision": "d2fbb4fb79104f64276cb73525cd5d55eb902a96",
+        "attestationBundleSha256": "4cb8b010abe88dc67525d3ead6cef634aca4ed6aa904522e9f87506d138b358d",
+        "attestationBundleLocator": "validation/p0/evidence/4cb8b010abe88dc67525d3ead6cef634aca4ed6aa904522e9f87506d138b358d.json",
+        "subjectDigests": {
+          "pluginTarball": "fc7b8e7bec0fa2d1a27feedd881ffdf74019f15c428bc74534cf057583bd3fcd",
+          "pluginManifest": "5db90f692a0e5387fce42f84039357d1386f4e966be7d62447d804b2186bd666",
+          "ompArtifact": "ad1c102c297984578743b3fd8bb64f451b246c8b1e4fd168e91bc42d531c59a4",
+          "commandSet": "d571ed08cc016960ec97afaf280b64c11ec770ed09dcb5349bd271f75e1f0c61",
+          "hostEventScenarioSet": "0bb1b3b3e0a095c8233b66cc9f7a0ce9429048ae70915ae8501c2b94e924ea2c",
+          "runtimeCapabilityProbe": "9c0bfd9d9a7161bc1a2f7f59792dbff4249e1eeb87cb23064cd3d427d52bd665",
+          "commandSurface": "d2a3ac2520116c58e349bd4b65aa4d8b2c4b3836f682dcf9d505e6ef78f110c8",
+          "hostEventSurface": "128c0f43af7ceff61f6524c757897975a5145d34d6e358cf1217c8a5c94f8a65"
+        }
+      },
+      "overallOutcome": "certified",
+      "entrySha256": "f244055bd88425943cd7688a7f09c9b69bb62e968ed90e42afc12751db3bc9ea"
     }
   ]
 }
