@@ -25,8 +25,9 @@ development to `omp@19.6.1`.
 
 Peer range only decides *installable*. Installation and npm publication do
 not certify host compatibility: `published`, `installable`, and `certified`
-are distinct. Certified status is tracked in repository compatibility
-records, not implied by installation.
+are distinct. The [post-release certification record](CHANGELOG.md#post-release-compatibility-certification)
+covers exactly OMP `19.1.0`, `19.6.1`, and `19.7.0` for the published `0.2.0-rc.5`
+tarball, not the entire peer range.
 
 Check the installed host version before installing:
 
@@ -36,8 +37,8 @@ omp --version
 
 ## Install
 
-Use the exact RC pin below once [`@kunolu/omp-sbtd@0.2.0-rc.5`](https://www.npmjs.com/package/@kunolu/omp-sbtd/v/0.2.0-rc.5)
-is available on npm. Prefer it over a moving dist-tag for reproducibility.
+Use the exact published RC pin below for [`@kunolu/omp-sbtd@0.2.0-rc.5`](https://www.npmjs.com/package/@kunolu/omp-sbtd/v/0.2.0-rc.5)
+rather than a moving dist-tag for reproducibility.
 This pin requires omp `>=19.1.0 <20`;
 omp 18.x users must explicitly pin `0.2.0-rc.3` or `0.2.0-rc.2` (both published
 in npm version history), and omp 17.x users must explicitly pin an older `0.1.x`.
@@ -142,8 +143,10 @@ The operator must separately verify the trusted run, source SHA and full
 artifact digest: the helper does not verify §4 evidence itself. An authorized
 publish also requires a fresh, explicit Registry-availability result.
 
-Verify `0.2.0-rc.5` against the [npm version](https://www.npmjs.com/package/@kunolu/omp-sbtd/v/0.2.0-rc.5)
+`0.2.0-rc.5` was published on 2026-12-15 (UTC): [npm version](https://www.npmjs.com/package/@kunolu/omp-sbtd/v/0.2.0-rc.5)
 and [GitHub Pre-release](https://github.com/KunoLu/sbtd-plugins/releases/tag/omp-sbtd-v0.2.0-rc.5).
+The [release record](CHANGELOG.md#020-rc5---2026-12-15) separates the npm tarball
+from the §4 gate artifact and the post-release repository certification.
 [PR #138](https://github.com/KunoLu/sbtd-plugins/pull/138) merged the changes
 (`6014829`). Its [Linux Host Event probe](https://github.com/KunoLu/sbtd-plugins/actions/runs/49614284421)
 passed on the PR; it does not establish publication, §4 acceptance, or

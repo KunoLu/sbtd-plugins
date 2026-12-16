@@ -4,7 +4,7 @@
 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，最新在前。
 英文对照：[CHANGELOG.md](CHANGELOG.md)。
 
-## [0.2.0-rc.5]
+## [0.2.0-rc.5] - 2026-12-15
 
 ### Changed（变更）
 
@@ -25,9 +25,16 @@
 - 变更经 [PR #137](https://github.com/KunoLu/sbtd-plugins/pull/137) 合入（`ffda1df`）。
   PR 的[手册锁定 CI](https://github.com/KunoLu/sbtd-plugins/actions/runs/49578444706)已通过，
   不等同于发布宿主兼容门禁。
-- 通过 [npm 版本页](https://www.npmjs.com/package/@kunolu/dsh-sbtd/v/0.2.0-rc.5)
-  与 [GitHub Pre-release](https://github.com/KunoLu/sbtd-plugins/releases/tag/dsh-sbtd-v0.2.0-rc.5)
-  核验发布情况和产物元数据。
+- 已于 `2026-12-15T23:37:14.832Z` [发布到 npm](https://www.npmjs.com/package/@kunolu/dsh-sbtd/v/0.2.0-rc.5)；
+  2026-12-16 核查时，`next` 和 `latest` 均指向该 RC。Registry tarball 的
+  `shasum` 为 `8798b41e849899adac54596c7665482cd1660dc1`，
+  SHA-256 为 `50611dbff9fcba5881f730904e79036cba97e0e4480603b25bc369e4e1cf4caa`。
+- [GitHub Pre-release 标签 `dsh-sbtd-v0.2.0-rc.5`](https://github.com/KunoLu/sbtd-plugins/releases/tag/dsh-sbtd-v0.2.0-rc.5)
+  指向 `dee1b94098a5dae313c921561247954738d7f71a`（PR #139）。
+  在该 SHA 的 `main` 上派发的[发布宿主兼容门禁，attempt 1](https://github.com/KunoLu/sbtd-plugins/actions/runs/49674691543/attempts/1)
+  所有 REQUIRED 条目均通过。门禁产物的 SHA-256 不同
+  （`35decc6c11788baaea75984beb6f02748329644728a8b6eba8793b24f8d27231`），
+  因此不能把矩阵结果当作对 npm tarball 原始字节的验证。
 
 ## [0.2.0-rc.4] - 2026-12-15
 

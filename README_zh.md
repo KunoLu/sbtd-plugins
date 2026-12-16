@@ -25,10 +25,13 @@ SBTD 宿主插件 monorepo：OMP / DSH 宿主适配器，OMP workflow kit 内嵌
 
 ## 安装
 
-npm 中对应版本可用后，使用下方精确的 `0.2.0-rc.5` 安装命令。
+两个 `0.2.0-rc.5` 包均于 2026-12-15（UTC）发布。请使用下方的精确版本；
+2026-12-16 核查时，两包的 npm `next` 和 `latest` 均指向该 RC。
 通过 [OMP npm 版本页](https://www.npmjs.com/package/@kunolu/omp-sbtd/v/0.2.0-rc.5)和 [GitHub Pre-release](https://github.com/KunoLu/sbtd-plugins/releases/tag/omp-sbtd-v0.2.0-rc.5)，
 或 [DSH npm 版本页](https://www.npmjs.com/package/@kunolu/dsh-sbtd/v/0.2.0-rc.5)和 [GitHub Pre-release](https://github.com/KunoLu/sbtd-plugins/releases/tag/dsh-sbtd-v0.2.0-rc.5)核验产物。
 产物可用、可安装和兼容性认证是不同状态。
+[OMP 发布后认证记录](packages/omp-sbtd/CHANGELOG.zh.md#发布后兼容性认证)仅覆盖
+OMP `19.1.0`、`19.6.1` 和 `19.7.0` 三个精确版本。
 
 OMP 开发宿主钉为 `omp@19.6.1`，`peerDependencies` 范围为 `>=19.1.0 <20`。
 npm 包提供的 OMP 宿主 CLI 要求 **Bun >=1.4.4** 及对应平台原生依赖；Node/npm 安装工具另计。
