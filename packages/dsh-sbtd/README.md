@@ -26,7 +26,7 @@ See the [rc.5 installation note](CHANGELOG.md#installation-note) for alternative
 
 ## Install
 
-Use the exact version once it is available on npm.
+Install the published release on npm using the exact version below.
 
 ```bash
 dsh plugin --profile web add @kunolu/dsh-sbtd@0.2.0-rc.5

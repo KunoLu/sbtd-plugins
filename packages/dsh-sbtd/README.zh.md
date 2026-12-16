@@ -25,7 +25,7 @@ DSH 宿主上的 SBTD workflow 适配器，提供短中文 sbtd section、hooks�
 
 ## 安装
 
-npm 中对应版本可用后，使用下方精确版本安装。
+可直接使用下方已发布到 npm 的精确版本安装。
 
 ```bash
 dsh plugin --profile web add @kunolu/dsh-sbtd@0.2.0-rc.5
