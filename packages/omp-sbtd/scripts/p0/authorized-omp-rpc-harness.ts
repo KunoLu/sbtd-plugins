@@ -58,10 +58,26 @@ const MAX_TOTAL_CAPTURED_TEXT_BYTES = 4 * MAX_CAPTURED_TEXT_BYTES;
 const START_TIMEOUT_MS = 15_000;
 const JUDGE_TIMEOUT_MS = 60_000;
 const TERMINATION_GRACE_MS = 250;
+const COMPATIBILITY_EOF_GRACE_MS = 2_000;
 const HARNESS_TOOL_POLICY = fileURLToPath(
   new URL("./authorized-omp-tool-policy.mjs", import.meta.url),
 );
 const LOCAL_MODEL = "sbtd-local/commands-only";
+// OMP's --offline only restricts auxiliary roles. Its RPC startup still
+// refreshes unauthenticated catalogs. These are the models.dev catalog IDs,
+// unauthenticated descriptors and implicit local providers in OMP 19.1/19.6
+// (pi-catalog and pi-coding-agent). Recheck this set when certifying a new host.
+const COMPATIBILITY_DISABLED_PROVIDERS = `
+  alibaba-coding-plan amazon-bedrock anthropic apple azure cerebras charm-hyper
+  cline-pass cloudflare-ai-gateway commandcode coreweave deepseek factory-droid
+  github-copilot google google-vertex groq huggingface kilo llama.cpp lm-studio
+  local minimax minimax-cn minimax-code minimax-code-cn mistral modular moonshot
+  nanogpt nvidia ollama ollama-cloud openai opencode-go opencode-zen qwen-portal
+  synthetic together umans venice web xai xiaomi xiaomi-token-plan-ams
+  xiaomi-token-plan-cn xiaomi-token-plan-sgp zai zenmux zhipu-coding-plan
+`
+  .trim()
+  .split(/\s+/);
 
 // Zod string .max() counts UTF-16 code units; the public RPC byte limits are
 // UTF-8 budgets, so multibyte text must not bypass them.
@@ -760,14 +776,16 @@ async function runCompatibilityCommands(
       installedExtensionPath,
       modelId: LOCAL_MODEL,
     });
+    let completed = false;
     try {
       assertNoProviderCall();
       for (const command of commands) {
         await promptCommand(session, command);
         assertNoProviderCall();
       }
+      completed = true;
     } finally {
-      await session.stop();
+      await session.stop(completed);
     }
   } finally {
     const closed = Promise.withResolvers<void>();
@@ -997,6 +1015,7 @@ class RpcSession {
   private ready = false;
   private terminalReached = false;
   private closed = false;
+  private closeCode: number | null | undefined;
   private onboardingPlanObservationPending = false;
   private onboardingInitConfirmationPending = false;
   private onboardingInitConfirmed = false;
@@ -1035,7 +1054,8 @@ class RpcSession {
         "The OMP public RPC process could not be started.",
       ),
     );
-    child.once("close", () => {
+    child.once("close", (code) => {
+      this.closeCode = code;
       if (!this.closed && this.fatal === undefined)
         this.fail(
           "OMP_HARNESS_OMP_UNAVAILABLE",
@@ -1063,7 +1083,11 @@ class RpcSession {
       "  enableProjectConfig: false",
       `  allowedServers: [${JSON.stringify(basename(workspace.root))}]`,
       ...(options.plugin === "installed"
-        ? ["disabledProviders: [ollama, llama.cpp, lm-studio]"]
+        ? [
+            `disabledProviders: ${JSON.stringify(COMPATIBILITY_DISABLED_PROVIDERS)}`,
+            "marketplace:",
+            "  autoUpdate: off",
+          ]
         : []),
     ];
     await writeFile(policyPath, `${policy.join("\n")}\n`, { mode: 0o600 });
@@ -1112,6 +1136,11 @@ class RpcSession {
         detached: process.platform !== "win32",
         env: {
           ...childEnvironment(workspace),
+          // pi-catalog reads this even without Codex credentials. Pin the
+          // upstream 19.6.1 fallback to suppress its cold-cache npm lookup.
+          ...(options.plugin === "installed"
+            ? { PI_AI_CODEX_CLIENT_VERSION: "0.172.0" }
+            : {}),
           OMP_HARNESS_MODEL_GATE: join(workspace.root, "allow-agent-turns"),
           OMP_HARNESS_TOOL_NAMES: JSON.stringify(EXECUTION_TOOL_NAMES),
         },
@@ -1210,14 +1239,41 @@ class RpcSession {
     }
   }
 
-  async stop(): Promise<void> {
+  async stop(awaitCompatibilityEof = false): Promise<void> {
     this.closed = true;
     try {
       this.child.stdin.end();
     } catch {
-      // The process is always terminated below.
+      // A broken pipe cannot be trusted as a clean EOF.
+    }
+    if (awaitCompatibilityEof) {
+      if (this.closeCode === undefined) {
+        const { promise, resolve } = Promise.withResolvers<void>();
+        const onClose = () => resolve();
+        this.child.once("close", onClose);
+        const timeout = setTimeout(resolve, COMPATIBILITY_EOF_GRACE_MS);
+        await promise;
+        clearTimeout(timeout);
+        this.child.off("close", onClose);
+      }
+      if (this.closeCode === 0) return;
+      if (
+        this.closeCode === undefined &&
+        (this.child.exitCode !== null || this.child.signalCode !== null)
+      ) {
+        // The leader already exited, but a descendant still owns a pipe.
+        processTreeSignal(this.child, "SIGKILL");
+        this.child.stdout.destroy();
+        this.child.stderr.destroy();
+      }
     }
     await terminate(this.child);
+    if (awaitCompatibilityEof)
+      failure(
+        "OMP_HARNESS_OMP_UNAVAILABLE",
+        "The read-only compatibility host did not exit cleanly after RPC input closed.",
+        "Use an OMP Runtime that can finish the bounded public RPC exchange.",
+      );
   }
 
   async beginExecution(workspace: Workspace): Promise<void> {

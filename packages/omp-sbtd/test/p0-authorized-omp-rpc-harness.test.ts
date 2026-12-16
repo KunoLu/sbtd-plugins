@@ -11,6 +11,7 @@ import {
   rm,
   writeFile,
 } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -74,6 +75,10 @@ type FakeBehavior =
   | "prepare-agent-start"
   | "prepare-tool-call"
   | "compatibility-startup-provider"
+  | "compatibility-late-provider"
+  | "compatibility-eof-provider"
+  | "compatibility-eof-open-pipe"
+  | "compatibility-discovery"
   | "installed-plugin-required"
   | "compatibility-no-plan"
   | "compatibility-plan-with-local-target"
@@ -569,15 +574,13 @@ const [provider, id] = model.split("/");
 const installedPluginRoot =
   process.env.PI_CODING_AGENT_DIR +
   "/plugins/node_modules/@kunolu/omp-sbtd";
-if (behavior === "compatibility-startup-provider") {
+function callLoopback(done) {
   const modelConfig = readFileSync(process.env.PI_CODING_AGENT_DIR + "/models.yml", "utf8");
   const endpoint = modelConfig.match(/http:\\/\\/127\\.0\\.0\\.1:\\d+\\/v1/)?.[0];
   if (!endpoint) process.exit(3);
   require("node:http").get(endpoint + "/models", (response) => {
     response.resume();
-    response.on("end", () => {
-      process.stdout.write(JSON.stringify({type: "ready", protocolVersion: 1, supportedProtocolVersions: [1, 2], maxFrameBytes: 65536, maxReassembledFrameBytes: 65536}) + "\\n");
-    });
+    response.on("end", done);
   });
 }
 const installedPluginAvailable =
@@ -592,8 +595,16 @@ let pendingOnboardInit;
 let rpcToolNames = [];
 let fixtureTurnCompleted = false;
 const output = (value) => process.stdout.write(JSON.stringify(value) + "\\n");
-if (behavior !== "compatibility-startup-provider")
-  output({ type: "ready", protocolVersion: 1, supportedProtocolVersions: [1, 2], maxFrameBytes: 65536, maxReassembledFrameBytes: 65536, ...(behavior === "deferred-prompt-result" ? { supportsBashExcludeFromContext: true } : {}) });
+const ready = () => output({ type: "ready", protocolVersion: 1, supportedProtocolVersions: [1, 2], maxFrameBytes: 65536, maxReassembledFrameBytes: 65536, ...(behavior === "deferred-prompt-result" ? { supportsBashExcludeFromContext: true } : {}) });
+const disabledProviders = behavior === "compatibility-discovery"
+  ? require(${JSON.stringify(createRequire(import.meta.url).resolve("yaml"))}).parse(readFileSync(args[args.indexOf("--config") + 1], "utf8")).disabledProviders ?? []
+  : [];
+if (behavior === "compatibility-startup-provider" ||
+    (behavior === "compatibility-discovery" &&
+     (!disabledProviders.includes("openai") || process.env.PI_AI_CODEX_CLIENT_VERSION !== "0.172.0")))
+  callLoopback(ready);
+else
+  ready();
 if (behavior === "status-update")
   output({
     type: "extension_ui_request",
@@ -664,6 +675,15 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
     return;
   }
   if (request.type === "prompt") {
+    if (behavior === "compatibility-late-provider" || behavior === "compatibility-discovery") {
+      appendFileSync(capturePath + ".prompts", request.message + "\\n");
+      if (behavior === "compatibility-late-provider" ||
+          !["ollama", "llama.cpp", "lm-studio", "apple"].every(id => disabledProviders.includes(id)))
+        return callLoopback(() => {
+          output({ type: "command_output", text: "Usage: /sbtd help [command]\\nUsage: /sbtd report" });
+          respond({ agentInvoked: false });
+        });
+    }
     if (["ambient-rpc-tool", "missing-sbtd-command", "file-sbtd-command", "compatibility-startup-provider"].includes(behavior))
       appendFileSync(capturePath + ".unexpected-prompt", "prompt\\n");
     if (behavior === "installed-plugin-required" && !installedPluginAvailable)
@@ -846,6 +866,19 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
     return;
   }
   output({ id: request.id, type: "response", command: request.type, success: false, error: "unsupported" });
+}).on("close", () => {
+  if (behavior === "compatibility-eof-provider")
+    return callLoopback(() => process.exit(0));
+  if (behavior === "compatibility-eof-open-pipe") {
+    // This separate process outlives the real EOF grace; the cap bounds the red case.
+    const holder = require("node:child_process").spawn(
+      process.execPath,
+      ["-e", "setTimeout(() => {}, 5_000)"],
+      { stdio: ["ignore", "ignore", process.stderr] },
+    );
+    holder.unref();
+    process.exit(0);
+  }
 });
 `,
     { encoding: "utf8", mode: 0o700 },
@@ -1311,6 +1344,43 @@ describe("authorized OMP public-RPC harness", () => {
     });
     await expect(access(`${capture}.unexpected-prompt`)).rejects.toMatchObject({
       code: "ENOENT",
+    });
+  });
+
+  it("Scenario: RPC 就绪后的意外 Provider 请求同样阻断", async () => {
+    const root = await temporaryRoot();
+    const capture = await createFakeRuntime(
+      root,
+      "compatibility-late-provider",
+    );
+    const result = parsed(await runHarness(root, compatibilityRequest(root)));
+    expect(result.result).toMatchObject({
+      status: "blocked",
+      blocker: { code: "OMP_HARNESS_PROVIDER_CALL" },
+    });
+    expect(await readFile(`${capture}.prompts`, "utf8")).toBe("/sbtd help\n");
+  });
+
+  it.each([
+    ["compatibility-eof-provider", "OMP_HARNESS_PROVIDER_CALL"],
+    ["compatibility-eof-open-pipe", "OMP_HARNESS_OMP_UNAVAILABLE"],
+  ] as const)("Scenario: 兼容性检查对退出阶段失败关闭 (%s)", async (behavior, code) => {
+    const root = await temporaryRoot();
+    await createFakeRuntime(root, behavior);
+    const result = parsed(await runHarness(root, compatibilityRequest(root)));
+    expect(result.result).toMatchObject({
+      status: "blocked",
+      blocker: { code },
+    });
+  });
+
+  it("Scenario: 冷缓存目录发现与隐式本地 Provider 均不连接", async () => {
+    const root = await temporaryRoot();
+    await createFakeRuntime(root, "compatibility-discovery");
+    const result = parsed(await runHarness(root, compatibilityRequest(root)));
+    expect(result.result).toMatchObject({
+      status: "passed",
+      agentInvoked: false,
     });
   });
 

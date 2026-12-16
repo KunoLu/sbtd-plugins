@@ -170,27 +170,27 @@ gh workflow run omp-compatibility-certification.yml \
 
 现有 `minimum`（19.1.0）和 Registry 当时的最新稳定 19.x 仍会规划；相同版本合为一个 cell。
 OMP 17.x 历史 target 对这些版本保留 `out-of-range`，不执行 profile。prerelease 不进入公开矩阵。
+只读 RPC 的离线证据只适用于实测的精确宿主，新版本不能沿用：先核对该版本的目录发现和版本元数据入口，再用无凭据冷缓存重跑从启动到退出的出站与 MCP 探针。
 
-### 3.3 拿到 run URL 和 run ID
+### 3.3 记录本次派发的 run URL、ID 和 attempt
+
+保存 §3.2 **本次** `gh workflow run` 直接返回的完整 run URL 和请求参数；URL 中 `/actions/runs/` 后的数字就是 `$CERT_RUN_ID`。同时记录 `$MAIN_SHA` 和期望的 `newRuntime`（本例 `19.6.1`；未传则记为空）。打开这条 URL，而不是工作流列表中最新的一条。
+
+如果 CLI 没有返回链接，停止审批。请派发人从本次派发的明确回执或 GitHub UI 上能与该次派发唯一关联的运行详情提供 URL；无法唯一关联就继续暂停。禁止用 `gh run list`、最新一条或 `main` + SHA 猜测运行，同一 SHA 可以被派发多次。
 
 ```bash
-gh run list --repo KunoLu/sbtd-plugins \
-  --workflow omp-compatibility-certification.yml \
-  --event workflow_dispatch \
-  --commit "$MAIN_SHA" \
-  --limit 1 \
-  --json databaseId,status,event,headSha,url
+gh api "repos/KunoLu/sbtd-plugins/actions/runs/$CERT_RUN_ID" \
+  --jq '{id,html_url,path,head_branch,head_sha,event,run_attempt}'
 ```
 
-核对：
+核对 URL、ID、`path`（`.github/workflows/omp-compatibility-certification.yml`）、`event=workflow_dispatch`、`head_branch=main`、完整 `head_sha=$MAIN_SHA`，将返回的 `run_attempt` 记为 `$CERT_RUN_ATTEMPT`。从 §4.1 的**该 attempt** jobs 列表拿到已成功的 `Admit published targets and plan the matrix` 的 job ID（`$PLAN_JOB_ID`）。读取这一个已完成 job 的 `Plan minimum/latest/new-runtime cells` 步骤日志，不等待仍处于 Waiting 的整个 run 打包日志：
 
-- `event` = `workflow_dispatch`
-- `headSha` = `$MAIN_SHA`
-- 记下 `databaseId`，下面称 `$CERT_RUN_ID`
+```bash
+gh api "repos/KunoLu/sbtd-plugins/actions/jobs/$PLAN_JOB_ID/logs" \
+  --allow-escape-sequences | grep -E '(^|[[:space:]])NEW_RUNTIME:'
+```
 
-打开：
-
-`https://github.com/KunoLu/sbtd-plugins/actions/runs/$CERT_RUN_ID`
+审批前核对该步骤的 `NEW_RUNTIME` 等于记录值；也可查明确绑定该 run/attempt 的派发输入。拿不到日志字段或其他可核验的输入证据时暂停；不要用最终 matrix 反推输入。attempt 变动不沿用此前核对。
 
 ---
 
@@ -205,13 +205,13 @@ gh run list --repo KunoLu/sbtd-plugins \
 3. `Three-profile cell certification and attestation (…)` → **Waiting**（环境 `omp-compatibility-certification`）
 
 ```bash
-gh api repos/KunoLu/sbtd-plugins/actions/runs/$CERT_RUN_ID/jobs \
-  --jq '.jobs[] | {name,status,conclusion}'
+gh api "repos/KunoLu/sbtd-plugins/actions/runs/$CERT_RUN_ID/attempts/$CERT_RUN_ATTEMPT/jobs" \
+  --jq '.jobs[] | {id,name,status,conclusion}'
 ```
 
 ### 4.2 审批
 
-按 **§2.1** 批准环境 `omp-compatibility-certification`（每个认证 run 一次）。有 ego-browser 用 2.1.2；没有则用 2.1.1（网页）。不要用未登录的 Playwright，也不要用未跑通的 pending-deployments API。
+审批前重做 §3.3 的运行身份、完整 `main` SHA 与 `newRuntime` 核对，并确认当前 Waiting job 属于记录的 run/attempt。任何不符或不可验证都不要批准。按 **§2.1** 批准环境 `omp-compatibility-certification`（每个认证 run 一次）。有 ego-browser 用 2.1.2；没有则用 2.1.1（网页）。不要用未登录的 Playwright，也不要用未跑通的 pending-deployments API。
 
 这是环境 HITL，不是把结果标成 `certified`。
 
@@ -307,7 +307,7 @@ for e in doc.get("entries",[]):
 
 ### 6.1 从 `main` 派发
 
-必须带三个输入，缺一不可：
+先按 §3.1 取得这次派发的完整 `main` SHA，另记为 `$VALIDATE_MAIN_SHA`（不要求等于认证 run 的 SHA）。必须带三个输入，缺一不可：
 
 ```bash
 gh workflow run omp-compatibility-ledger-validate.yml \
@@ -320,14 +320,24 @@ gh workflow run omp-compatibility-ledger-validate.yml \
 
 `$PR_HEAD_SHA` 必须是 PR 此刻的完整 head。head 若在派发后被 force-push，validate 会 fail closed。
 
+保存**此次**派发直接返回的完整 URL、`$VALIDATE_RUN_ID`、`$VALIDATE_MAIN_SHA`，以及实际发送的 `$PR_NUMBER`、`$PR_HEAD_SHA`、`$CERT_RUN_ID`。没有明确 URL 时按 §3.3 停审批并查证，不靠列表排序、分支或 SHA 选 run。用下方第一条命令将核验过的 `run_attempt` 记为 `$VALIDATE_RUN_ATTEMPT`，后续不以最新 attempt 代替。
+
+### 6.1.1 两次审批都要重新核对同一 run
+
 ```bash
-gh run list --repo KunoLu/sbtd-plugins \
-  --workflow omp-compatibility-ledger-validate.yml \
-  --limit 1 \
-  --json databaseId,status,url,headSha
+gh api "repos/KunoLu/sbtd-plugins/actions/runs/$VALIDATE_RUN_ID" \
+  --jq '{id,html_url,path,head_branch,head_sha,event,run_attempt}'
+gh pr view "$PR_NUMBER" --repo KunoLu/sbtd-plugins \
+  --json number,headRefOid,headRefName,baseRefName,state,isCrossRepository,url
+gh api "repos/KunoLu/sbtd-plugins/actions/runs/$VALIDATE_RUN_ID/attempts/$VALIDATE_RUN_ATTEMPT/jobs" \
+  --jq '.jobs[] | {id,name,status,conclusion}'
 ```
 
-记下 `$VALIDATE_RUN_ID`。打开该 run。
+- 运行的 URL、ID、attempt 必须与派发记录及待审批页面一致，且 `path=.github/workflows/omp-compatibility-ledger-validate.yml`、`event=workflow_dispatch`、`head_branch=main`、完整 `head_sha=$VALIDATE_MAIN_SHA`。attempt 变动时停止，不沿用此前核对。
+- 像 §3.3 一样，以该 attempt 已成功的 `Verify bot PR identity (read-only)` 的 job ID 读取该 job 的日志。核对 `Read PR metadata through the API (never checkout the PR head)` 步骤的 `PR_NUMBER`、`EXPECTED_HEAD_SHA` 和 `Verify the trusted certification run provenance` 步骤的 `RUN_ID_INPUT`，或核对明确绑定该 run/attempt 的派发输入。这三个值必须分别等于记录的 PR 号、40 位 PR head 和本次认证 run ID。没有充分证据时停止。
+- PR 此刻仍须是同仓、打开、base 为 `main`、head 分支为 `omp-compatibility/$CERT_RUN_ID`，且 PR 号和完整 head 未变。只审批下文指定的 Waiting job，不按环境名猜是 pending 还是 final。
+- 每次都重取 §3.3 的认证 run 元数据，确认其当前 attempt 仍是 `$CERT_RUN_ATTEMPT`、完整 SHA 仍是 `$MAIN_SHA`。只跟踪该 attempt 的 `Open the controlled ledger bot PR` job；其创建的 PR URL 必须与上述 PR 一致。认证 run ID 是 validator 的输入，但 rerun 复用 run ID 与 SHA，两者本身不是 attempt 证据。
+- 对该完整 PR head 的所有新增认证 bundle，按 §2 的精确 signer 验证真实 subject 字节（不执行 PR head 内容）。使用 `gh attestation verify --format json` 的已验证 SLSA statement：`.verificationResult.statement.predicate.runDetails.metadata.invocationId` 必须等于 `https://github.com/KunoLu/sbtd-plugins/actions/runs/$CERT_RUN_ID/attempts/$CERT_RUN_ATTEMPT`；同时以 `--signer-digest "$MAIN_SHA"` 钉住认证工作流版本。`invocationId` 只作为可信签发、确切 subject 和同 attempt job 已验明后的额外绑定，不采信未验签的 JSON 或仅凭 PR 标题。从历史账本继承的 bundle 不归本次 attempt；新增项无法核对时停止。
 
 ### 6.2 第一次环境审批（pending status）
 
@@ -336,7 +346,7 @@ gh run list --repo KunoLu/sbtd-plugins \
 1. `Verify bot PR identity (read-only)` → success  
 2. `Write pending status (Status App only)` → **Waiting**（环境 `omp-compatibility-ledger-status`）
 
-按 **§2.1** 批准环境 `omp-compatibility-ledger-status`。有 ego-browser 用 2.1.2；没有则用 2.1.1（网页）。
+执行 §6.1.1，确认等审批的是 `Write pending status (Status App only)`，再按 **§2.1** 批准环境 `omp-compatibility-ledger-status`。有 ego-browser 用 2.1.2；没有则用 2.1.1（网页）。
 
 
 成功后 pending job 会向 `$PR_HEAD_SHA` 写 context `omp-compatibility-ledger-validate` = `pending`。
@@ -344,13 +354,13 @@ gh run list --repo KunoLu/sbtd-plugins \
 
 ### 6.3 等待内容校验
 
-`Validate ledger content (read-only, never executes PR head)` 必须 **success**。
+`Validate ledger content (read-only, never executes PR head)` 必须 **success** 才允许把后续 final 当作成功发布；若它失败，按 §6.4 的失败分支处理。
 
 该 job 会：
 
 - 只通过 API 读 PR-head 的 ledger / catalog / evidence  
 - 用 raw Contents 拉取每个新 subject（含 >1MiB）  
-- `sha256sum` 必须等于 ledger digest  
+- 不论取 raw 内容、已暂存文件还是对应 `.json`，都先验证实际字节的 `sha256sum` 等于该账本位置声明的 digest。
 - `gh attestation verify` 使用第 2 节的 `--bundle` + `--cert-identity`
 
 不要把这个 success 说成 Plugin 已 `certified`。它只证明：**这份 ledger 更新的 attestation 与 subject 字节受信**。
@@ -359,7 +369,11 @@ gh run list --repo KunoLu/sbtd-plugins \
 
 内容校验结束后，`Write the final status (Status App only)` 会再次 Waiting，**还是**环境 `omp-compatibility-ledger-status`。
 
-再按 **§2.1** 批一次（ego 或网页）。两次缺一不可。
+再次执行 §6.1.1，重新核对 PR 号、此刻完整 head、认证 run/attempt 和待审批 run/attempt。确认等审批的是 `Write the final status (Status App only)`，再根据校验结果处理：
+
+- 内容校验通过且身份/证据均相符：按 **§2.1** 批准 final，预期写入 `success`。
+- 内容校验明确失败、但审批身份及其证据仍可独立核实：仅为写终态 `failure` 批准 final；随后确认原 head 的 context 为 `FAILURE`，拒绝合入。批准这次环境的含义是允许 Status App 写失败，不是批准证据。
+- 身份、attempt、证据或终态用途无法核实：不要批准，不手工补写状态；保留 pending/缺失状态阻止合入，交给发布负责人查明证据或重新派发。
 
 
 

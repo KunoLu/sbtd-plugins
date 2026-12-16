@@ -73,7 +73,9 @@ Feature: P0 一致性研究与不可变证据
       Given 调用环境配置过登录 profile 或研究模型
       When 发布负责人运行只读兼容性检查
       Then 子进程只使用本次调用自建的无凭据静态模型 profile
-      And 启动到退出都不发送 Provider 请求
+      And 冷缓存宿主在 RPC ready 前后都不发起模型目录、版本元数据或 Provider 出站请求
+      And 不发现 Apple Foundation Models 或其他隐式本地 Provider
+      And 非授权项目 MCP 从启动到退出都不连接
       And 调用方 profile 与 sandbox 保持不变
 
     Scenario: 本地命令发生意外 Provider 请求时阻断
@@ -81,6 +83,17 @@ Feature: P0 一致性研究与不可变证据
       When 发布负责人运行只读兼容性检查
       Then 检查返回 "OMP_HARNESS_PROVIDER_CALL"
       And 不发送任何 "/sbtd" 命令
+
+    Scenario: RPC 就绪后的意外 Provider 请求同样阻断
+      Given 受控宿主在 RPC ready 后处理本地命令时访问隔离回环端点
+      When 发布负责人运行只读兼容性检查
+      Then 检查返回 "OMP_HARNESS_PROVIDER_CALL"
+      And 不继续发送下一个 "/sbtd" 命令
+
+    Scenario: 兼容性检查对退出阶段失败关闭
+      Given 受控宿主已经完成所有 "/sbtd" 命令
+      When RPC 结束时宿主访问隔离 Provider 或子进程继续占用 RPC 管道
+      Then 兼容性结果阻断，不把宿主退出码 0 当成 RPC 清理完成
 
     Scenario: OMP 本地命令在扩展启用时仍不开放工具
       Given 受控 OMP 已加载精确的已打包 Plugin
@@ -434,6 +447,12 @@ Feature: P0 一致性研究与不可变证据
       When 派生公开兼容状态
       Then 状态不得为 "certified"
       And 四命令通过只证明 Command Surface profile
+
+    Scenario: 送验 subject 字节必须匹配账本摘要
+      Given 新评估的签名 bundle 绑定多个 subject
+      When validator 从 PR-head 下载原始文件或从已暂存的证据路径读取 subject
+      Then 只有匹配当前账本摘要的字节才进入验签
+      And 即使另一 subject 在同一 bundle 中也拒绝替代
 
     Scenario: 未受信 provenance 不能派生 certified
       Given 一个 target 的三个 profile 结果全部显示通过
