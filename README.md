@@ -25,10 +25,13 @@ SBTD host-plugin monorepo: OMP and DSH host adapters, with the OMP workflow kit 
 
 ## Install
 
-Use the exact `0.2.0-rc.5` pins below once the versions are available on npm.
-Verify [OMP on npm](https://www.npmjs.com/package/@kunolu/omp-sbtd/v/0.2.0-rc.5) and its [GitHub Pre-release](https://github.com/KunoLu/sbtd-plugins/releases/tag/omp-sbtd-v0.2.0-rc.5),
+Both `0.2.0-rc.5` packages were published on 2026-12-15 (UTC). Use the exact
+pins below; both npm `next` and `latest` pointed to this RC when checked on 2026-12-16.
+See [OMP on npm](https://www.npmjs.com/package/@kunolu/omp-sbtd/v/0.2.0-rc.5) and its [GitHub Pre-release](https://github.com/KunoLu/sbtd-plugins/releases/tag/omp-sbtd-v0.2.0-rc.5),
 or [DSH on npm](https://www.npmjs.com/package/@kunolu/dsh-sbtd/v/0.2.0-rc.5) and its [GitHub Pre-release](https://github.com/KunoLu/sbtd-plugins/releases/tag/dsh-sbtd-v0.2.0-rc.5).
 Availability, installability, and compatibility certification are separate.
+The [post-release OMP certification record](packages/omp-sbtd/CHANGELOG.md#post-release-compatibility-certification)
+covers exactly OMP `19.1.0`, `19.6.1`, and `19.7.0`.
 
 OMP uses `omp@19.6.1` for development and declares `peerDependencies` of `>=19.1.0 <20`.
 The npm host CLI requires **Bun >=1.4.4** and its platform-native dependencies;

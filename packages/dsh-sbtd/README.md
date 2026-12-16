@@ -108,9 +108,10 @@ The package declares no `os` or `cpu` restriction. Runtime support depends on th
 
 ## Publishing an RC release
 
-Verify artifacts against the [npm version](https://www.npmjs.com/package/@kunolu/dsh-sbtd/v/0.2.0-rc.5)
-and [GitHub Pre-release](https://github.com/KunoLu/sbtd-plugins/releases/tag/dsh-sbtd-v0.2.0-rc.5)
-for `0.2.0-rc.5`. The merged source is [PR #137](https://github.com/KunoLu/sbtd-plugins/pull/137)
+`0.2.0-rc.5` was published on 2026-12-15 (UTC): [npm version](https://www.npmjs.com/package/@kunolu/dsh-sbtd/v/0.2.0-rc.5)
+and [GitHub Pre-release](https://github.com/KunoLu/sbtd-plugins/releases/tag/dsh-sbtd-v0.2.0-rc.5).
+The [release record](CHANGELOG.md#020-rc5---2026-12-15) separates the npm tarball
+from the release host-compat gate artifact. The merged source is [PR #137](https://github.com/KunoLu/sbtd-plugins/pull/137)
 (`ffda1df`); its [manuals pin CI](https://github.com/KunoLu/sbtd-plugins/actions/runs/49578444706)
 does not establish publication or replace the release host-compat gate.
 

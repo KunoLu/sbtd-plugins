@@ -22,8 +22,9 @@
 > 历史说明：`0.2.0-rc.1`–`0.2.0-rc.3` 面向 OMP `>=18 <19`（`18.11.1`），`0.1.x` 面向 OMP `17.x`。历史证据不能转借给 `0.2.0-rc.5`。
 
 Peer 范围只决定 *installable*。安装和 npm 发布都不代表宿主兼容性认证：
-`published`、`installable` 与 `certified` 是不同状态。认证状态由仓库兼容性
-记录跟踪，不由安装成功推导。
+`published`、`installable` 与 `certified` 是不同状态。
+[发布后认证记录](CHANGELOG.zh.md#发布后兼容性认证)仅覆盖已发布 `0.2.0-rc.5`
+tarball 搭配 OMP `19.1.0`、`19.6.1`、`19.7.0`，不覆盖整个 peer 范围。
 
 安装前检查已安装的宿主版本：
 
@@ -33,8 +34,8 @@ omp --version
 
 ## 安装
 
-待 npm 上的 [`@kunolu/omp-sbtd@0.2.0-rc.5`](https://www.npmjs.com/package/@kunolu/omp-sbtd/v/0.2.0-rc.5)
-可用后，使用下方精确 RC 版本；不用会移动的 dist-tag 更易复现。
+请使用下方已发布的精确 RC 版本 [`@kunolu/omp-sbtd@0.2.0-rc.5`](https://www.npmjs.com/package/@kunolu/omp-sbtd/v/0.2.0-rc.5)，
+而非会移动的 dist-tag，以便复现。
 该版本要求 omp `>=19.1.0 <20`；omp 18.x 用户须显式钉
 `0.2.0-rc.3` 或 `0.2.0-rc.2`（两者均已在 npm 历史版本中发布），omp 17.x 用户须
 显式钉旧 `0.1.x`。
@@ -129,9 +130,10 @@ docs/deploy/publish-omp-sbtd.sh /absolute/path/kunolu-omp-sbtd-<version>.tgz --t
 操作人还须独立核对受信run、source SHA与完整artifact digest：helper自身
 不验证§4证据。实际获授权发布还要求新鲜且明确的Registry可用性结果。
 
-通过 [npm 版本页](https://www.npmjs.com/package/@kunolu/omp-sbtd/v/0.2.0-rc.5)
-和 [GitHub Pre-release](https://github.com/KunoLu/sbtd-plugins/releases/tag/omp-sbtd-v0.2.0-rc.5)
-核验 `0.2.0-rc.5` 产物。[PR #138](https://github.com/KunoLu/sbtd-plugins/pull/138) 已合入（`6014829`），
+`0.2.0-rc.5` 已于 2026-12-15（UTC）发布：[npm 版本页](https://www.npmjs.com/package/@kunolu/omp-sbtd/v/0.2.0-rc.5)
+与 [GitHub Pre-release](https://github.com/KunoLu/sbtd-plugins/releases/tag/omp-sbtd-v0.2.0-rc.5)。
+[发布记录](CHANGELOG.zh.md#020-rc5---2026-12-15)区分 npm tarball、§4 门禁产物和发布后仓库认证。
+[PR #138](https://github.com/KunoLu/sbtd-plugins/pull/138) 已合入（`6014829`），
 其 [Linux Host Event 探针](https://github.com/KunoLu/sbtd-plugins/actions/runs/49614284421)
 已在 PR 上通过；不代表已发布、§4 验收通过或获得兼容性认证。
 

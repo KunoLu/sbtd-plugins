@@ -4,7 +4,7 @@ All notable changes to `@kunolu/dsh-sbtd` are documented here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); newest
 first. Chinese mirror: [CHANGELOG.zh.md](CHANGELOG.zh.md).
 
-## [0.2.0-rc.5]
+## [0.2.0-rc.5] - 2026-12-15
 
 ### Changed
 
@@ -26,9 +26,16 @@ first. Chinese mirror: [CHANGELOG.zh.md](CHANGELOG.zh.md).
 - Changes merged in [PR #137](https://github.com/KunoLu/sbtd-plugins/pull/137) (`ffda1df`).
   [Manuals pin CI](https://github.com/KunoLu/sbtd-plugins/actions/runs/49578444706)
   passed on the PR; it is not the release host-compat gate.
-- Check the [npm version](https://www.npmjs.com/package/@kunolu/dsh-sbtd/v/0.2.0-rc.5)
-  and [GitHub Pre-release](https://github.com/KunoLu/sbtd-plugins/releases/tag/dsh-sbtd-v0.2.0-rc.5)
-  for publication and artifact metadata.
+- [Published on npm](https://www.npmjs.com/package/@kunolu/dsh-sbtd/v/0.2.0-rc.5)
+  at `2026-12-15T23:37:14.832Z`. Both `next` and `latest` pointed to this RC
+  when checked on 2026-12-16. Registry tarball `shasum`: `8798b41e849899adac54596c7665482cd1660dc1`;
+  SHA-256: `50611dbff9fcba5881f730904e79036cba97e0e4480603b25bc369e4e1cf4caa`.
+- The [GitHub Pre-release tag `dsh-sbtd-v0.2.0-rc.5`](https://github.com/KunoLu/sbtd-plugins/releases/tag/dsh-sbtd-v0.2.0-rc.5)
+  points to `dee1b94098a5dae313c921561247954738d7f71a` (PR #139).
+  All REQUIRED cells passed in the [release host-compat gate, attempt 1](https://github.com/KunoLu/sbtd-plugins/actions/runs/49674691543/attempts/1)
+  dispatched on `main` at that SHA. Its packed artifact has a different SHA-256
+  (`35decc6c11788baaea75984beb6f02748329644728a8b6eba8793b24f8d27231`);
+  the gate does not prove the npm tarball passed that matrix byte-for-byte.
 
 ## [0.2.0-rc.4] - 2026-12-15
 

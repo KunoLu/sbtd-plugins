@@ -5,7 +5,7 @@ follows Keep a Changelog; versions are release candidates until promotion.
 
 Full Chinese mirror: [CHANGELOG.zh.md](CHANGELOG.zh.md).
 
-## [0.2.0-rc.5]
+## [0.2.0-rc.5] - 2026-12-15
 
 ### Changed
 
@@ -25,9 +25,31 @@ Full Chinese mirror: [CHANGELOG.zh.md](CHANGELOG.zh.md).
 - Changes merged in [PR #138](https://github.com/KunoLu/sbtd-plugins/pull/138) (`6014829`).
   The [Linux Host Event probe](https://github.com/KunoLu/sbtd-plugins/actions/runs/49614284421)
   passed on the PR; it does not replace trusted §4 acceptance.
-- Check the [npm version](https://www.npmjs.com/package/@kunolu/omp-sbtd/v/0.2.0-rc.5)
-  and [GitHub Pre-release](https://github.com/KunoLu/sbtd-plugins/releases/tag/omp-sbtd-v0.2.0-rc.5)
-  for publication and artifact metadata.
+- [Published on npm](https://www.npmjs.com/package/@kunolu/omp-sbtd/v/0.2.0-rc.5)
+  at `2026-12-15T23:42:16.901Z`. Both `next` and `latest` pointed to this RC
+  when checked on 2026-12-16. Registry tarball `shasum`: `1e770603d2aa90b12f4dbddaee12a9519cd3edf8`;
+  SHA-256: `fc7b8e7bec0fa2d1a27feedd881ffdf74019f15c428bc74534cf057583bd3fcd`.
+- The [GitHub Pre-release tag `omp-sbtd-v0.2.0-rc.5`](https://github.com/KunoLu/sbtd-plugins/releases/tag/omp-sbtd-v0.2.0-rc.5)
+  points to `dee1b94098a5dae313c921561247954738d7f71a` (PR #139).
+  The [trusted §4 gate, attempt 1](https://github.com/KunoLu/sbtd-plugins/actions/runs/49674727213/attempts/1)
+  passed on `main` at that SHA with OMP `19.6.1`. Its packed artifact has a
+  different SHA-256 (`f49c82c613e0d2674e1b893fe14371e45430b2865b90aba924b6f591424c2396`);
+  §4 success is not proof on the exact npm bytes.
+
+### Post-release compatibility certification
+
+- After [PR #140](https://github.com/KunoLu/sbtd-plugins/pull/140) merged
+  (`d2fbb4fb79104f64276cb73525cd5d55eb902a96`), the user dispatched
+  [certification, attempt 1](https://github.com/KunoLu/sbtd-plugins/actions/runs/49748504608/attempts/1)
+  from that SHA. The [ledger merged in PR #141](https://github.com/KunoLu/sbtd-plugins/blob/13c1791a9f7b5823c0624c48f987c483ec65869b/packages/omp-sbtd/validation/p0/compatibility-ledger.v1.json)
+  records `certified` for the Registry tarball with exactly OMP `19.1.0`, `19.6.1`, and `19.7.0`.
+  Runtime Capability and Command Surface passed; Host Event Surface passed with diagnostics.
+  This evidence stays in the repository; it is not part of the previously published npm tarball
+  and does not certify the entire peer range, interactive CLI/TUI, or model end-to-end behavior.
+- The user also dispatched [ledger validation, attempt 1](https://github.com/KunoLu/sbtd-plugins/actions/runs/49750583027/attempts/1)
+  on `main` at `7e2ace7c25772a70794e9f7fca478b8c2584f0e7` before [PR #141](https://github.com/KunoLu/sbtd-plugins/pull/141)
+  merged. Both runs succeeded; neither has a recorded human environment approval.
+  The user accepted that as a one-time exception for these attempts, not a policy change.
 
 ## [0.2.0-rc.4] - 2026-12-15
 

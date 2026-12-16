@@ -3,7 +3,7 @@
 `@kunolu/omp-sbtd` 所有重要变更的完整中文对照，最新在前。
 完整英文镜像：[CHANGELOG.md](CHANGELOG.md)。
 
-## [0.2.0-rc.5]
+## [0.2.0-rc.5] - 2026-12-15
 
 ### Changed（变更）
 
@@ -22,9 +22,31 @@
 - 变更经 [PR #138](https://github.com/KunoLu/sbtd-plugins/pull/138) 合入（`6014829`）。
   [Linux Host Event 探针](https://github.com/KunoLu/sbtd-plugins/actions/runs/49614284421)
   在 PR 上通过，不替代受信 §4 验收。
-- 通过 [npm 版本页](https://www.npmjs.com/package/@kunolu/omp-sbtd/v/0.2.0-rc.5)
-  与 [GitHub Pre-release](https://github.com/KunoLu/sbtd-plugins/releases/tag/omp-sbtd-v0.2.0-rc.5)
-  核验发布情况和产物元数据。
+- 已于 `2026-12-15T23:42:16.901Z` [发布到 npm](https://www.npmjs.com/package/@kunolu/omp-sbtd/v/0.2.0-rc.5)；
+  2026-12-16 核查时，`next` 和 `latest` 均指向该 RC。Registry tarball 的
+  `shasum` 为 `1e770603d2aa90b12f4dbddaee12a9519cd3edf8`，
+  SHA-256 为 `fc7b8e7bec0fa2d1a27feedd881ffdf74019f15c428bc74534cf057583bd3fcd`。
+- [GitHub Pre-release 标签 `omp-sbtd-v0.2.0-rc.5`](https://github.com/KunoLu/sbtd-plugins/releases/tag/omp-sbtd-v0.2.0-rc.5)
+  指向 `dee1b94098a5dae313c921561247954738d7f71a`（PR #139）。
+  [受信 §4 门禁，attempt 1](https://github.com/KunoLu/sbtd-plugins/actions/runs/49674727213/attempts/1)
+  在该 SHA 的 `main` 上使用 OMP `19.6.1` 通过。门禁产物的 SHA-256 不同
+  （`f49c82c613e0d2674e1b893fe14371e45430b2865b90aba924b6f591424c2396`），
+  因此 §4 通过不代表验证了 npm tarball 的原始字节。
+
+### 发布后兼容性认证
+
+- [PR #140](https://github.com/KunoLu/sbtd-plugins/pull/140) 合入
+  （`d2fbb4fb79104f64276cb73525cd5d55eb902a96`）后，用户从该 SHA 派发
+  [认证，attempt 1](https://github.com/KunoLu/sbtd-plugins/actions/runs/49748504608/attempts/1)。
+  [PR #141 合入的账本](https://github.com/KunoLu/sbtd-plugins/blob/13c1791a9f7b5823c0624c48f987c483ec65869b/packages/omp-sbtd/validation/p0/compatibility-ledger.v1.json)
+  记录 Registry tarball 搭配 OMP `19.1.0`、`19.6.1`、`19.7.0` 三个精确版本为 `certified`。
+  Runtime Capability 和 Command Surface 通过，Host Event Surface 带诊断通过。
+  证据保留在仓库，不属于此前已发布的 npm tarball，也不覆盖整个 peer 范围、
+  交互式 CLI/TUI 或模型端到端行为。
+- [PR #141](https://github.com/KunoLu/sbtd-plugins/pull/141) 合入前，用户从 `main` 的
+  `7e2ace7c25772a70794e9f7fca478b8c2584f0e7` 派发了
+  [账本校验，attempt 1](https://github.com/KunoLu/sbtd-plugins/actions/runs/49750583027/attempts/1)。
+  两次运行均成功，均无人工环境审批记录。用户仅对此接受一次性例外，不改变后续审批规则。
 
 ## [0.2.0-rc.4] - 2026-12-15
 

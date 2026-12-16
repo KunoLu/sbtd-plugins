@@ -107,9 +107,10 @@ packages/dsh-sbtd/scripts/sync-manuals.sh /path/to/640-skills
 
 ## 发布 RC 版本
 
-通过 `0.2.0-rc.5` 对应的 [npm 版本页](https://www.npmjs.com/package/@kunolu/dsh-sbtd/v/0.2.0-rc.5)
-与 [GitHub Pre-release](https://github.com/KunoLu/sbtd-plugins/releases/tag/dsh-sbtd-v0.2.0-rc.5)
-核验产物。源码经 [PR #137](https://github.com/KunoLu/sbtd-plugins/pull/137) 合入（`ffda1df`）；
+`0.2.0-rc.5` 已于 2026-12-15（UTC）发布：[npm 版本页](https://www.npmjs.com/package/@kunolu/dsh-sbtd/v/0.2.0-rc.5)
+与 [GitHub Pre-release](https://github.com/KunoLu/sbtd-plugins/releases/tag/dsh-sbtd-v0.2.0-rc.5)。
+[发布记录](CHANGELOG.zh.md#020-rc5---2026-12-15)区分 npm tarball 与发布宿主兼容门禁产物。
+源码经 [PR #137](https://github.com/KunoLu/sbtd-plugins/pull/137) 合入（`ffda1df`）；
 其[手册锁定 CI](https://github.com/KunoLu/sbtd-plugins/actions/runs/49578444706)不代表已发布，
 也不替代发布宿主兼容门禁。
 
