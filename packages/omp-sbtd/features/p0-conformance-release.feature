@@ -67,36 +67,69 @@ Feature: P0 一致性研究与不可变证据
         | 缺少已打包 Plugin 目录 |
 
 
-  Rule: 显式认证 profile 保持隔离和零泄漏
+  Rule: 只读兼容性与模型研究使用不同授权边界
 
-    Scenario: 发布负责人显式授权专用 OMP profile
-      Given 发布负责人已通过官方 OMP 登录创建任务所有且可丢弃的验证 profile
-      When 发布负责人为兼容性检查显式提供该 profile
-      Then 受控宿主只接收该 profile 与 PATH
-      And 私有环境变量、凭据和 profile 路径不会进入公共结果
-      And 兼容性子进程使用其余隔离的项目、HOME 与缓存目录
+    Scenario: 只读兼容性不传递已登录 profile 或研究模型身份
+      Given 调用环境配置过登录 profile 或研究模型
+      When 发布负责人运行只读兼容性检查
+      Then 子进程只使用本次调用自建的无凭据静态模型 profile
+      And 冷缓存宿主在 RPC ready 前后都不发起模型目录、版本元数据或 Provider 出站请求
+      And 不发现 Apple Foundation Models 或其他隐式本地 Provider
+      And 非授权项目 MCP 从启动到退出都不连接
+      And 调用方 profile 与 sandbox 保持不变
 
-    Scenario: 可丢弃 profile 的变更生成 profile-isolated 证据
-      Given 一个已授权的任务所有且可丢弃验证 profile 在兼容性检查期间发生变化
+    Scenario: 本地命令发生意外 Provider 请求时阻断
+      Given 精确 Runtime 的本地命令进程在发出就绪前访问了隔离回环端点
+      When 发布负责人运行只读兼容性检查
+      Then 检查返回 "OMP_HARNESS_PROVIDER_CALL"
+      And 不发送任何 "/sbtd" 命令
+
+    Scenario: RPC 就绪后的意外 Provider 请求同样阻断
+      Given 受控宿主在 RPC ready 后处理本地命令时访问隔离回环端点
+      When 发布负责人运行只读兼容性检查
+      Then 检查返回 "OMP_HARNESS_PROVIDER_CALL"
+      And 不继续发送下一个 "/sbtd" 命令
+
+    Scenario: 兼容性检查对退出阶段失败关闭
+      Given 受控宿主已经完成所有 "/sbtd" 命令
+      When RPC 结束时宿主访问隔离 Provider 或子进程继续占用 RPC 管道
+      Then 兼容性结果阻断，不把宿主退出码 0 当成 RPC 清理完成
+
+    Scenario: 自然退出不能掩盖 RPC 管道错误
+      Given 宿主已经完成所有 "/sbtd" 命令，但关闭 RPC 管道时发生 I/O 错误
+      When 宿主随后以状态码 0 自然退出
+      Then 检查以 "OMP_HARNESS_RPC_FRAME_INVALID" 阻断
+
+    Scenario: 主进程在 TERM 后退出但 RPC 管道仍占用时有界阻断
+      Given 宿主已经完成所有 "/sbtd" 命令，但收到终止请求后才退出
+      When 后代在宿主退出后仍持续占用 RPC 管道
+      Then 检查在有限时间内以 "OMP_HARNESS_OMP_UNAVAILABLE" 阻断
+
+    Scenario: OMP 本地命令在扩展启用时仍不开放工具
+      Given 受控 OMP 已加载精确的已打包 Plugin
+      When 发布负责人运行四个只读 "/sbtd" 命令
+      Then RPC 必须先证明 "/sbtd" 已注册且活动工具列表为空
+      And 只接受未调用模型且已经完成的本地命令结果
+
+    Scenario: 兼容性 RPC 发现活动工具时不提交命令
+      Given 受控 OMP 已启动但报告了活动工具
       When 发布负责人运行兼容性检查
-      Then 检查成功结果标记为 "profile-isolated"
-      And 结果保留 "agentInvoked" 为 false 和 caller-supplied sandbox 的零写入证明
-      And 不会产生可用于公开支持声明的兼容性通过证据
+      Then 检查以 "OMP_HARNESS_TOOL_POLICY_VIOLATION" 失败关闭
+      And 不发送任何 "/sbtd" 命令
 
-    Scenario: 无效的受控认证 profile 在启动 OMP 前失败关闭
-      Given 发布负责人提供不存在或符号链接的验证 profile
+    Scenario: 非目标扩展的同名命令不进入兼容性检查
+      Given Runtime 未注册目标扩展的 "/sbtd" 或仅报告了同名文件命令
       When 发布负责人运行兼容性检查
-      Then 检查返回结构化 "OMP_HARNESS_COMPAT_AGENT_DIR_INVALID" 阻断
-      And OMP Runtime 进程不会启动
-
-    Scenario: 仅本地命令的兼容性检查不等待隐式本地 Provider 发现
-      Given 发布负责人使用专用 OMP profile 和已打包 Plugin 验证实验 Runtime
-      When 受控兼容性子进程启动只读 "/sbtd" 命令检查
-      Then 检查不会等待不可用的隐式本地 Provider 发现
-      And 已打包 Plugin、专用 profile、caller-supplied sandbox 与用户配置保持不变
-      And 子进程在不调用 Provider 的前提下完成 "help"、"status"、"report" 与 "onboard plan"
+      Then 检查以 "OMP_HARNESS_PLUGIN_UNAVAILABLE" 失败关闭
+      And 不发送任何 "/sbtd" 命令
 
   Rule: 打包内容的身份和归属必须完整
+
+    Scenario: 已安装 Plugin 与请求的解包身份不一致时不运行命令
+      Given 安装精确 tarball 得到的 Plugin 字节与请求指定的解包目录不同
+      When 发布负责人运行只读兼容性检查
+      Then 检查以 "OMP_HARNESS_IDENTITY_MISMATCH" 阻断
+      And 不运行任何 "/sbtd" 命令
 
     Scenario: SBOM 或许可证通知漂移时包检查失败关闭
       Given 打包 Plugin 的许可证、第三方通知或 SPDX SBOM 与已验证清单不一致
@@ -202,6 +235,29 @@ Feature: P0 一致性研究与不可变证据
       And 执行过程只能访问隔离工作区和静态文件工具，不能执行模型请求的验证进程
       And Judge 只接收随机化验收产物和冻结 rubric 且不能使用工具
       And harness 输出不包含凭据、Provider 私有元数据、绝对开发者路径或未约束的原始 RPC
+
+    Scenario: 项目 MCP 与其配置覆盖不能进入授权 RPC
+      Given Value Study fixture 含启用 MCP 的项目配置
+      When harness 启动授权 Runtime
+      Then fixture 在启动 RPC 前被拒绝
+      And 不连接任何非授权 MCP
+
+    Scenario: Value Study 本地准备阶段不开放 agent 或工具
+      Given Value Study 的本地准备命令尚未完成
+      When Runtime 意外开始 agent turn 或请求宿主工具
+      Then 研究被阻断且不执行任何宿主工具
+      And 只有本地准备成功后才允许研究模型调用和注册所批准的工具
+
+    Scenario: Value Study fixture 不允许将宿主命令当作模型提示
+      Given 冻结 fixture 的开头是 OMP 命令而不是模型提示
+      When harness 处理研究请求
+      Then 在启动宿主前拒绝该请求
+
+    Scenario: 研究报告以完成的 fixture turn 为准
+      Given 授权模型 turn 产生流式消息与绑定该请求的终态
+      When Value Study 在本地准备完成后执行该 fixture
+      Then 取得 turn 完成后的 route 与 Book Gates 证据
+      And 不把本地准备时的未分类报告用作执行证据
 
     Scenario: 不安全的模型输出不能越过 RPC harness
       Given Runtime 请求执行模型生成的验证目标、写入越过隔离工作区的符号链接，或在公共命令输出中返回通用绝对本地路径、file URI 和裸 token
@@ -336,6 +392,13 @@ Feature: P0 一致性研究与不可变证据
       Then 状态为 "eligible"
       And 认证缺失或失败不得触发自动 unpublish、重新发布或 dist-tag 移动
 
+    Scenario: 已发布 rc.5 的独立认证规划覆盖精确 19.6.1
+      Given 已发布 "@kunolu/omp-sbtd@0.2.0-rc.5" 的 Registry 字节已按不可变身份准入
+      When 认证矩阵以 "19.1.0" 为下限、"19.7.0" 为当次最新版本并请求 "19.6.1"
+      Then 只为 rc.5 的三个 in-range OMP 版本规划各一组三 profile
+      And OMP 17.x 的历史 target 不会在这些 OMP 19.x cell 运行
+      And 仅规划不增加 ledger entry 或签发 attestation
+
     Scenario: 已发布 rc.12 的既有四命令结果不被自动提升为 certified
       Given 已发布的 "@kunolu/omp-sbtd@0.1.0-rc.12" 具有精确的 "17.3.5" peer 与既有四命令验收结果
       When 派生或公开该 target 的兼容认证状态
@@ -394,6 +457,12 @@ Feature: P0 一致性研究与不可变证据
       When 派生公开兼容状态
       Then 状态不得为 "certified"
       And 四命令通过只证明 Command Surface profile
+
+    Scenario: 送验 subject 字节必须匹配账本摘要
+      Given 新评估的签名 bundle 绑定多个 subject
+      When validator 从 PR-head 下载原始文件或从已暂存的证据路径读取 subject
+      Then 只有匹配当前账本摘要的字节才进入验签
+      And 即使另一 subject 在同一 bundle 中也拒绝替代
 
     Scenario: 未受信 provenance 不能派生 certified
       Given 一个 target 的三个 profile 结果全部显示通过

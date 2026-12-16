@@ -340,27 +340,25 @@ jobs:
                 # Fetch the RAW subject bytes, never the JSON `.content`
                 # field: the Contents API base64 payload is empty for
                 # blobs over 1MiB (`encoding: none`; observed for the
-                # 12MiB ompArtifact subject in run 32970755965), which
-                # would silently verify zero bytes. The raw-media Accept
-                # header returns exact bytes at any size; HTTP errors and
-                # empty bodies fail closed, and the downloaded file must
-                # hash back to the ledger digest before verification.
-                if gh api -H "Accept: application/vnd.github.raw" \
+                # 12MiB ompArtifact subject in run 32970755965).
+                if ! gh api -H "Accept: application/vnd.github.raw" \
                     "repos/${GITHUB_REPOSITORY}/contents/${evidence_prefix}/${digest}?ref=${HEAD_SHA}" \
                     > "${subject_file}" 2>/dev/null \
-                  && [ -s "${subject_file}" ]; then
-                  actual_digest="$(sha256sum "${subject_file}" | cut -d' ' -f1)"
-                  if [ "${actual_digest}" != "${digest}" ]; then
-                    echo "blocked: attested subject ${digest} for bundle ${repo_path} fetched bytes hashing to ${actual_digest}" >&2
+                  || [ ! -s "${subject_file}" ]; then
+                  rm -f "${subject_file}"
+                  if [ ! -f "${subject_file}.json" ]; then
+                    echo "blocked: attested subject ${digest} for bundle ${repo_path} is missing from the PR head evidence" >&2
                     exit 1
                   fi
-                elif [ -f "${subject_file}.json" ]; then
-                  rm -f "${subject_file}"
                   subject_file="${subject_file}.json"
-                else
-                  echo "blocked: attested subject ${digest} for bundle ${repo_path} is missing from the PR head evidence" >&2
-                  exit 1
                 fi
+              fi
+              # A different file from the same signed bundle can also verify.
+              # Bind the selected bytes to this ledger slot on every path.
+              actual_digest="$(sha256sum "${subject_file}" | cut -d' ' -f1)"
+              if [ "${actual_digest}" != "${digest}" ]; then
+                echo "blocked: attested subject ${digest} for bundle ${repo_path} has bytes hashing to ${actual_digest}" >&2
+                exit 1
               fi
               gh attestation verify "${subject_file}" \
                 --bundle "${bundle_path}" \

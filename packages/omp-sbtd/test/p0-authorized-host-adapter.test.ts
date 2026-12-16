@@ -44,7 +44,6 @@ type HarnessBehavior =
   | "invalid-judge-rubric-duplicate"
   | "invalid-judge-rubric-total"
   | "unexpected-profile-mode"
-  | "missing-profile-mode"
   | "unclassified-report"
   | "slow-compatibility";
 
@@ -52,22 +51,17 @@ type HarnessBehavior =
 function hasAllowedChildEnvironment(
   environment: readonly string[],
   options?: Readonly<{
-    compatibilityAgentDirectory?: string;
     pluginTarballPath?: string;
   }>,
 ): boolean {
   return (
     environment.includes("PATH") &&
-    (options?.compatibilityAgentDirectory === undefined ||
-      environment.includes("KPI_OMP_COMPAT_AGENT_DIR")) &&
     (options?.pluginTarballPath === undefined ||
       environment.includes("KPI_OMP_PLUGIN_TARBALL")) &&
     environment.every(
       (key) =>
         key === "PATH" ||
         key === "__CF_USER_TEXT_ENCODING" ||
-        (options?.compatibilityAgentDirectory !== undefined &&
-          key === "KPI_OMP_COMPAT_AGENT_DIR") ||
         (options?.pluginTarballPath !== undefined &&
           key === "KPI_OMP_PLUGIN_TARBALL"),
     )
@@ -121,9 +115,7 @@ function validResponse(request) {
         filesystemBeforeSha256: "a".repeat(64),
         filesystemAfterSha256: "a".repeat(64),
         packageSha256: "c".repeat(64),
-        ...((process.env.KPI_OMP_COMPAT_AGENT_DIR !== undefined &&
-          behavior !== "missing-profile-mode") ||
-        behavior === "unexpected-profile-mode"
+        ...(behavior === "unexpected-profile-mode"
           ? {
               acceptanceMode: "profile-isolated",
               supportDecision: "requires-separate-support-review",
@@ -234,7 +226,6 @@ process.stdin.once("end", () => {
     JSON.stringify({
       request,
       environment: Object.keys(process.env).sort(),
-      compatibilityProfileProvided: process.env.KPI_OMP_COMPAT_AGENT_DIR !== undefined,
       pluginTarballPath: process.env.KPI_OMP_PLUGIN_TARBALL ?? null,
     }) + "\\n",
   );
@@ -896,7 +887,6 @@ describe("Feature: P0 发布一致性与证据", () => {
     expect(captures[0].pluginTarballPath).toBe(
       "/workspace/packages/omp-sbtd.tgz",
     );
-    expect(captures[0].compatibilityAgentDirectory).toBeUndefined();
     expect(
       captures
         .slice(1)
@@ -911,95 +901,39 @@ describe("Feature: P0 发布一致性与证据", () => {
     );
   });
 
-  it("Scenario: 发布负责人显式授权专用 OMP profile", async () => {
+  it("Scenario: 只读兼容性不传递已登录 profile 或研究模型身份", async () => {
     const root = await temporaryRoot();
     const capturePath = join(root, "captured.jsonl");
     const executable = await writeTrustedHarness(root, capturePath, "valid");
-    const agentDirectory = join(root, "dedicated-agent");
-    await mkdir(agentDirectory);
     const adapter = await createAuthorizedHostCommandAdapter({
       KPI_OMP_HARNESS_PATH: executable,
-      KPI_OMP_COMPAT_AGENT_DIR: agentDirectory,
+      KPI_OMP_COMPAT_AGENT_DIR: join(root, "dedicated-agent"),
+      KPI_OMP_EXECUTION_MODEL_ID: "must-not-reach-the-harness",
       PATH: "/usr/bin:/bin",
-      PRIVATE_TOKEN: "must-not-reach-the-harness",
     });
     if (adapter === undefined) throw new Error("expected authorized harness");
-
     await expect(
       adapter.runTestedRuntime({
-        testedRuntimeVersion: "17.1.3",
+        testedRuntimeVersion: "19.6.1",
         pluginPackagePath: "/workspace/packages/omp-sbtd",
         pluginTarballPath: "/workspace/packages/omp-sbtd.tgz",
-        sandboxRoot: "/tmp/kpi-p0/17.1.3",
+        sandboxRoot: "/tmp/kpi-p0/19.6.1",
         commands: ["help", "status", "report", "onboard plan"],
       }),
-    ).resolves.toMatchObject({
-      status: "passed",
-      acceptanceMode: "profile-isolated",
-      supportDecision: "requires-separate-support-review",
-    });
-
-    await expect(
-      adapter.preflight({
-        executionModelId: "execution-model",
-        judgeModelId: "judge-model",
-        runtimeVersion: "17.1.3",
-      }),
-    ).resolves.toMatchObject({ status: "ready" });
-
-    const captures = (await readFile(capturePath, "utf8"))
-      .trim()
-      .split("\n")
-      .map((line) => JSON.parse(line));
+    ).resolves.toMatchObject({ status: "passed" });
+    const capture = JSON.parse(await readFile(capturePath, "utf8"));
     expect(
-      hasAllowedChildEnvironment(captures[0].environment, {
-        compatibilityAgentDirectory: agentDirectory,
+      hasAllowedChildEnvironment(capture.environment, {
         pluginTarballPath: "/workspace/packages/omp-sbtd.tgz",
       }),
     ).toBe(true);
-    expect(captures[0].pluginTarballPath).toBe(
-      "/workspace/packages/omp-sbtd.tgz",
-    );
-    expect(captures[0].compatibilityProfileProvided).toBe(true);
-    expect(hasAllowedChildEnvironment(captures[1].environment)).toBe(true);
-    expect(captures[1].pluginTarballPath).toBeNull();
-    expect(captures[1].compatibilityProfileProvided).toBe(false);
-    expect(JSON.stringify(captures)).not.toContain(agentDirectory);
-  });
-
-  it("Scenario: 显式 profile 缺少 profile-isolated 证据时失败关闭", async () => {
-    const root = await temporaryRoot();
-    const agentDirectory = join(root, "dedicated-agent");
-    await mkdir(agentDirectory);
-    const adapter = await createAuthorizedHostCommandAdapter({
-      KPI_OMP_HARNESS_PATH: await writeTrustedHarness(
-        root,
-        join(root, "captured.jsonl"),
-        "missing-profile-mode",
-      ),
-      KPI_OMP_COMPAT_AGENT_DIR: agentDirectory,
-      PATH: "/usr/bin:/bin",
-    });
-    if (adapter === undefined) throw new Error("expected authorized harness");
-
-    await expect(
-      adapter.runTestedRuntime({
-        testedRuntimeVersion: "17.1.3",
-        pluginPackagePath: "/workspace/packages/omp-sbtd",
-        pluginTarballPath: "/workspace/packages/omp-sbtd.tgz",
-        sandboxRoot: "/tmp/kpi-p0/17.1.3",
-        commands: ["help", "status", "report", "onboard plan"],
-      }),
-    ).resolves.toMatchObject({
-      status: "blocked",
-      blocker: { code: "OMP_HOST_COMMAND_RESPONSE_INVALID" },
-    });
+    expect(capture.pluginTarballPath).toBe("/workspace/packages/omp-sbtd.tgz");
   });
 
   it.each([
     ["invalid JSON", "invalid-json", "OMP_HOST_COMMAND_RESPONSE_INVALID"],
     [
-      "profile isolation without an explicit profile",
+      "obsolete caller-profile proof",
       "unexpected-profile-mode",
       "OMP_HOST_COMMAND_RESPONSE_INVALID",
     ],

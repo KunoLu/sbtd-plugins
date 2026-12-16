@@ -80,8 +80,6 @@ const compatibilityResultSchema = z
     testedRuntimeVersion: runtimeVersionSchema,
     status: z.enum(["passed", "failed", "blocked"]),
     agentInvoked: z.literal(false),
-    acceptanceMode: z.literal("profile-isolated").optional(),
-    supportDecision: z.literal("requires-separate-support-review").optional(),
     filesystemBeforeSha256: hashSchema.optional(),
     filesystemAfterSha256: hashSchema.optional(),
     packageSha256: hashSchema.optional(),
@@ -619,9 +617,7 @@ export type AuthorizedHostCommandAdapter = TestedRuntimeCompatibilityAdapter &
  * Development/release tooling only. The selected executable is user-trusted and
  * is not sandboxed; it retains all OMP installation, credential, model, and
  * Provider ownership outside KPi. Every host operation receives at most `PATH`.
- * Compatibility alone may additionally receive an explicitly supplied
- * `KPI_OMP_COMPAT_AGENT_DIR` profile-agent directory and always receives the
- * per-request parent-authorized exact candidate tarball as
+ * Compatibility additionally receives the per-request exact candidate tarball as
  * `KPI_OMP_PLUGIN_TARBALL`; no other caller environment value is forwarded.
  */
 class HostCommandAdapter
@@ -630,9 +626,6 @@ class HostCommandAdapter
   constructor(
     private readonly executable: string,
     private readonly childEnvironment: Readonly<Record<string, string>>,
-    private readonly compatibilityChildEnvironment: Readonly<
-      Record<string, string>
-    >,
   ) {}
 
   async runTestedRuntime(
@@ -656,7 +649,7 @@ class HostCommandAdapter
       compatibilityResponseSchema,
       COMPATIBILITY_TIMEOUT_MS,
       {
-        ...this.compatibilityChildEnvironment,
+        ...this.childEnvironment,
         KPI_OMP_PLUGIN_TARBALL: request.data.input.pluginTarballPath,
       },
     );
@@ -672,28 +665,6 @@ class HostCommandAdapter
         protocolBlocker(
           "OMP_HOST_COMMAND_RESPONSE_INVALID",
           "The authorized OMP host response did not match the requested tested Runtime identity.",
-        ),
-      );
-    const hasProfileIsolatedFields =
-      result.acceptanceMode !== undefined ||
-      result.supportDecision !== undefined;
-    const hasExplicitCompatibilityProfile =
-      this.compatibilityChildEnvironment.KPI_OMP_COMPAT_AGENT_DIR !== undefined;
-    if (
-      (hasProfileIsolatedFields &&
-        (!hasExplicitCompatibilityProfile ||
-          result.status !== "passed" ||
-          result.acceptanceMode !== "profile-isolated" ||
-          result.supportDecision !== "requires-separate-support-review")) ||
-      (hasExplicitCompatibilityProfile &&
-        result.status === "passed" &&
-        !hasProfileIsolatedFields)
-    )
-      return blockedCompatibilityResult(
-        input.testedRuntimeVersion,
-        protocolBlocker(
-          "OMP_HOST_COMMAND_RESPONSE_INVALID",
-          "The authorized OMP host did not return compatibility evidence consistent with its profile-isolation mode.",
         ),
       );
     if (result.status === "blocked" && result.blocker === undefined)
@@ -1062,17 +1033,5 @@ export async function createAuthorizedHostCommandAdapter(
   }
   const path = environment.PATH;
   const childEnvironment = path === undefined ? {} : { PATH: path };
-  const compatibilityAgentDirectory = environment.KPI_OMP_COMPAT_AGENT_DIR;
-  const compatibilityChildEnvironment =
-    compatibilityAgentDirectory === undefined
-      ? childEnvironment
-      : {
-          ...childEnvironment,
-          KPI_OMP_COMPAT_AGENT_DIR: compatibilityAgentDirectory,
-        };
-  return new HostCommandAdapter(
-    executable,
-    childEnvironment,
-    compatibilityChildEnvironment,
-  );
+  return new HostCommandAdapter(executable, childEnvironment);
 }

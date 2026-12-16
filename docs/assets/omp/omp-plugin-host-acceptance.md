@@ -396,7 +396,7 @@ pnpm --filter @kunolu/omp-sbtd exec vitest run test/p0-authorized-omp-rpc-harnes
 
 本节记录一次被撤回的 4 步配方，供后续 Agent 指引时对照，**不是**可执行的 M4 / 28.4 / RC 授权步骤。
 
-`KPI_OMP_HARNESS_PATH` **不是** `command -v omp`，也不是全局 Bun 安装的 `omp`。P0 adapter（`createAuthorizedHostCommandAdapter`）只把 `PATH` 和可选的 `KPI_OMP_COMPAT_AGENT_DIR` 传给子进程。因此：
+`KPI_OMP_HARNESS_PATH` **不是** `command -v omp`，也不是全局 Bun 安装的 `omp`。P0 adapter（`createAuthorizedHostCommandAdapter`）只把 `PATH` 和只读兼容性请求的精确候选 tarball 路径传给子进程。不再传递已登录的 `KPI_OMP_COMPAT_AGENT_DIR`：只读兼容性由 harness 自建无凭据静态模型 profile，研究所用的真实模型仍须单独授权。因此：
 
 - 不能把该变量指到 `packages/omp-sbtd/scripts/p0/authorized-omp-rpc-harness.ts`；父进程里的 `export KPI_OMP_RUNTIME_*` 到不了子进程。
 - 不能复制 `~/.bun/bin/omp` 到版本化目录（Bun 模块解析会坏）。

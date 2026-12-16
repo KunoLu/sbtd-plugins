@@ -11,14 +11,14 @@
 //                  is blocked (exit 1), never a pass; zero in-range cells
 //                  is also exit 1 — the workflow must fail closed.
 //   run-cell       Execute one in-range cell in an isolated environment:
-//                  provision the exact OMP package (bun install
+//                  provision the exact OMP package (npm install
 //                  --ignore-scripts, spawned as dist/cli.js — never the
 //                  .bin/omp shim), install the subject ONLY through the
 //                  shared npm-offline-v1 installer (install-subject-plugin.ts,
 //                  npm ci --offline against the lock-and-cache job's staged
 //                  lock+cache — never online, never bun), run the
 //                  runtime-capability probe, the four-command surface and
-//                  the 12-event Host Event suite, write the three evidence
+//                  the v2 Host Event suite, write the three evidence
 //                  bundles and the attestation subjects, and emit the cell
 //                  assessment draft.
 //   finalize-cell  Verify the GitHub artifact attestation bundle against

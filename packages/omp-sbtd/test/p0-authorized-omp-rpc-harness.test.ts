@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
+import { once } from "node:events";
 import {
   access,
   chmod,
@@ -9,9 +10,10 @@ import {
   readFile,
   realpath,
   rm,
-  symlink,
   writeFile,
 } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { createServer, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -59,11 +61,6 @@ type FakeBehavior =
   | "write-symlink"
   | "replace-symlink"
   | "compat-agent-directory"
-  | "compat-agent-mutation"
-  | "compat-agent-mutation-failure"
-  | "compat-agent-empty-directory-mutation"
-  | "compat-agent-directory-deletion"
-  | "compat-agent-directory-chmod"
   | "status-update"
   | "widget-update"
   | "deferred-prompt-result"
@@ -73,7 +70,19 @@ type FakeBehavior =
   | "deferred-prompt-result-duplicate"
   | "deferred-prompt-result-timeout"
   | "deferred-agent-start"
-  | "workspace-config-capture"
+  | "classified-fixture-turn"
+  | "ambient-rpc-tool"
+  | "missing-sbtd-command"
+  | "file-sbtd-command"
+  | "prepare-agent-start"
+  | "prepare-tool-call"
+  | "compatibility-startup-provider"
+  | "compatibility-late-provider"
+  | "compatibility-eof-provider"
+  | "compatibility-eof-open-pipe"
+  | "compatibility-eof-nonzero"
+  | "compatibility-eof-term-holder"
+  | "compatibility-discovery"
   | "installed-plugin-required"
   | "compatibility-no-plan"
   | "compatibility-plan-with-local-target"
@@ -523,15 +532,21 @@ async function createFakeRuntime(
     mkdir(join(root, "plugin", "dist"), { recursive: true }),
     mkdir(join(root, "runtime", "18.11.1", "bin"), { recursive: true }),
   ]);
-  await writeFile(
-    join(root, "plugin", "dist", "extension.js"),
-    "export {};\n",
-    "utf8",
-  );
+  await Promise.all([
+    writeFile(join(root, "plugin", "dist", "extension.js"), "export {};"),
+    writeFile(
+      join(root, "plugin", "package.json"),
+      JSON.stringify({
+        name: "@kunolu/omp-sbtd",
+        version: "0.0.0-test",
+        omp: { extensions: ["./dist/extension.js"] },
+      }),
+    ),
+  ]);
   await writeFile(
     executable,
     `#!/usr/bin/env node
-const { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, rmdirSync, writeFileSync } = require("node:fs");
+const { appendFileSync, existsSync, readFileSync, writeFileSync } = require("node:fs");
 const readline = require("node:readline");
 const behavior = ${JSON.stringify(behavior)};
 const capturePath = ${JSON.stringify(capturePath)};
@@ -540,7 +555,6 @@ const hostToolsPath = ${JSON.stringify(join(root, "runtime-host-tools.jsonl"))};
 const uiResponsesPath = ${JSON.stringify(join(root, "runtime-ui-responses.jsonl"))};
 const modelEscapePath = ${JSON.stringify(join(root, "model-validation-escape.txt"))};
 const compatibilityAgentDirectoryPath = ${JSON.stringify(join(root, "compat-agent-directory.txt"))};
-const workspaceConfigCapturePath = ${JSON.stringify(join(root, "runtime-workspace-config.txt"))};
 const publicReportText = ${JSON.stringify(publicReportText)};
 const secondaryConfirmationTitle = ${JSON.stringify(secondaryConfirmationTitle)};
 if (behavior === "fatal-before-tool")
@@ -559,32 +573,20 @@ if (behavior === "compat-agent-directory")
     compatibilityAgentDirectoryPath,
     (process.env.PI_CODING_AGENT_DIR ?? "") + "\\n",
   );
-if (
-  behavior === "compat-agent-mutation" ||
-  behavior === "compat-agent-mutation-failure"
-)
-  writeFileSync(
-    (process.env.PI_CODING_AGENT_DIR ?? "") + "/mutation.txt",
-    "mutated",
-  );
-if (behavior === "compat-agent-empty-directory-mutation")
-  mkdirSync((process.env.PI_CODING_AGENT_DIR ?? "") + "/empty");
-if (behavior === "compat-agent-directory-deletion")
-  rmdirSync(process.env.PI_CODING_AGENT_DIR ?? "");
-if (behavior === "compat-agent-directory-chmod")
-  chmodSync(process.env.PI_CODING_AGENT_DIR ?? "", 0o500);
-if (behavior === "workspace-config-capture") {
-  const configPath = process.cwd() + "/.omp/config.yml";
-  writeFileSync(
-    workspaceConfigCapturePath,
-    existsSync(configPath) ? readFileSync(configPath, "utf8") : "absent\\n",
-  );
-}
 const model = args.includes("--model") ? args[args.indexOf("--model") + 1] : "";
 const [provider, id] = model.split("/");
 const installedPluginRoot =
   process.env.PI_CODING_AGENT_DIR +
   "/plugins/node_modules/@kunolu/omp-sbtd";
+function callLoopback(done) {
+  const modelConfig = readFileSync(process.env.PI_CODING_AGENT_DIR + "/models.yml", "utf8");
+  const endpoint = modelConfig.match(/http:\\/\\/127\\.0\\.0\\.1:\\d+\\/v1/)?.[0];
+  if (!endpoint) process.exit(3);
+  require("node:http").get(endpoint + "/models", (response) => {
+    response.resume();
+    response.on("end", done);
+  });
+}
 const installedPluginAvailable =
   args.includes("--extension") &&
   args[args.indexOf("--extension") + 1] ===
@@ -594,8 +596,33 @@ let lastText = "safe model result";
 let runtimeMode = "advisory";
 const onboardPlanDigest = "a".repeat(64);
 let pendingOnboardInit;
+let rpcToolNames = [];
+let fixtureTurnCompleted = false;
 const output = (value) => process.stdout.write(JSON.stringify(value) + "\\n");
-output({ type: "ready", protocolVersion: 1, supportedProtocolVersions: [1, 2], maxFrameBytes: 65536, maxReassembledFrameBytes: 65536 });
+const ready = () => output({ type: "ready", protocolVersion: 1, supportedProtocolVersions: [1, 2], maxFrameBytes: 65536, maxReassembledFrameBytes: 65536, ...(behavior === "deferred-prompt-result" ? { supportsBashExcludeFromContext: true } : {}) });
+const disabledProviders = behavior === "compatibility-discovery"
+  ? require(${JSON.stringify(createRequire(import.meta.url).resolve("yaml"))}).parse(readFileSync(args[args.indexOf("--config") + 1], "utf8")).disabledProviders ?? []
+  : [];
+if (behavior === "compatibility-startup-provider" ||
+    (behavior === "compatibility-discovery" &&
+     (!disabledProviders.includes("openai") || process.env.PI_AI_CODEX_CLIENT_VERSION !== "0.172.0")))
+  callLoopback(ready);
+else if (behavior === "compatibility-eof-term-holder") {
+  const { port, detached } = JSON.parse(readFileSync(capturePath + ".holder", "utf8"));
+  process.once("SIGTERM", () => {
+    writeFileSync(capturePath + ".term", "TERM: exit 0\\n");
+    process.exit(0);
+  });
+  const holder = require("node:child_process").spawn(process.execPath, ["-e", ${JSON.stringify(`
+    process.on("SIGTERM", () => {});
+    const socket = require("node:net").connect(Number(process.argv[1]), "127.0.0.1");
+    socket.once("connect", () => process.send("holding stderr"));
+    socket.once("error", () => process.exit(1));
+    socket.once("close", () => process.exit(0));
+  `)}, String(port)], { detached, stdio: ["ignore", "ignore", process.stderr, "ipc"] });
+  holder.once("message", ready);
+} else
+  ready();
 if (behavior === "status-update")
   output({
     type: "extension_ui_request",
@@ -616,7 +643,13 @@ if (behavior === "widget-update")
 readline.createInterface({ input: process.stdin }).on("line", (line) => {
   const request = JSON.parse(line);
   const respond = (data, target = request) => output({ id: target.id, type: "response", command: target.type, success: true, ...(data === undefined ? {} : { data }) });
-  if (request.type === "get_state") return respond({ model: { provider, id } });
+  if (request.type === "get_state")
+    return respond({
+      model: { provider, id },
+      dumpTools: (behavior === "ambient-rpc-tool" ? ["sbtd_workflow"] : rpcToolNames).map(name => ({ name })),
+    });
+  if (request.type === "get_available_commands")
+    return respond({ commands: behavior === "missing-sbtd-command" ? [] : [{ name: "sbtd", source: behavior === "file-sbtd-command" ? "file" : "extension" }] });
   if (request.type === "extension_ui_response") {
     appendFileSync(uiResponsesPath, JSON.stringify(request) + "\\n");
     if (request.id === "onboard-init-confirm" && request.confirmed === true && pendingOnboardInit !== undefined) {
@@ -642,7 +675,8 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
   if (request.type === "set_auto_retry") return respond({});
   if (request.type === "set_host_tools") {
     appendFileSync(hostToolsPath, JSON.stringify(request) + "\\n");
-    return respond({ toolNames: request.tools.map((tool) => tool.name) });
+    rpcToolNames = request.tools.map((tool) => tool.name);
+    return respond({ toolNames: rpcToolNames });
   }
   if (request.type === "get_last_assistant_text") return respond({ text: lastText });
   if (request.type === "host_tool_result") {
@@ -659,10 +693,27 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
     return;
   }
   if (request.type === "prompt") {
+    if (behavior === "compatibility-late-provider" || behavior === "compatibility-discovery") {
+      appendFileSync(capturePath + ".prompts", request.message + "\\n");
+      if (behavior === "compatibility-late-provider" ||
+          !["ollama", "llama.cpp", "lm-studio", "apple"].every(id => disabledProviders.includes(id)))
+        return callLoopback(() => {
+          output({ type: "command_output", text: "Usage: /sbtd help [command]\\nUsage: /sbtd report" });
+          respond({ agentInvoked: false });
+        });
+    }
+    if (["ambient-rpc-tool", "missing-sbtd-command", "file-sbtd-command", "compatibility-startup-provider"].includes(behavior))
+      appendFileSync(capturePath + ".unexpected-prompt", "prompt\\n");
     if (behavior === "installed-plugin-required" && !installedPluginAvailable)
       return respond({ agentInvoked: true });
     const message = request.message;
     if (message.startsWith("/sbtd")) {
+      if (behavior === "prepare-agent-start") {
+        output({ type: "agent_start" });
+      }
+      if (behavior === "prepare-tool-call") {
+        output({ type: "host_tool_call", id: "setup-tool", toolCallId: "setup-1", toolName: "kpi_list", arguments: {path: "."} });
+      }
       if (message === "/sbtd onboard plan" &&
         behavior !== "onboard-init-no-plan" &&
         behavior !== "compatibility-no-plan"
@@ -713,6 +764,12 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
           output({ type: "command_output", text: statusText });
         }
       }
+      if (message === "/sbtd route") {
+        const route = behavior === "classified-fixture-turn" && fixtureTurnCompleted
+          ? "small-direct-change"
+          : "not-classified";
+        output({ type: "extension_ui_request", id: "route", method: "notify", message: "Route: auto\\nAutomatic Route: " + route + "\\nClassification Reasons: none" });
+      }
       if (message === "/sbtd report") {
         const unsafeReportText = {
           "unsafe-command-output": "/private/var/folders/kpi-command-output",
@@ -721,7 +778,9 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
             "file:/private/var/folders/kpi-file-uri-single-slash-path",
         }[behavior] ?? "";
         let reportText =
-          publicReportText
+          (behavior === "classified-fixture-turn"
+            ? ${JSON.stringify(currentPublicReport())}
+            : publicReportText)
             .replace(
               "- Runtime Mode：advisory",
               "- Runtime Mode：" + runtimeMode,
@@ -761,6 +820,7 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
               : request.id,
           agentInvoked:
             behavior === "deferred-prompt-result-agent-invoked" ? true : false,
+          ...(behavior === "deferred-prompt-result" ? { status: "completed", sessionSettled: true } : {}),
         };
         output(promptResult);
         if (behavior === "deferred-prompt-result-duplicate")
@@ -773,14 +833,18 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
       output({ type: "extension_ui_request", id: "unexpected-confirm", method: "confirm", title: "Unexpected approval", message: "Do not approve this execution-time action." });
       return respond({ agentInvoked: true });
     }
-    if (behavior === "deferred-agent-start") {
+    if (behavior === "deferred-agent-start" || behavior === "classified-fixture-turn") {
       respond();
       output({ type: "agent_start" });
+      output({ type: "message_update", message: { role: "assistant" } });
+      fixtureTurnCompleted = true;
       output({
         type: "message_end",
         message: { role: "assistant", usage: { totalTokens: 10 } },
       });
       output({ type: "agent_end", isTerminal: true });
+      output({ type: "prompt_result", id: request.id, agentInvoked: true, status: "completed", sessionSettled: false });
+      output({ type: "session_settled" });
       return;
     }
     if (behavior === "model-validation-escape") {
@@ -800,10 +864,7 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
       output({ type: "host_tool_call", id: "tool-replace", toolCallId: "link-1", toolName: "kpi_exact_replace", arguments: { path: "escape-link.txt", expected: "initial", replacement: "escaped" } });
       return respond({ agentInvoked: true });
     }
-    if (
-      behavior === "fatal-before-tool" ||
-      behavior === "compat-agent-mutation-failure"
-    ) {
+    if (behavior === "fatal-before-tool") {
       output({ type: "host_tool_call", id: "tool-request", toolCallId: "call-1", toolName: "kpi_read", arguments: { path: "README.txt" } });
       return process.stdout.write("not-json\\n");
     }
@@ -823,6 +884,20 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
     return;
   }
   output({ id: request.id, type: "response", command: request.type, success: false, error: "unsupported" });
+}).on("close", () => {
+  if (behavior === "compatibility-eof-provider")
+    return callLoopback(() => process.exit(0));
+  if (behavior === "compatibility-eof-nonzero") process.exit(7);
+  if (behavior === "compatibility-eof-open-pipe") {
+    // This separate process outlives the real EOF grace; the cap bounds the red case.
+    const holder = require("node:child_process").spawn(
+      process.execPath,
+      ["-e", "setTimeout(() => {}, 5_000)"],
+      { stdio: ["ignore", "ignore", process.stderr] },
+    );
+    holder.unref();
+    process.exit(0);
+  }
 });
 `,
     { encoding: "utf8", mode: 0o700 },
@@ -860,6 +935,7 @@ writeFileSync(
   }),
 );
 writeFileSync(join(packageRoot, "dist", "extension.js"), "export {};");
+writeFileSync(join(packageRoot, ".bun-tag"), "installer metadata");
 `,
     { encoding: "utf8", mode: 0o700 },
   );
@@ -871,6 +947,7 @@ async function runHarness(
   root: string,
   request: unknown,
   overrides: Readonly<Record<string, string | undefined>> = {},
+  launch: Readonly<{ preload?: string; timeout?: number }> = {},
 ): Promise<HarnessResult> {
   const childEnvironment = environment(root);
   for (const [key, value] of Object.entries(overrides)) {
@@ -878,9 +955,13 @@ async function runHarness(
     else childEnvironment[key] = value;
   }
   const { promise, resolve } = Promise.withResolvers<HarnessResult>();
-  const child = spawn("node", ["--import", "tsx", harnessPath], {
+  const args = ["--import", "tsx", harnessPath];
+  if (launch.preload !== undefined) args.unshift("--require", launch.preload);
+  const child = spawn("node", args, {
     cwd: pluginRoot,
     env: childEnvironment,
+    timeout: launch.timeout,
+    killSignal: "SIGKILL",
     shell: false,
     stdio: ["pipe", "pipe", "pipe"],
   });
@@ -1175,37 +1256,254 @@ describe("authorized OMP public-RPC harness", () => {
     expect(stillExists).toEqual(usedWorkspaces.map(() => false));
   }, 10_000);
 
-  it("Scenario: 无效的受控认证目录在启动 OMP 前失败关闭", async () => {
+  it("Scenario: 已安装 Plugin 与请求的解包身份不一致时不运行命令", async () => {
     const root = await temporaryRoot();
-    const capturePath = await createFakeRuntime(root, "safe");
-    const result = parsed(
-      await runHarness(root, compatibilityRequest(root), {
-        KPI_OMP_COMPAT_AGENT_DIR: join(root, "missing-agent-directory"),
-      }),
+    const capture = await createFakeRuntime(root, "safe");
+    await writeFile(
+      join(root, "plugin", "dist", "extension.js"),
+      "export const other = true;\n",
     );
-
+    const result = parsed(await runHarness(root, compatibilityRequest(root)));
     expect(result.result).toMatchObject({
       status: "blocked",
-      blocker: { code: "OMP_HARNESS_COMPAT_AGENT_DIR_INVALID" },
+      blocker: { code: "OMP_HARNESS_IDENTITY_MISMATCH" },
     });
-    await expect(readFile(capturePath, "utf8")).rejects.toMatchObject({
-      code: "ENOENT",
-    });
-    const regularAgentDirectory = join(root, "regular-agent-directory");
-    const symbolicAgentDirectory = join(root, "symbolic-agent-directory");
-    await mkdir(regularAgentDirectory);
-    await symlink(regularAgentDirectory, symbolicAgentDirectory);
-    const symbolicResult = parsed(
-      await runHarness(root, compatibilityRequest(root), {
-        KPI_OMP_COMPAT_AGENT_DIR: symbolicAgentDirectory,
+    const invocations = (await readFile(capture, "utf8")).trim().split("\n");
+    expect(invocations).toHaveLength(1); // only the exact version probe
+  });
+
+  it("Scenario: Value Study fixture 不允许将宿主命令当作模型提示", async () => {
+    const root = await temporaryRoot();
+    const capture = await createFakeRuntime(root, "safe");
+    const request = executeRequest() as { input: Record<string, unknown> };
+    const withCommand = { ...fixture, prompt: "  /help" };
+    const result = parsed(
+      await runHarness(root, {
+        ...request,
+        input: {
+          ...request.input,
+          fixture: withCommand,
+          fixtureSha256: valueStudyFixtureSha256(withCommand),
+        },
       }),
     );
-    expect(symbolicResult.result).toMatchObject({
+    expect(result.result).toMatchObject({
       status: "blocked",
-      blocker: { code: "OMP_HARNESS_COMPAT_AGENT_DIR_INVALID" },
+      blocker: { code: "OMP_HARNESS_REQUEST_INVALID" },
     });
-    await expect(readFile(capturePath, "utf8")).rejects.toMatchObject({
+    await expect(access(capture)).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("Scenario: 研究报告以完成的 fixture turn 为准", async () => {
+    const root = await temporaryRoot();
+    await createFakeRuntime(root, "classified-fixture-turn");
+    const result = parsed(await runHarness(root, executeRequest()));
+    expect(result.result.status).toBe("completed");
+    const events = result.result.events as readonly { kind: string }[];
+    expect(events.find((event) => event.kind === "report")).toEqual({
+      kind: "report",
+      requiredGates: [],
+      routeCost: "light",
+    });
+  });
+
+  it("Scenario: 兼容性 RPC 发现活动工具时不提交命令", async () => {
+    const root = await temporaryRoot();
+    const capture = await createFakeRuntime(root, "ambient-rpc-tool");
+    const result = parsed(await runHarness(root, compatibilityRequest(root)));
+    expect(result.result).toMatchObject({
+      status: "blocked",
+      blocker: { code: "OMP_HARNESS_TOOL_POLICY_VIOLATION" },
+    });
+    await expect(access(`${capture}.unexpected-prompt`)).rejects.toMatchObject({
       code: "ENOENT",
+    });
+  });
+
+  it.each([
+    "missing-sbtd-command",
+    "file-sbtd-command",
+  ] as const)("Scenario: 非目标扩展的同名命令不进入兼容性检查 (%s)", async (behavior) => {
+    const root = await temporaryRoot();
+    const capture = await createFakeRuntime(root, behavior);
+    const result = parsed(await runHarness(root, compatibilityRequest(root)));
+    expect(result.result).toMatchObject({
+      status: "blocked",
+      blocker: { code: "OMP_HARNESS_PLUGIN_UNAVAILABLE" },
+    });
+    await expect(access(`${capture}.unexpected-prompt`)).rejects.toMatchObject({
+      code: "ENOENT",
+    });
+  });
+
+  it.each([
+    ["prepare-agent-start", "OMP_HARNESS_RPC_FRAME_INVALID"],
+    ["prepare-tool-call", "OMP_HARNESS_TOOL_POLICY_VIOLATION"],
+  ] as const)("Scenario: Value Study 本地准备阶段不开放 agent 或工具 (%s)", async (behavior, code) => {
+    const root = await temporaryRoot();
+    await createFakeRuntime(root, behavior);
+    const result = parsed(await runHarness(root, executeRequest()));
+    expect(result.result).toMatchObject({
+      status: "blocked",
+      blocker: { code },
+    });
+    await expect(
+      access(join(root, "runtime-host-tools.jsonl")),
+    ).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(
+      access(join(root, "runtime-tool-results.jsonl")),
+    ).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("Scenario: 本地命令发生意外 Provider 请求时阻断", async () => {
+    const root = await temporaryRoot();
+    const capture = await createFakeRuntime(
+      root,
+      "compatibility-startup-provider",
+    );
+    const result = parsed(await runHarness(root, compatibilityRequest(root)));
+    expect(result.result).toMatchObject({
+      status: "blocked",
+      blocker: { code: "OMP_HARNESS_PROVIDER_CALL" },
+    });
+    await expect(access(`${capture}.unexpected-prompt`)).rejects.toMatchObject({
+      code: "ENOENT",
+    });
+  });
+
+  it("Scenario: RPC 就绪后的意外 Provider 请求同样阻断", async () => {
+    const root = await temporaryRoot();
+    const capture = await createFakeRuntime(
+      root,
+      "compatibility-late-provider",
+    );
+    const result = parsed(await runHarness(root, compatibilityRequest(root)));
+    expect(result.result).toMatchObject({
+      status: "blocked",
+      blocker: { code: "OMP_HARNESS_PROVIDER_CALL" },
+    });
+    expect(await readFile(`${capture}.prompts`, "utf8")).toBe("/sbtd help\n");
+  });
+
+  it.each([
+    ["compatibility-eof-provider", "OMP_HARNESS_PROVIDER_CALL"],
+    ["compatibility-eof-open-pipe", "OMP_HARNESS_OMP_UNAVAILABLE"],
+    ["compatibility-eof-nonzero", "OMP_HARNESS_OMP_UNAVAILABLE"],
+  ] as const)("Scenario: 兼容性检查对退出阶段失败关闭 (%s)", async (behavior, code) => {
+    const root = await temporaryRoot();
+    await createFakeRuntime(root, behavior);
+    const result = parsed(await runHarness(root, compatibilityRequest(root)));
+    expect(result.result).toMatchObject({
+      status: "blocked",
+      blocker: { code },
+    });
+  });
+
+  it("Scenario: 自然退出不能掩盖 RPC 管道错误", async () => {
+    const root = await temporaryRoot();
+    await createFakeRuntime(root, "safe");
+    const preload = join(root, "rpc-output-error.cjs");
+    const trace = join(root, "exit-events.txt");
+    // Inject an I/O error at Node's transport boundary, not an invalid RPC frame.
+    await writeFile(
+      preload,
+      `const childProcess = require("node:child_process");
+const { appendFileSync } = require("node:fs");
+const { syncBuiltinESMExports } = require("node:module");
+const spawn = childProcess.spawn;
+const mark = (event) => appendFileSync(${JSON.stringify(trace)}, event + "\\n");
+childProcess.spawn = (command, args, options) => {
+  const child = spawn(command, args, options);
+  if (args[0] === "--mode" && args[1] === "rpc") {
+    child.once("exit", (code) => {
+      mark("exit:" + code);
+      child.stdout.emit("error", new Error("fixture RPC read failed"));
+      mark("io-error");
+    });
+    child.once("close", (code) => mark("close:" + code));
+  }
+  return child;
+};
+syncBuiltinESMExports();
+`,
+    );
+    const result = await runHarness(
+      root,
+      compatibilityRequest(root),
+      {},
+      { preload, timeout: 6_000 },
+    );
+    expect(await readFile(trace, "utf8")).toBe("exit:0\nio-error\nclose:0\n");
+    expect(parsed(result).result).toMatchObject({
+      status: "blocked",
+      blocker: { code: "OMP_HARNESS_RPC_FRAME_INVALID" },
+    });
+  });
+
+  const posixIt = it.skipIf(process.platform === "win32");
+  posixIt.each([false, true])(
+    "Scenario: 主进程在 TERM 后退出但 RPC 管道仍占用时有界阻断 (另组=%s)",
+    async (detached) => {
+      const root = await temporaryRoot();
+      const capture = await createFakeRuntime(
+        root,
+        "compatibility-eof-term-holder",
+      );
+      let holder: Socket | undefined;
+      // Hold a cleanup channel for only this fixture, even if the CLI times out.
+      const control = createServer((socket) => {
+        holder = socket;
+      });
+      control.listen(0, "127.0.0.1");
+      try {
+        await once(control, "listening", {
+          signal: AbortSignal.timeout(3_000),
+        });
+        const address = control.address();
+        if (address === null || typeof address === "string")
+          throw new Error("Expected fixture TCP listener");
+        await writeFile(
+          `${capture}.holder`,
+          JSON.stringify({ port: address.port, detached }),
+        );
+        const result = await runHarness(
+          root,
+          compatibilityRequest(root),
+          {},
+          { timeout: 6_000 },
+        );
+        expect(await readFile(`${capture}.term`, "utf8")).toBe(
+          "TERM: exit 0\n",
+        );
+        expect(
+          result.code,
+          "CLI did not exit before the independent test deadline",
+        ).toBe(0);
+        expect(parsed(result).result).toMatchObject({
+          status: "blocked",
+          blocker: { code: "OMP_HARNESS_OMP_UNAVAILABLE" },
+        });
+        if (holder === undefined)
+          throw new Error("Expected connected pipe holder");
+        if (detached) expect(holder.destroyed).toBe(false);
+        else if (!holder.destroyed)
+          await once(holder, "close", { signal: AbortSignal.timeout(1_000) });
+      } finally {
+        holder?.destroy();
+        const closed = Promise.withResolvers<void>();
+        control.close(() => closed.resolve());
+        await closed.promise;
+      }
+    },
+  );
+
+  it("Scenario: 冷缓存目录发现与隐式本地 Provider 均不连接", async () => {
+    const root = await temporaryRoot();
+    await createFakeRuntime(root, "compatibility-discovery");
+    const result = parsed(await runHarness(root, compatibilityRequest(root)));
+    expect(result.result).toMatchObject({
+      status: "passed",
+      agentInvoked: false,
     });
   });
 
@@ -1287,7 +1585,7 @@ describe("authorized OMP public-RPC harness", () => {
     });
   });
 
-  it("Scenario: 延迟的本地 prompt 结果不被误判为模型调用", async () => {
+  it("Scenario: OMP 本地命令在扩展启用时仍不开放工具", async () => {
     const root = await temporaryRoot();
     await createFakeRuntime(root, "deferred-prompt-result");
     const result = parsed(await runHarness(root, compatibilityRequest(root)));
@@ -1375,101 +1673,70 @@ describe("authorized OMP public-RPC harness", () => {
     });
   });
 
-  it("Scenario: 兼容性子进程只使用显式授权的 agent directory", async () => {
+  it("Scenario: 只读兼容性不传递已登录 profile 或研究模型身份", async () => {
     const root = await temporaryRoot();
     await createFakeRuntime(root, "compat-agent-directory");
     const agentDirectory = join(root, "dedicated-agent");
     await mkdir(agentDirectory);
+    await writeFile(
+      join(agentDirectory, "models.yml"),
+      "external profile canary",
+    );
     const result = parsed(
       await runHarness(root, compatibilityRequest(root), {
         KPI_OMP_COMPAT_AGENT_DIR: agentDirectory,
+        KPI_OMP_EXECUTION_MODEL_ID: undefined,
+        KPI_OMP_JUDGE_MODEL_ID: undefined,
+        KPI_OMP_EXECUTION_PROCESS_ID: undefined,
+        KPI_OMP_JUDGE_PROCESS_ID: undefined,
       }),
-    );
-
-    expect(result.result.status).toBe("passed");
-    expect(
-      await readFile(join(root, "compat-agent-directory.txt"), "utf8"),
-    ).toBe(`${await realpath(agentDirectory)}\n`);
-  });
-
-  it("Scenario: 仅本地命令的兼容性检查不等待隐式本地 Provider 发现", async () => {
-    const compatibilityRoot = await temporaryRoot();
-    await createFakeRuntime(compatibilityRoot, "workspace-config-capture");
-    const compatibilityResult = parsed(
-      await runHarness(
-        compatibilityRoot,
-        compatibilityRequest(compatibilityRoot),
-      ),
-    );
-
-    expect(compatibilityResult.result.status).toBe("passed");
-    await expect(
-      readFile(join(compatibilityRoot, "runtime-workspace-config.txt"), "utf8"),
-    ).resolves.toBe(
-      "disabledProviders:\n  - ollama\n  - llama.cpp\n  - lm-studio\n",
-    );
-
-    const executionRoot = await temporaryRoot();
-    await createFakeRuntime(executionRoot, "workspace-config-capture");
-    const executionResult = parsed(
-      await runHarness(executionRoot, executeRequest()),
-    );
-
-    expect(executionResult.result.status).toBe("completed");
-    await expect(
-      readFile(join(executionRoot, "runtime-workspace-config.txt"), "utf8"),
-    ).resolves.toBe("absent\n");
-  });
-
-  it("Scenario: 非兼容性 RPC 操作忽略显式 agent directory", async () => {
-    const root = await temporaryRoot();
-    await createFakeRuntime(root, "compat-agent-directory");
-    const agentDirectory = join(root, "dedicated-agent");
-    await mkdir(agentDirectory);
-    const result = parsed(
-      await runHarness(root, executeRequest(), {
-        KPI_OMP_COMPAT_AGENT_DIR: agentDirectory,
-      }),
-    );
-
-    expect(result.result.status).toBe("completed");
-    const runtimeAgentDirectory = (
-      await readFile(join(root, "compat-agent-directory.txt"), "utf8")
-    ).trim();
-    expect(runtimeAgentDirectory).not.toBe(await realpath(agentDirectory));
-    expect(runtimeAgentDirectory).toMatch(/\/kpi-omp-rpc-[^/]+\/agent$/);
-  });
-
-  it("Scenario: 可丢弃 profile 的变更生成 profile-isolated 证据", async () => {
-    const root = await temporaryRoot();
-    await createFakeRuntime(root, "compat-agent-mutation");
-    const agentDirectory = join(root, "dedicated-agent");
-    await mkdir(agentDirectory);
-    const result = parsed(
-      await runHarness(root, compatibilityRequest(root), {
-        KPI_OMP_COMPAT_AGENT_DIR: agentDirectory,
-      }),
-    );
-
-    expect(await readFile(join(agentDirectory, "mutation.txt"), "utf8")).toBe(
-      "mutated",
     );
     expect(result.result).toMatchObject({
       status: "passed",
       agentInvoked: false,
-      acceptanceMode: "profile-isolated",
-      supportDecision: "requires-separate-support-review",
-      commandResults: {
-        help: "passed",
-        status: "passed",
-        report: "passed",
-        "onboard plan": "passed",
-      },
     });
-    expect(result.result.filesystemBeforeSha256).toBe(
-      result.result.filesystemAfterSha256,
+    const runtimeAgentDirectory = (
+      await readFile(join(root, "compat-agent-directory.txt"), "utf8")
+    ).trim();
+    expect(runtimeAgentDirectory).not.toBe(await realpath(agentDirectory));
+    await expect(access(runtimeAgentDirectory)).rejects.toMatchObject({
+      code: "ENOENT",
+    });
+    await expect(readdir(agentDirectory)).resolves.toEqual(["models.yml"]);
+  });
+
+  it.each([
+    ".mcp.json",
+    ".omp/config.yml",
+    ".vscode/mcp.json",
+  ])("Scenario: 项目 MCP 与其配置覆盖不能进入授权 RPC (%s)", async (path) => {
+    const root = await temporaryRoot();
+    const capture = await createFakeRuntime(root, "safe");
+    const request = executeRequest() as { input: Record<string, unknown> };
+    const startingFiles = {
+      ...fixture.startingFiles,
+      [path]: "fixture config",
+    };
+    const withMcp = {
+      ...fixture,
+      startingFiles,
+      startingSnapshotSha256: startingFilesSha256(startingFiles),
+    };
+    const result = parsed(
+      await runHarness(root, {
+        ...request,
+        input: {
+          ...request.input,
+          fixture: withMcp,
+          fixtureSha256: valueStudyFixtureSha256(withMcp),
+        },
+      }),
     );
-    expect(JSON.stringify(result)).not.toContain(agentDirectory);
+    expect(result.result).toMatchObject({
+      status: "blocked",
+      blocker: { code: "OMP_HARNESS_WORKSPACE_CONFINEMENT_VIOLATION" },
+    });
+    await expect(access(capture)).rejects.toMatchObject({ code: "ENOENT" });
   });
 
   it("fails closed for absent explicit identities and malformed public RPC frames", async () => {
@@ -1763,7 +2030,7 @@ describe("authorized OMP public-RPC harness", () => {
       }),
     ).rejects.toMatchObject({
       message: expect.stringMatching(
-        /^actual OMP host ended during its public RPC exchange: No (?:default model selected|models available)\b/,
+        /(?:^actual OMP host ended during its public RPC exchange: |\r?\n)No (?:default model selected|models available)\b/,
       ),
       cause: { exitCode: 1, signal: null, stdoutBytes: 0 },
     });
