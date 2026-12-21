@@ -30,7 +30,7 @@ Rules:
 
 - `0.2.0-rc.2` / `0.2.1-rc.2`: `dsh-tools` provides native registration/lookup directly; runtime packages resolve from `@deepseek-ai/dsh`.
 - `0.2.2-rc.3+` (0.2 line): `ctx.tools.setExecutor` requires `@deepseek-ai/dsh-tool-executor-native` (resolved via `@deepseek-ai/dsh-sdk-minimal`).
-- `0.3.0-rc.1` / `0.3.0-rc.2`: `ToolsService` uses `ctx.tools.setRoot`, requiring `@deepseek-ai/dsh-tool-registry-native`; `@deepseek-ai/dsh-system-prompt`, `@deepseek-ai/dsh-tools`, `@deepseek-ai/dsh-commands`, and `@deepseek-ai/dsh-tool-registry-native` resolve through `@deepseek-ai/dsh-base` (and `@deepseek-ai/dsh-sdk-minimal`).
+- `0.3.x` (0.3 line): `ToolsService` uses `ctx.tools.setRoot`, requiring `@deepseek-ai/dsh-tool-registry-native`; `@deepseek-ai/dsh-system-prompt`, `@deepseek-ai/dsh-tools`, `@deepseek-ai/dsh-commands`, and `@deepseek-ai/dsh-tool-registry-native` resolve through `@deepseek-ai/dsh-base` (and `@deepseek-ai/dsh-sdk-minimal`).
 - Both `test/fu4-host-schema.test.mjs` and `.github/workflows/scripts/dsh-host-register-smoke.mjs` resolve host modules across these layouts and mount the matching native registry/executor plugin automatically.
 
 ## Bundle Patch (`cordis.patch.yml`)
