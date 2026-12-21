@@ -18,7 +18,7 @@ for artifact verification and release history.
 
 ## Requirements
 
-- Supported host range: `peerDependencies["@deepseek-ai/dsh"]` and `engines.dsh` both declare `>=0.2.0-rc.2 <0.4.0-0` (floor host `@deepseek-ai/dsh@0.2.0-rc.2`). The REQUIRED host-compat matrix covers `0.2.0-rc.2`, `0.2.1-rc.2`, `0.3.0-rc.1`, and the development pin `0.3.0-rc.2`.
+- Supported host range: `peerDependencies["@deepseek-ai/dsh"]` and `engines.dsh` both declare `>=0.2.0-rc.2 <0.4.0-0` (floor host `@deepseek-ai/dsh@0.2.0-rc.2`). The REQUIRED host-compat matrix covers `0.2.0-rc.2`, `0.2.1-rc.2`, `0.3.0-rc.1`, the development pin `0.3.0-rc.2`, and `0.3.0-rc.4`.
 - No Graft backend or MCP graph launcher is required: Graft integration was retired in `0.2.0-rc.4` to align with `640-skills v2.2.0`. Structural evidence prefers actual source, LSP, and contracts, with optional local `ast-grep` or `rg` when already available.
 
 npm may report `ERESOLVE` with cross-patch or cross-minor prerelease hosts.

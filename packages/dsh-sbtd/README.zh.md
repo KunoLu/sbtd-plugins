@@ -17,7 +17,7 @@ DSH 宿主上的 SBTD workflow 适配器，提供短中文 sbtd section、hooks�
 
 ## 环境要求
 
-- 支持宿主范围：`peerDependencies["@deepseek-ai/dsh"]` 与 `engines.dsh` 均声明 `>=0.2.0-rc.2 <0.4.0-0`（兼容下限 `@deepseek-ai/dsh@0.2.0-rc.2`）。REQUIRED 宿主兼容矩阵涵盖 `0.2.0-rc.2`、`0.2.1-rc.2`、`0.3.0-rc.1` 和开发宿主 `0.3.0-rc.2`。
+- 支持宿主范围：`peerDependencies["@deepseek-ai/dsh"]` 与 `engines.dsh` 均声明 `>=0.2.0-rc.2 <0.4.0-0`（兼容下限 `@deepseek-ai/dsh@0.2.0-rc.2`）。REQUIRED 宿主兼容矩阵涵盖 `0.2.0-rc.2`、`0.2.1-rc.2`、`0.3.0-rc.1`、开发宿主 `0.3.0-rc.2` 和 `0.3.0-rc.4`。
 - 不需要 Graft 后端或 MCP 图启动器：`0.2.0-rc.4` 已按 `640-skills v2.2.0` 退役 Graft 集成。结构证据优先基于实际源码、LSP 与 contract，按需使用本机已装的 `ast-grep` 或 `rg`。
 
 搭配跨 patch 或 minor 的预发布宿主时，npm 可能报 `ERESOLVE`。

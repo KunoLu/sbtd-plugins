@@ -9,6 +9,7 @@
 #   install that tarball with @deepseek-ai/dsh@0.2.1-rc.2 in a temp cell
 #   install that tarball with @deepseek-ai/dsh@0.3.0-rc.1 in a temp cell
 #   install that tarball with @deepseek-ai/dsh@0.3.0-rc.2 in a temp cell
+#   install that tarball with @deepseek-ai/dsh@0.3.0-rc.4 in a temp cell
 #   and run the register smoke (version pins + V4 pre-step checks) per row.
 #   All rows are REQUIRED: red stops the gate; a single green row is not enough.
 #
@@ -122,6 +123,8 @@ jobs:
           - dsh: "0.3.0-rc.1"
             node: "^24.22.3"
           - dsh: "0.3.0-rc.2"
+            node: "^24.22.3"
+          - dsh: "0.3.0-rc.4"
             node: "^24.22.3"
     steps:
       - name: Checkout

@@ -18,7 +18,7 @@ The host-facing surface of `@kunolu/dsh-sbtd`:
 | Shared packed-tarball registration smoke | `.github/workflows/scripts/dsh-host-register-smoke.mjs` |
 | Pinned dev-host schema and pre-step test | `packages/dsh-sbtd/test/fu4-host-schema.test.mjs` |
 
-Supported host range: `>=0.2.0-rc.2 <0.4.0-0` (REQUIRED host-compat matrix: `0.2.0-rc.2`, `0.2.1-rc.2`, `0.3.0-rc.1`, `0.3.0-rc.2`; dev pin: `@deepseek-ai/dsh@0.3.0-rc.2`).
+Supported host range: `>=0.2.0-rc.2 <0.4.0-0` (REQUIRED host-compat matrix: `0.2.0-rc.2`, `0.2.1-rc.2`, `0.3.0-rc.1`, `0.3.0-rc.2`, `0.3.0-rc.4`; dev pin: `@deepseek-ai/dsh@0.3.0-rc.2`).
 
 ## Guidelines Index
 
