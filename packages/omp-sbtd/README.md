@@ -26,8 +26,8 @@ development to `omp@19.6.1`.
 Peer range only decides *installable*. Installation and npm publication do
 not certify host compatibility: `published`, `installable`, and `certified`
 are distinct. The [post-release certification record](CHANGELOG.md#post-release-compatibility-certification)
-covers exactly OMP `19.1.0`, `19.6.1`, and `19.7.0` for the published `0.2.0-rc.5`
-tarball, not the entire peer range.
+covers exactly OMP `19.1.0`, `19.6.1`, `19.7.0`, and `19.8.6` for the
+published `0.2.0-rc.5` tarball, not the entire peer range.
 
 Check the installed host version before installing:
 

@@ -24,7 +24,7 @@
 Peer 范围只决定 *installable*。安装和 npm 发布都不代表宿主兼容性认证：
 `published`、`installable` 与 `certified` 是不同状态。
 [发布后认证记录](CHANGELOG.zh.md#发布后兼容性认证)仅覆盖已发布 `0.2.0-rc.5`
-tarball 搭配 OMP `19.1.0`、`19.6.1`、`19.7.0`，不覆盖整个 peer 范围。
+tarball 搭配 OMP `19.1.0`、`19.6.1`、`19.7.0` 和 `19.8.6`，不覆盖整个 peer 范围。
 
 安装前检查已安装的宿主版本：
 

@@ -50,6 +50,26 @@ Full Chinese mirror: [CHANGELOG.zh.md](CHANGELOG.zh.md).
   on `main` at `7e2ace7c25772a70794e9f7fca478b8c2584f0e7` before [PR #141](https://github.com/KunoLu/sbtd-plugins/pull/141)
   merged. Both runs succeeded; neither has a recorded human environment approval.
   The user accepted that as a one-time exception for these attempts, not a policy change.
+- **OMP `19.8.6` certified.** The [certification run `50752707256`, attempt 1](https://github.com/KunoLu/sbtd-plugins/actions/runs/50752707256/attempts/1)
+  (`newRuntime=19.8.6`, 7/7 jobs succeeded) produced [PR #143](https://github.com/KunoLu/sbtd-plugins/pull/143)
+  (HEAD `0980afdd7d3a0a21017fdbaf91551b1b73e8e661`). The
+  [ledger validation run `50754770295`, attempt 1](https://github.com/KunoLu/sbtd-plugins/actions/runs/50754770295/attempts/1)
+  succeeded (4/4 jobs), and `omp-compatibility-ledger-validate` reached `SUCCESS`
+  before merge commit `fcb0976534188ea173fdc2ff5b9cd0b644471d30`. Both runs were
+  manually dispatched on `main` at `6a19afc1db1f8d7543e37c3d933488d4989ad085`.
+  KunoLu completed all three required environment approvals in the GitHub web UI:
+  `omp-compatibility-certification` once and `omp-compatibility-ledger-status`
+  separately for pending and final. No exception was used.
+- The [merged ledger](https://github.com/KunoLu/sbtd-plugins/blob/fcb0976534188ea173fdc2ff5b9cd0b644471d30/packages/omp-sbtd/validation/p0/compatibility-ledger.v1.json)
+  adds two `omp-extension-v2` `certified` entries: OMP `19.1.0` continues
+  `9ee73759b6a69fccce690deff6d5203debb167660d1e4036dc33d862522cb1a9` with
+  `b948484dea39301c3b3b0213c25774ab1233c675bb4627f656bab7618e113f06`;
+  OMP `19.8.6` starts its chain with
+  `88a6b5ced6ee31e1a933cd1e8fde0673dbaf6a69ebf0815172d51c6ee3496392` (`previousEntrySha256: null`).
+  Both reused the published Registry tarball (SHA-256
+  `fc7b8e7bec0fa2d1a27feedd881ffdf74019f15c428bc74534cf057583bd3fcd`).
+  No npm republish or dist-tag change occurred. The certification does not
+  cover the entire peer range, interactive CLI/TUI, or model end-to-end behavior.
 
 ## [0.2.0-rc.4] - 2026-12-15
 
