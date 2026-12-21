@@ -425,19 +425,51 @@ git log -1 --oneline origin/main
 
 ## 8. 后续步骤（成功执行后再写入）
 
-下面都还没有一份「已成功执行」的操作记录。有成功 run 之前只留标题和写入条件，不要把计划或失败草稿写成步骤。
+§8.1 和 §8.2 已有成功执行记录。§8.3–§8.7 仍为占位，只保留标题和写入条件；有成功 run 后再补，不把计划或失败草稿写成步骤。
 
 ### 8.1 Host Contract / Runtime Capability 完整探测 → 第一次 `certified`
 
 写入条件：受信认证 run 里 `runtimeCapabilityProbe`、`commandSurface`、`hostEventSurface` 均为 `passed` 或允许的 `passed-with-diagnostics`，`allProfileEvidenceTrust=verified`，`assessmentProvenance=verified`，ledger-validate success，且合入后公开派生为 `certified`。
 
-写入内容应包括：Host 如何满足 `omp-extension-v2`、cell 不再因 SUBJECT_STALE / 缺 extension 而 blocked、三个 profile 的 evidence locator、`certified` entry 的 digest。
+[PR #143](https://github.com/KunoLu/sbtd-plugins/pull/143) 是首次三处人工环境审批完整、零例外的 `omp-extension-v2` `certified` 闭环（审批与合入见 §8.2）。[PR #141](https://github.com/KunoLu/sbtd-plugins/pull/141) 已更早合入 `certified`，但其两次 run 无人工环境审批记录，属一次性例外。
+
+本轮两个 cell 使用同一已发布 Registry tarball，各自绑定实际启动的 OMP `dist/cli.js`：
+
+- **Runtime Capability：** 真实 Host 提供 `on`、`registerCommand`、`registerTool`、`zod`，证据记录 `pluginRegistered: true`、`missingRequired: []`，结果为 `passed`。
+- **Command Surface：** `/sbtd help`、`/sbtd status`、`/sbtd report`、`/sbtd onboard plan` 四个命令均通过内容校验，均未调用 Agent，结果为 `passed`。
+- **Host Event Surface：** 13 个必需事件全部观测到（含 `session_compact`），`handoffObserved: true`；schema、顺序、身份、绑定及隔离均通过。唯一诊断是 `OPTIONAL_EVENT_ABSENT:credential_disabled`，结果为 `passed-with-diagnostics`，不影响 `certified`。
+
+两个 cell 都未因 `SUBJECT_STALE` 或缺少 extension 而 blocked：这个 Registry tarball 含 `package/dist/runtime/omp-extension-v2.js` 和已接入 capability probe 的 runtime index；安装后的 controller 在缺少 `on` 的探测中仍会在注册命令前拒绝，真实 Host 则成功加载该包的 extension 并注册插件。不是绕过检查，也不是换用本地 pack。
+
+下列 locator 均相对于 `packages/omp-sbtd/`。两个 cell 的三份 profile 证据均为 `verified`，账本校验验证了受信签发与 subject 字节（满足 `allProfileEvidenceTrust=verified`、`assessmentProvenance=verified`）；[合入后的公开账本](../../../packages/omp-sbtd/validation/p0/compatibility-ledger.v1.json) 将两条记录均派生为 `certified`。
+
+| 项目 | OMP `19.8.6` | OMP `19.1.0` |
+|---|---|---|
+| `runtimeCapabilityProbe`（`omp-runtime-capabilities-v1`） | `validation/p0/evidence/988527c9a5c852e072c0fb80f2862f7b67bd44a7fe67ab22a9e24628232d9737.json` | `validation/p0/evidence/45ab695cc9c2a78451517cb14f9ff4629d1a678993b356a911304707dbbb2775.json` |
+| `commandSurface`（`omp-command-surface-v1`） | `validation/p0/evidence/c2f58978ce01a3471764a3eafeac1dce102b01686e16a45c242a23bf684be56b.json` | `validation/p0/evidence/6fe027d23d772e8ee4863c84b21a9437f872128670a17cb4303daf299423349c.json` |
+| `hostEventSurface`（`omp-host-events-v2`） | `validation/p0/evidence/21525fc015c54eeaf4dcf2efd0ec593cb5cfc28355385857a428dbcd4aa13099.json` | `validation/p0/evidence/53b403e24cb2b5ce3801cf0441b81939716a168449b2c2958e0d7d17a88f1900.json` |
+| Attestation bundle | `validation/p0/evidence/4c1af298d5daa927b7978a92679c943b9e19e976e8a6e428d292c078ce7c33a6.json` | `validation/p0/evidence/5ef8f9b3a9841ffe7b7c25cdcee978ddb8e2ce56044171e44d9d3d9a56d450c4.json` |
+| `previousEntrySha256` | `null`（首条） | `9ee73759b6a69fccce690deff6d5203debb167660d1e4036dc33d862522cb1a9`（续接） |
+| `certified` 的 `entrySha256` | `88a6b5ced6ee31e1a933cd1e8fde0673dbaf6a69ebf0815172d51c6ee3496392` | `b948484dea39301c3b3b0213c25774ab1233c675bb4627f656bab7618e113f06` |
 
 **不写入** `omp-plugin-host-acceptance.md`。那份文档的第 4 节四命令是发布 Gate，不能替代本小节。
 
 ### 8.2 新的 in-range OMP 精确版本，复用已发布 tarball
 
 写入条件：用第 3.2 节 `newRuntime=` 成功认证某个新的稳定 19.x，且只更新 ledger、不发新 Plugin。
+
+本轮复用已发布的 `@kunolu/omp-sbtd@0.2.0-rc.5` Registry tarball，SHA-256 为 `fc7b8e7bec0fa2d1a27feedd881ffdf74019f15c428bc74534cf057583bd3fcd`，认证新的稳定 in-range 版本 OMP `19.8.6`。以下是实证；复跑须按 §3–§7 核对当次 SHA、输入和 attempt，不复用历史值。
+
+1. 按 §3.1 核对受保护的 `main`，按 §3.2 派发认证：
+
+   ```bash
+   gh workflow run omp-compatibility-certification.yml --repo KunoLu/sbtd-plugins --ref main -f newRuntime=19.8.6
+   ```
+
+   [认证 `50752707256`，attempt 1](https://github.com/KunoLu/sbtd-plugins/actions/runs/50752707256/attempts/1) 为 `workflow_dispatch`，`head_sha=6a19afc1db1f8d7543e37c3d933488d4989ad085`。按 §3.3–§4 核对后，KunoLu 在 GitHub 网页批准 `omp-compatibility-certification`；7/7 个作业成功。
+2. 按 §5 核对生成的 [bot PR #143](https://github.com/KunoLu/sbtd-plugins/pull/143)、完整 HEAD `0980afdd7d3a0a21017fdbaf91551b1b73e8e661` 与账本、bundle 和 subject 文件。新写入 `19.8.6` 与续接 `19.1.0` 的两条记录见 §8.1。
+3. 按 §6.1 从 `main` 派发校验，输入为 `prNumber=143`、`expectedHeadSha=0980afdd7d3a0a21017fdbaf91551b1b73e8e661`、`certificationRunId=50752707256`。[校验 `50754770295`，attempt 1](https://github.com/KunoLu/sbtd-plugins/actions/runs/50754770295/attempts/1) 同为 `workflow_dispatch`，`head_sha=6a19afc1db1f8d7543e37c3d933488d4989ad085`。KunoLu 在 GitHub 网页分别为 pending 和 final 两个 job 批准 `omp-compatibility-ledger-status`。4/4 个作业成功，PR HEAD 的 `omp-compatibility-ledger-validate` 为 `SUCCESS`；本轮三处审批完整，无例外。
+4. 按 §7 合入 ledger，merge commit 为 [`fcb0976534188ea173fdc2ff5b9cd0b644471d30`](https://github.com/KunoLu/sbtd-plugins/commit/fcb0976534188ea173fdc2ff5b9cd0b644471d30)。合入只更新账本及证据；未发布新包、未重发 npm、未移动 dist-tag。该 tarball 的公开 `certified` 范围是 OMP `19.1.0`、`19.6.1`、`19.7.0`、`19.8.6` 四个精确版本，不是整个 peer 范围。
 
 ### 8.3 受信任 append-only revocation
 

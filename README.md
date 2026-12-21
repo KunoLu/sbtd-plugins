@@ -31,7 +31,7 @@ See [OMP on npm](https://www.npmjs.com/package/@kunolu/omp-sbtd/v/0.2.0-rc.5) an
 or [DSH on npm](https://www.npmjs.com/package/@kunolu/dsh-sbtd/v/0.2.0-rc.5) and its [GitHub Pre-release](https://github.com/KunoLu/sbtd-plugins/releases/tag/dsh-sbtd-v0.2.0-rc.5).
 Availability, installability, and compatibility certification are separate.
 The [post-release OMP certification record](packages/omp-sbtd/CHANGELOG.md#post-release-compatibility-certification)
-covers exactly OMP `19.1.0`, `19.6.1`, and `19.7.0`.
+covers exactly OMP `19.1.0`, `19.6.1`, `19.7.0`, and `19.8.6`, not the entire peer range.
 
 OMP uses `omp@19.6.1` for development and declares `peerDependencies` of `>=19.1.0 <20`.
 The npm host CLI requires **Bun >=1.4.4** and its platform-native dependencies;
