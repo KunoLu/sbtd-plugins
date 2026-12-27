@@ -52,6 +52,20 @@ first. Chinese mirror: [CHANGELOG.zh.md](CHANGELOG.zh.md).
   `Advisory dsh 0.3.0-rc.4 × packed dsh-sbtd` ([job `156670440790`](https://github.com/KunoLu/sbtd-plugins/actions/runs/50769995836/job/156670440790))
   installed the packed plugin and passed the register smoke on Node `v24.24.0`
   with no peer dependency warnings (`register smoke ok 0.3.0-rc.4 0.2.0-rc.5`).
+- On 2026-12-27, [PR #148](https://github.com/KunoLu/sbtd-plugins/pull/148)
+  was squash-merged to `main` (`48e5fbe8d000573feb57cf36b1b66017f4dc6054`).
+  It added `@deepseek-ai/dsh@0.3.0-rc.5` (`node: "^24.22.3"`) to the REQUIRED
+  `pin-smoke` matrix in `.github/workflows/dsh-host-compat.yml` (six REQUIRED rows)
+  and updated `packages/dsh-sbtd/README.md`, `packages/dsh-sbtd/README.zh.md`, and
+  `docs/spec/dsh-sbtd/frontend/index.md`. `devDependencies["@deepseek-ai/dsh"]`
+  remains pinned to `0.3.0-rc.2`; the host range remains `>=0.2.0-rc.2 <0.4.0-0`
+  (`0.4.0-rc.1` is not included).
+- The cloud [`dsh-host-compat` run `52064622336`, attempt 1](https://github.com/KunoLu/sbtd-plugins/actions/runs/52064622336/attempts/1)
+  was manually dispatched on `main` at `e34fff4131020b050740ca222160289328ce2681`
+  with `candidateDshVersions=0.3.0-rc.5`. All 8/8 jobs passed.
+  `Advisory dsh 0.3.0-rc.5 × packed dsh-sbtd` ([job `160985474475`](https://github.com/KunoLu/sbtd-plugins/actions/runs/52064622336/job/160985474475))
+  installed the packed plugin and passed the register smoke on Node `v24.24.0`
+  with no peer dependency warnings (`register smoke ok 0.3.0-rc.5 0.2.0-rc.5`).
 - No npm republish or dist-tag changes. This repository note is not part of
   the previously published `0.2.0-rc.5` npm tarball. The cloud matrix does not
   prove that tarball passed byte-for-byte, and does not certify interactive

@@ -471,6 +471,32 @@ git log -1 --oneline origin/main
 3. 按 §6.1 从 `main` 派发校验，输入为 `prNumber=143`、`expectedHeadSha=0980afdd7d3a0a21017fdbaf91551b1b73e8e661`、`certificationRunId=50752707256`。[校验 `50754770295`，attempt 1](https://github.com/KunoLu/sbtd-plugins/actions/runs/50754770295/attempts/1) 同为 `workflow_dispatch`，`head_sha=6a19afc1db1f8d7543e37c3d933488d4989ad085`。KunoLu 在 GitHub 网页分别为 pending 和 final 两个 job 批准 `omp-compatibility-ledger-status`。4/4 个作业成功，PR HEAD 的 `omp-compatibility-ledger-validate` 为 `SUCCESS`；本轮三处审批完整，无例外。
 4. 按 §7 合入 ledger，merge commit 为 [`fcb0976534188ea173fdc2ff5b9cd0b644471d30`](https://github.com/KunoLu/sbtd-plugins/commit/fcb0976534188ea173fdc2ff5b9cd0b644471d30)。合入只更新账本及证据；未发布新包、未重发 npm、未移动 dist-tag。该 tarball 的公开 `certified` 范围是 OMP `19.1.0`、`19.6.1`、`19.7.0`、`19.8.6` 四个精确版本，不是整个 peer 范围。
 
+#### OMP `19.8.14`（PR #147，2026-12-27）
+
+本轮复用已发布的 `@kunolu/omp-sbtd@0.2.0-rc.5` Registry tarball，SHA-256 为 `fc7b8e7bec0fa2d1a27feedd881ffdf74019f15c428bc74534cf057583bd3fcd`，认证新的稳定 in-range 版本 OMP `19.8.14`。以下是实证；复跑须按 §3–§7 核对当次 SHA、输入和 attempt，不复用历史值。
+
+1. 按 §3.1 核对受保护的 `main`，按 §3.2 派发认证：
+
+   ```bash
+   gh workflow run omp-compatibility-certification.yml --repo KunoLu/sbtd-plugins --ref main -f newRuntime=19.8.14
+   ```
+
+   [认证 `52064243943`，attempt 1](https://github.com/KunoLu/sbtd-plugins/actions/runs/52064243943/attempts/1) 为 `workflow_dispatch`，`head_sha=e34fff4131020b050740ca222160289328ce2681`。按 §3.3–§4 核对后，KunoLu 在 GitHub 网页批准 `omp-compatibility-certification`；7/7 个作业成功。
+2. 按 §5 核对生成的 [bot PR #147](https://github.com/KunoLu/sbtd-plugins/pull/147)、完整 HEAD `156e084528661947c749b70fef87bc3f0bb0f8c0` 与账本、bundle 和 subject 文件。新写入 `19.8.14` 与续接 `19.1.0` 的两条记录见下表。
+3. 按 §6.1 从 `main` 派发校验，输入为 `prNumber=147`、`expectedHeadSha=156e084528661947c749b70fef87bc3f0bb0f8c0`、`certificationRunId=52064243943`。[校验 `52067026387`，attempt 1](https://github.com/KunoLu/sbtd-plugins/actions/runs/52067026387/attempts/1) 同为 `workflow_dispatch`，`head_sha=48e5fbe8d000573feb57cf36b1b66017f4dc6054`。KunoLu 在 GitHub 网页分别为 pending 和 final 两个 job 批准 `omp-compatibility-ledger-status`。4/4 个作业成功，PR HEAD 的 `omp-compatibility-ledger-validate` 为 `SUCCESS`；本轮三处审批完整，无例外。
+4. 按 §7 合入 ledger，merge commit 为 [`884c73a2d7ef8a7c8b04a3553cb9cf3ce7f62f82`](https://github.com/KunoLu/sbtd-plugins/commit/884c73a2d7ef8a7c8b04a3553cb9cf3ce7f62f82)。合入只更新账本及证据，账本共 13 条记录；未发布新包、未重发 npm、未移动 dist-tag。该 tarball 的公开 `certified` 范围是 OMP `19.1.0`、`19.6.1`、`19.7.0`、`19.8.6`、`19.8.14` 五个精确版本，不是整个 peer 范围。
+
+下列 locator 均相对于 `packages/omp-sbtd/`。两个 cell 的三份 profile 证据均为 `verified`；[合入后的公开账本](https://github.com/KunoLu/sbtd-plugins/blob/884c73a2d7ef8a7c8b04a3553cb9cf3ce7f62f82/packages/omp-sbtd/validation/p0/compatibility-ledger.v1.json) 将两条 `omp-extension-v2` 记录均派生为 `certified`。
+
+| 项目 | OMP `19.8.14` | OMP `19.1.0` |
+|---|---|---|
+| `runtimeCapabilityProbe`（`omp-runtime-capabilities-v1`） | `validation/p0/evidence/6a4d6ee4abdb3ca4c1b005bc0c1fd0b3a088a7694c7c31b6a465f0a8f91d3541.json` | `validation/p0/evidence/e38410d126f0a7b2f1e26279358561ba1af442a97eb45d8ac80de72d58098808.json` |
+| `commandSurface`（`omp-command-surface-v1`） | `validation/p0/evidence/99b7e2a06587224657158d972ad20386c9a713413a8d10751e78700d1fc62c38.json` | `validation/p0/evidence/ff1f9902d8f6ca0513f95c15ce38260be42dd2ab18bd97efeac5a12ce8390014.json` |
+| `hostEventSurface`（`omp-host-events-v2`） | `validation/p0/evidence/3199618b7fbc9b5436cfbfb5edbf577f4b57d70f83d0c925e650c694737c7d9d.json` | `validation/p0/evidence/4835648d490b416f1c3be3b771640843f72efc6067b339141099bc2fe32259ac.json` |
+| Attestation bundle | `validation/p0/evidence/655f7c097c7dc2f30c6286d543903da8ddd8928bf430e3fb9ee1cafade86b978.json` | `validation/p0/evidence/9cd3d2a80e340c9ce12bffeecdd479898eefa53ebd0875cdae3abbc6310017ca.json` |
+| `previousEntrySha256` | `null`（首条） | `b948484dea39301c3b3b0213c25774ab1233c675bb4627f656bab7618e113f06`（续接） |
+| `certified` 的 `entrySha256` | `cf7eddcafaa365ac64700f24a2b00150da5ddde608b02304d8cee7595e49dcbe` | `27f79cbffffb9c11e1d44d64b81ce530d33ba31c11b8c29dd68c32655f342e22` |
+
 ### 8.3 受信任 append-only revocation
 
 写入条件：已有公开 `certified`（或其它当前状态）被受信 revocation successor 派生为 `revoked`，且历史 entry 仍在。

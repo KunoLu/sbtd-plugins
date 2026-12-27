@@ -70,6 +70,27 @@ Full Chinese mirror: [CHANGELOG.zh.md](CHANGELOG.zh.md).
   `fc7b8e7bec0fa2d1a27feedd881ffdf74019f15c428bc74534cf057583bd3fcd`).
   No npm republish or dist-tag change occurred. The certification does not
   cover the entire peer range, interactive CLI/TUI, or model end-to-end behavior.
+- **OMP `19.8.14` certified.** The [certification run `52064243943`, attempt 1](https://github.com/KunoLu/sbtd-plugins/actions/runs/52064243943/attempts/1)
+  (`newRuntime=19.8.14`, 7/7 jobs succeeded) was manually dispatched on `main` at
+  `e34fff4131020b050740ca222160289328ce2681` and produced [PR #147](https://github.com/KunoLu/sbtd-plugins/pull/147)
+  (HEAD `156e084528661947c749b70fef87bc3f0bb0f8c0`). The
+  [ledger validation run `52067026387`, attempt 1](https://github.com/KunoLu/sbtd-plugins/actions/runs/52067026387/attempts/1)
+  was manually dispatched on `main` at `48e5fbe8d000573feb57cf36b1b66017f4dc6054`
+  and succeeded (4/4 jobs). `omp-compatibility-ledger-validate` reached `SUCCESS`
+  before merge commit `884c73a2d7ef8a7c8b04a3553cb9cf3ce7f62f82` on 2026-12-27.
+  KunoLu completed all three required environment approvals in the GitHub web UI:
+  `omp-compatibility-certification` once and `omp-compatibility-ledger-status`
+  separately for pending and final. No exception was used.
+- The [merged ledger](https://github.com/KunoLu/sbtd-plugins/blob/884c73a2d7ef8a7c8b04a3553cb9cf3ce7f62f82/packages/omp-sbtd/validation/p0/compatibility-ledger.v1.json)
+  (13 total entries) adds two `omp-extension-v2` `certified` entries: OMP `19.1.0` continues
+  `b948484dea39301c3b3b0213c25774ab1233c675bb4627f656bab7618e113f06` with
+  `27f79cbffffb9c11e1d44d64b81ce530d33ba31c11b8c29dd68c32655f342e22`;
+  OMP `19.8.14` starts its chain with
+  `cf7eddcafaa365ac64700f24a2b00150da5ddde608b02304d8cee7595e49dcbe` (`previousEntrySha256: null`).
+  Both reused the published Registry tarball (SHA-256
+  `fc7b8e7bec0fa2d1a27feedd881ffdf74019f15c428bc74534cf057583bd3fcd`).
+  No npm republish or dist-tag change occurred. The certification does not
+  cover the entire peer range, interactive CLI/TUI, or model end-to-end behavior.
 
 ## [0.2.0-rc.4] - 2026-12-15
 
