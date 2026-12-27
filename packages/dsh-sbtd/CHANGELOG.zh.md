@@ -51,6 +51,19 @@
   `Advisory dsh 0.3.0-rc.4 × packed dsh-sbtd`（[job `156670440790`](https://github.com/KunoLu/sbtd-plugins/actions/runs/50769995836/job/156670440790)）
   在 Node `v24.24.0` 上实装打包产物并通过注册烟测，零 peer 依赖告警
   （`register smoke ok 0.3.0-rc.4 0.2.0-rc.5`）。
+- 2026-12-27，[PR #148](https://github.com/KunoLu/sbtd-plugins/pull/148)
+  压缩合入 `main`（`48e5fbe8d000573feb57cf36b1b66017f4dc6054`）。
+  该 PR 将 `@deepseek-ai/dsh@0.3.0-rc.5`（`node: "^24.22.3"`）纳入
+  `.github/workflows/dsh-host-compat.yml` 的 REQUIRED `pin-smoke` 矩阵（共 6 个 REQUIRED 行），并同步更新
+  `packages/dsh-sbtd/README.md`、`packages/dsh-sbtd/README.zh.md` 与
+  `docs/spec/dsh-sbtd/frontend/index.md`。`devDependencies["@deepseek-ai/dsh"]`
+  仍钉在 `0.3.0-rc.2`；宿主范围仍为 `>=0.2.0-rc.2 <0.4.0-0`（不含 `0.4.0-rc.1`）。
+- 云端 [`dsh-host-compat` run `52064622336`，attempt 1](https://github.com/KunoLu/sbtd-plugins/actions/runs/52064622336/attempts/1)
+  在 `main` 的 `e34fff4131020b050740ca222160289328ce2681` 上手动派发，
+  参数为 `candidateDshVersions=0.3.0-rc.5`。8/8 个作业全部通过。
+  `Advisory dsh 0.3.0-rc.5 × packed dsh-sbtd`（[job `160985474475`](https://github.com/KunoLu/sbtd-plugins/actions/runs/52064622336/job/160985474475)）
+  在 Node `v24.24.0` 上实装打包产物并通过注册烟测，零 peer 依赖告警
+  （`register smoke ok 0.3.0-rc.5 0.2.0-rc.5`）。
 - 未重发 npm，也未移动 dist-tag。此仓库记录不属于此前已发布的 `0.2.0-rc.5`
   npm tarball。该云端矩阵不证明已发布 tarball 逐字节通过该矩阵，也不认证交互式
   `dsh web` GUI 审批行为或整个 peer 范围。

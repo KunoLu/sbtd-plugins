@@ -65,6 +65,25 @@
   两条记录均复用已发布的 Registry tarball（SHA-256
   `fc7b8e7bec0fa2d1a27feedd881ffdf74019f15c428bc74534cf057583bd3fcd`）。
   未重发 npm，未移动 dist-tag。认证不覆盖整个 peer 范围、交互式 CLI/TUI 或模型端到端行为。
+- **OMP `19.8.14` 获得认证。** [认证运行 `52064243943`，attempt 1](https://github.com/KunoLu/sbtd-plugins/actions/runs/52064243943/attempts/1)
+  （`newRuntime=19.8.14`，7/7 个作业成功）从 `main` 的
+  `e34fff4131020b050740ca222160289328ce2681` 手动派发，生成 [PR #147](https://github.com/KunoLu/sbtd-plugins/pull/147)
+  （HEAD `156e084528661947c749b70fef87bc3f0bb0f8c0`）。
+  [账本校验运行 `52067026387`，attempt 1](https://github.com/KunoLu/sbtd-plugins/actions/runs/52067026387/attempts/1)
+  从 `main` 的 `48e5fbe8d000573feb57cf36b1b66017f4dc6054` 手动派发并成功（4/4 个作业），
+  `omp-compatibility-ledger-validate` 达到 `SUCCESS` 后于 2026-12-27 以
+  `884c73a2d7ef8a7c8b04a3553cb9cf3ce7f62f82` 合入。KunoLu 在 GitHub 网页
+  完成三处必需的人工环境审批：批准 `omp-compatibility-certification` 一次，
+  并对 `omp-compatibility-ledger-status` 的 pending 和 final 分别批准一次。无例外。
+- [已合入的账本](https://github.com/KunoLu/sbtd-plugins/blob/884c73a2d7ef8a7c8b04a3553cb9cf3ce7f62f82/packages/omp-sbtd/validation/p0/compatibility-ledger.v1.json)
+  （共 13 条记录）追加两条 `omp-extension-v2` `certified` 记录：OMP `19.1.0` 在
+  `b948484dea39301c3b3b0213c25774ab1233c675bb4627f656bab7618e113f06` 后续接
+  `27f79cbffffb9c11e1d44d64b81ce530d33ba31c11b8c29dd68c32655f342e22`；
+  OMP `19.8.14` 的首条记录为
+  `cf7eddcafaa365ac64700f24a2b00150da5ddde608b02304d8cee7595e49dcbe`（`previousEntrySha256: null`）。
+  两条记录均复用已发布的 Registry tarball（SHA-256
+  `fc7b8e7bec0fa2d1a27feedd881ffdf74019f15c428bc74534cf057583bd3fcd`）。
+  未重发 npm，未移动 dist-tag。认证不覆盖整个 peer 范围、交互式 CLI/TUI 或模型端到端行为。
 
 ## [0.2.0-rc.4] - 2026-12-15
 
